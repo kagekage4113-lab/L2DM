@@ -29,7 +29,7 @@ namespace UnityEngine {
     public Matrix4x4 inverse{get{ float det=m00*m11-m01*m10; var r=new Matrix4x4(); r.m00=m11/det; r.m01=-m01/det; r.m10=-m10/det; r.m11=m00/det; r.m03=-(r.m00*m03+r.m01*m13); r.m13=-(r.m10*m03+r.m11*m13); return r; }}
     public static Matrix4x4 operator*(Matrix4x4 a,Matrix4x4 b){ var r=new Matrix4x4(); r.m00=a.m00*b.m00+a.m01*b.m10; r.m01=a.m00*b.m01+a.m01*b.m11; r.m10=a.m10*b.m00+a.m11*b.m10; r.m11=a.m10*b.m01+a.m11*b.m11; r.m03=a.m00*b.m03+a.m01*b.m13+a.m03; r.m13=a.m10*b.m03+a.m11*b.m13+a.m13; return r; }
     public Vector3 MultiplyPoint3x4(Vector3 v){return new Vector3(m00*v.x+m01*v.y+m03, m10*v.x+m11*v.y+m13, v.z);} public Vector3 MultiplyVector(Vector3 v){return new Vector3(m00*v.x+m01*v.y, m10*v.x+m11*v.y, v.z);} }
-  public static class Mathf { public const float PI=(float)Math.PI; public static float Max(float a,float b){return Math.Max(a,b);} public static int Max(int a,int b){return Math.Max(a,b);} public static float Min(float a,float b){return Math.Min(a,b);} public static int Min(int a,int b){return Math.Min(a,b);} public static float Abs(float a){return Math.Abs(a);}
+  public static class Mathf { public const float PI=(float)Math.PI; public static float Max(float a,float b){return Math.Max(a,b);} public static int Max(int a,int b){return Math.Max(a,b);} public static float Min(float a,float b){return Math.Min(a,b);} public static int Min(int a,int b){return Math.Min(a,b);} public static float Abs(float a){return Math.Abs(a);} public static int Abs(int a){return Math.Abs(a);}
     public static float Clamp01(float a){return a<0?0:(a>1?1:a);} public static float Clamp(float a,float b,float c){return a<b?b:(a>c?c:a);} public static int Clamp(int a,int b,int c){return a<b?b:(a>c?c:a);} public static float Lerp(float a,float b,float t){t=Clamp01(t);return a+(b-a)*t;}
     public static int FloorToInt(float a){return (int)Math.Floor(a);} public static float SmoothStep(float f,float t,float x){x=Clamp01(x); x=-2f*x*x*x+3f*x*x; return t*x+f*(1f-x);} public static float Exp(float a){return (float)Math.Exp(a);} public static float Sin(float a){return (float)Math.Sin(a);} public static float Sqrt(float a){return (float)Math.Sqrt(a);} public static int RoundToInt(float a){return (int)Math.Round(a, MidpointRounding.ToEven);} }
   public static class Gizmos { public static Color color; public static void DrawLine(Vector3 a,Vector3 b){} public static void DrawSphere(Vector3 a,float r){} }
@@ -40,6 +40,8 @@ namespace UnityEngine {
   [AttributeUsage(AttributeTargets.All)] public class HeaderAttribute : Attribute { public HeaderAttribute(string s){} }
   [AttributeUsage(AttributeTargets.All)] public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int o){} }
   [AttributeUsage(AttributeTargets.All)] public class DisallowMultipleComponent : Attribute {}
+  [AttributeUsage(AttributeTargets.All)] public class SerializeField : Attribute {}
+  [AttributeUsage(AttributeTargets.All)] public class HideInInspector : Attribute {}
   [AttributeUsage(AttributeTargets.All)] public class RequireComponent : Attribute { public RequireComponent(Type t){} }
 
   public static class MiniJson {

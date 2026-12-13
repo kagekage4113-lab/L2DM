@@ -13,7 +13,7 @@ namespace UnityEngine {
   public class MeshRenderer : Renderer {}
   public class MeshFilter : Component { public Mesh sharedMesh, mesh; }
   public class LineRenderer : Renderer { public bool useWorldSpace, loop; public int positionCount; public float widthMultiplier, startWidth, endWidth; public Color startColor, endColor; public void SetPosition(int i, Vector3 p){} public void SetPositions(Vector3[] p){} }
-  public class Material : Object { public Material(Shader s){} public Material(Material m){} public Color color; public Shader shader; public Texture mainTexture; public void SetColor(string n, Color c){} public void SetFloat(string n,float f){} }
+  public class Material : Object { public Material(Shader s){} public Material(Material m){} public Color color; public Shader shader; public Texture mainTexture; public void SetColor(string n, Color c){} public void SetFloat(string n,float f){} public void SetFloat(int n,float f){} public void SetTexture(int n, Texture t){} public void SetVector(int n, Vector4 v){} public void SetMatrix(int n, Matrix4x4 m){} }
   public class Shader : Object { public static Shader Find(string s){return null;} public static int PropertyToID(string s){return 0;} }
   public class MaterialPropertyBlock { public void SetTexture(string n, Texture t){} public void SetTexture(int n, Texture t){} public void SetColor(string n, Color c){} public void SetFloat(string n,float f){} public void Clear(){} }
   public class Camera : Behaviour { public static Camera main; public float orthographicSize; public bool orthographic; public Vector3 ScreenToWorldPoint(Vector3 v){return v;} public Vector3 WorldToScreenPoint(Vector3 v){return v;} }

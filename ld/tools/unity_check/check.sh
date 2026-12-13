@@ -12,9 +12,9 @@ for f in fake_unity_types fake_openeko_types fake_unity_editor fake_unity_run me
 echo "== 1) 組み立て(仮の Unity の型)"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -out:"$W/u.dll" "$W/fake_unity_types.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -out:"$W/rt.dll" "$W/fake_openeko_types.cs" \
-  "$U"/Sway/Runtime/*.cs "$U/Scripts/LDLabel.cs" "$U/Scripts/LDSwayFollow.cs" "$U/Scripts/LDPoke.cs" "$U/Scripts/LDSwayBend.cs"
+  "$U"/Sway/Runtime/*.cs "$U/Scripts/LDLabel.cs" "$U/Scripts/LDSwayFollow.cs" "$U/Scripts/LDPoke.cs" "$U/Scripts/LDSwayBend.cs" "$U/Scripts/LDShadow.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -r:"$W/rt.dll" -out:"$W/e.dll" "$W/fake_unity_editor.cs" \
-  "$U/Editor/LDMeshClothSetup.cs" "$U/Editor/LDAutoRigSetup.cs"
+  "$U/Editor/LDMeshClothSetup.cs" "$U/Editor/LDAutoRigSetup.cs" "$U/Editor/LDFollowLink.cs"
 echo "   通った"
 if [ -n "$1" ]; then
   echo "== 2) 計算を動かして Python と比べる($1 / $2)"
@@ -32,6 +32,11 @@ for k, name in [('held', 'つまんで持ち上げた所'), ('released', '離し
     a, b = np.array(py[k]), np.array(cs[k]); e = np.abs(a - b).max() * 100
     print(f"   {name}: Python と C# の差 最大 {e:.3f} px(描いた形からの動き 最大 {np.abs(a - rest).max() * 100:.1f} px)")
     bad += e > 2.0
+a, b = np.array(py['follow']), np.array(cs['follow']); e = np.abs(a - b).max() * 100
+print(f"   落ち影・裏地が聞く動き({len(a)} 点、布の外・裾の下も含む): Python と C# の差 最大 {e:.3f} px(動き 最大 {np.abs(a).max() * 100:.1f} px)")
+a2 = np.array(cs['follow_same']); e2 = np.abs(a - a2).max() * 100
+print(f"   同じ布の形を入れた時の、落ち影・裏地の動きの差: 最大 {e2:.3f} px(揺れの計算の差を混ぜない比べ方)")
+bad += e2 > 0.05
 print('   合格(差 2 px 以内。C# は float、Python は double なので、重さで落ち着く形がわずかに違う)' if bad == 0 else '   不合格')
 sys.exit(1 if bad else 0)
 PY

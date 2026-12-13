@@ -1,0 +1,47 @@
+using System; using System.Collections.Generic; using System.Linq; using System.Text;
+using UnityEngine; using Openeko;
+static class T {
+  static GameObject Go(string n, Transform p){ var g=new GameObject(n); if(p) g.transform.parent=p; return g; }
+  static Transform Find(Transform r,string n){ if(r.name==n) return r; foreach(var c in r.children){var f=Find(c,n); if(f) return f;} return null; }
+  static string N(UnityEngine.Object o){ return o ? o.name : "-"; }
+  static bool rec=true; static string Dump(Transform r){ var sb=new StringBuilder(); D(r,sb,0); return sb.ToString(); }
+  static void D(Transform t, StringBuilder sb, int d){
+    sb.Append(new string(' ',d*2)).Append(t.name).Append(t.gameObject.activeSelf?"":" [隠]").Append(":");
+    var parts=new List<string>(); foreach(var c in t.gameObject.comps){ if(c is Transform) continue; var sb0=sb; sb=new StringBuilder(); sb.Append(" ").Append(c.GetType().Name);
+      var b=c as Behaviour; if(b!=null && !b.enabled) sb.Append("(止)");
+      if(c is LDSwayBend && ((LDSwayBend)c).copyFrom) sb.Append("<-").Append(N(((LDSwayBend)c).copyFrom));
+      if(c is LDSwayFollow) sb.Append("<-").Append(N(((LDSwayFollow)c).source));
+      if(c is LDShadow) sb.Append("@").Append(N(((LDShadow)c).receiver));
+      if(c is LDMeshCloth && rec){ var m=(LDMeshCloth)c; sb.Append("{止めた:").Append(string.Join(",",m.setupDisabled.Select(x=>N(x.gameObject)+"."+x.GetType().Name))).Append(" 足した:").Append(string.Join(",",m.setupAdded.Select(x=>N(x.gameObject)+"."+x.GetType().Name))).Append("}"); } parts.Add(sb.ToString()); sb=sb0; }
+    parts.Sort(string.CompareOrdinal); foreach(var p in parts) sb.Append(p); sb.Append("\n"); foreach(var ch in t.children) D(ch,sb,d+1); }
+  // シーン(在庫で見た形を小さく再現)
+  static Transform Scene(string kind){
+    var root=Go(kind,null).transform; var body=Go("body",root); body.AddComponent<SpriteRenderer>();
+    var skirt=Go("skirt",root); skirt.AddComponent<SpriteRenderer>();
+    if(kind=="Reimu"||kind=="Openeko"){ var sb=skirt.AddComponent<LDSwayBend>();
+      if(kind=="Reimu"){ var sh=Go("shadow_skirt",root); sh.AddComponent<SpriteRenderer>(); sh.AddComponent<LDSwayBend>().copyFrom=sb; sh.SetActive(false);} 
+      else { var ins=Go("skirt_inside",root); ins.AddComponent<SpriteRenderer>(); ins.AddComponent<LDSwayBend>().copyFrom=sb; } }
+    if(kind=="Meiling"){ skirt.AddComponent<OpenekoCloth>();
+      var ins=Go("skirt_inside",root); ins.AddComponent<SpriteRenderer>(); ins.AddComponent<LDSwayFollow>().source=skirt.GetComponent<SpriteRenderer>();
+      var sh=Go("shadow_skirt",root); sh.AddComponent<SpriteRenderer>(); sh.SetActive(false); }
+    return root; }
+  static void L11(Transform r){ var t=Find(r,"shadow_skirt"); if(!t) return; LDFollowLink.AttachShadow(t, Find(r,"skirt"), Find(r,"body").GetComponent<SpriteRenderer>(), "u"); }
+  static void L13(Transform r){ LDMeshClothSetup.Switch(r, Find(r,"skirt"), new TextAsset{name="autocloth_skirt"}); }
+  static void L13b(Transform r){ int back; LDMeshClothSetup.RemoveAll(r, out back); }
+  static string Run(string kind, string seq){ var r=Scene(kind); foreach(var s in seq.Split(' ')){ if(s=="11")L11(r); else if(s=="13")L13(r); else if(s=="13b")L13b(r);} return Dump(r); }
+  static int fails=0;
+  static void Same(string what, string kind, string a, string b){ string x=Run(kind,a), y=Run(kind,b); bool ok=x==y; if(!ok) fails++;
+    Console.WriteLine((ok?"同じ  ":"違う  ")+kind+" "+what+" ["+a+"] と ["+b+"]"); if(!ok) Console.WriteLine("--- "+a+"\n"+x+"--- "+b+"\n"+y); }
+  static void Main(){
+    foreach(var k in new[]{"Reimu","Meiling","Openeko"}){
+      Console.WriteLine("== "+k+" 13 の後の形:\n"+Run(k,"11 13"));
+      rec=false; Same("11 と 13 の順番(できあがりの形)", k, "11 13", "13 11"); rec=true;
+      Same("11 と 13 の順番のあと 13b", k, "11 13 13b", "13 11 13b");
+      Same("13 を二度", k, "11 13", "11 13 13");
+      Same("13b で 13 の前に戻る", k, "11", "11 13 13b");
+      Same("13b の後にもう一度 13", k, "11 13", "11 13 13b 13");
+      Same("13 の後の 11 を二度", k, "13 11", "13 11 11");
+    }
+    Console.WriteLine(fails==0 ? "合格" : ("違い "+fails+" 件"));
+  }
+}

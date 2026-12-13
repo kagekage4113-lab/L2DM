@@ -1,0 +1,42 @@
+using System;
+using System.Collections.Generic;
+namespace UnityEngine {
+  public class Object { public string name; public bool destroyed;
+    public static implicit operator bool(Object o){ return o!=null && !o.destroyed; }
+    public static bool operator ==(Object a, Object b){ bool an = (object)a==null || a.destroyed, bn=(object)b==null||b.destroyed; if(an||bn) return an&&bn; return ReferenceEquals(a,b);} 
+    public static bool operator !=(Object a, Object b){ return !(a==b);} 
+    public override bool Equals(object o){ return ReferenceEquals(this,o);} public override int GetHashCode(){ return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);} }
+  public class Component : Object { public GameObject gameObject; public Transform transform { get { return gameObject.transform; } }
+    public T GetComponent<T>() where T:Component { return gameObject.GetComponent<T>(); } }
+  public class Behaviour : Component { public bool enabled = true; }
+  public class MonoBehaviour : Behaviour {}
+  public class Transform : Component { public Transform _parent; public List<Transform> children = new List<Transform>();
+    public Transform parent { get { return _parent; } set { if(_parent) _parent.children.Remove(this); _parent=value; if(value) value.children.Add(this);} }
+    public T[] GetComponentsInChildren<T>(bool b) where T:Component { var r=new List<T>(); Collect(this,r); return r.ToArray(); }
+    void Collect<T>(Transform t, List<T> r) where T:Component { foreach(var c in t.gameObject.comps) if(c is T && c) r.Add((T)c); foreach(var ch in t.children) Collect(ch,r);} }
+  public class GameObject : Object { public List<Component> comps = new List<Component>(); public Transform transform; public bool activeSelf=true;
+    public GameObject(string n){ name=n; transform=new Transform{gameObject=this,name=n}; comps.Add(transform);} 
+    public T AddComponent<T>() where T:Component, new() { var c=new T(); c.gameObject=this; c.name=name; comps.Add(c); return c; }
+    public T GetComponent<T>() where T:Component { foreach(var c in comps) if(c is T && c) return (T)c; return null; }
+    public void SetActive(bool b){ activeSelf=b; } }
+  public class SpriteRenderer : Component {}
+  public class TextAsset : Object {}
+}
+namespace Openeko {
+  using UnityEngine;
+  public class OpenekoHair : MonoBehaviour {}
+  public class OpenekoCloth : MonoBehaviour {}
+  public class LDSwayBend : MonoBehaviour { public LDSwayBend copyFrom; public float strength=1; }
+  public class LDShadow : MonoBehaviour { public SpriteRenderer receiver; }
+  public class LDSwayFollow : MonoBehaviour { public SpriteRenderer source; }
+  public class LDMeshCloth : MonoBehaviour { public TextAsset data; public List<Behaviour> setupDisabled=new List<Behaviour>(); public List<Behaviour> setupAdded=new List<Behaviour>(); }
+}
+namespace UnityEditor {
+  using UnityEngine;
+  public static class Undo {
+    public static T AddComponent<T>(GameObject g) where T:Component, new() { return g.AddComponent<T>(); }
+    public static void RecordObject(Object o, string s){}
+    public static void DestroyObjectImmediate(Object o){ o.destroyed=true; var c=o as Component; if((object)c!=null) c.gameObject.comps.Remove(c); }
+    public static void SetTransformParent(Transform t, Transform p, string s){ t.parent=p; } }
+  public static class EditorUtility { public static void SetDirty(Object o){} }
+}

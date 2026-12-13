@@ -386,15 +386,10 @@ public static class LDMotionSetup
         if (old) Undo.DestroyObjectImmediate(old);
     }
 
+    // 影・裏地を本体(髪・布・網目の布)の揺れについて行かせる。古い揺れは止める(LD > 13 と同じ。LDFollowLink)
     static void LinkSway(Transform part, Transform source)
     {
-        if (!part || !source || !part.GetComponent<SpriteRenderer>()) return;
-        if (!source.GetComponent<OpenekoHair>() && !source.GetComponent<OpenekoCloth>()) return;
-        RemoveOldBend(part);
-        var follow = part.GetComponent<LDSwayFollow>() ?? Undo.AddComponent<LDSwayFollow>(part.gameObject);
-        Undo.RecordObject(follow, "LD 揺れの追従");
-        follow.source = source.GetComponent<SpriteRenderer>();
-        EditorUtility.SetDirty(follow);
+        LDFollowLink.Link(part, source, "LD 揺れの追従");
     }
 
     static SpriteRenderer SwayPart(GameObject avatar, string partName, out float strength)
@@ -416,8 +411,11 @@ public static class LDMotionSetup
             }
         }
         var old = part.GetComponent<LDSwayBend>();
-        if (old) strength = old.enabled ? Mathf.Clamp(old.strength, 0f, 3f) : 0f;
-        RemoveOldBend(part);
+        // 網目の布(LD > 13)が止めた古い揺れは、LD > 13b で戻すので消さない(強さはその値を使う)
+        var mesh = part.GetComponent<LDMeshCloth>();
+        bool keep = old && mesh && mesh.setupDisabled.Contains(old);
+        if (old) strength = old.enabled || keep ? Mathf.Clamp(old.strength, 0f, 3f) : 0f;
+        if (!keep) RemoveOldBend(part);
         return sr;
     }
 
@@ -508,6 +506,13 @@ public static class LDMotionSetup
                     cloth.settings.autoDetectRoot = false;
                     cloth.settings.pinnedRange = 0f;  // 固定線は絵から測った値。手動で追加固定できる。
                 }
+                // 網目の布(LD > 13)が動いている部品では、二重に動かないよう止めておく(LD > 13b で動く)
+                var mesh = sr.GetComponent<LDMeshCloth>();
+                if (mesh && mesh.enabled)
+                {
+                    cloth.enabled = false;
+                    LDFollowLink.Remember(mesh, cloth, false, "LD 揺れもの");
+                }
                 EditorUtility.SetDirty(cloth);
             }
             if (s.kind == "skirt")
@@ -539,14 +544,8 @@ public static class LDMotionSetup
             var caster = OpenekoSetupEars.FindDeep(avatar.transform, s.caster);
             var recv = OpenekoSetupEars.FindDeep(avatar.transform, s.receiver);
             if (t == null || caster == null || recv == null) { Debug.LogWarning("LD: 影の層・落とす物・受ける物が見つかりません(飛ばします): " + s.name); continue; }
-            // 影を落とす物の子にする(一緒に動く)。見た目の位置は変えない
-            if (t.parent != caster) Undo.SetTransformParent(t, caster, "LD Shadow");
-            LinkSway(t, caster);
-            var sh = t.GetComponent<LDShadow>() ?? Undo.AddComponent<LDShadow>(t.gameObject);
-            Undo.RecordObject(sh, "LD Shadow");
-            sh.receiver = recv.GetComponent<SpriteRenderer>();
-            EditorUtility.SetDirty(sh);
-            if (!t.gameObject.activeSelf) { Undo.RecordObject(t.gameObject, "LD Shadow"); t.gameObject.SetActive(true); }   // 組み立ての時は隠してある
+            // 影を落とす物の子にして揺れについて行かせ、受ける物の形の中だけに出す(LD > 13 の前でも後でも同じ形になる)
+            LDFollowLink.AttachShadow(t, caster, recv.GetComponent<SpriteRenderer>(), "LD Shadow");
             n++;
         }
         Selection.activeGameObject = avatar;

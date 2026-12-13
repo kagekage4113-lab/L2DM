@@ -1,6 +1,8 @@
 // 落ち影: 影を落とす物(スカート・前髪・あご など)の子に置き、受ける物(脚・顔・首)の形の中だけに出す。
 // 影の形と濃さは ld.py が元の絵(R00)から測って作った画像。LD メニュー「11 影」で自動で付く。
 // 揺れもの(LDSwayBend)の子なら、親と同じ揺れをまねする(copyFrom)。シェーダー: LD/Shadow
+// 布の動きについて行く(LDSwayFollow)ときは、影の材質を絵(SpriteRenderer)に付ける。LDSwayFollow の網が毎フレーム
+// それを写して描き、元の絵は描かない(二重に出ない)。「影を出す」もそのまま網に伝わる。
 using UnityEngine;
 
 namespace Openeko
@@ -21,7 +23,8 @@ namespace Openeko
             var sh = Shader.Find("LD/Shadow");
             if (sh == null) { Debug.LogWarning("LD: シェーダー LD/Shadow が見つかりません(ビルドする時は Always Included Shaders に入れる)"); enabled = false; return; }
             var sr = GetComponent<SpriteRenderer>();
-            var sway = transform.Find(name + "_sway");
+            var follow = GetComponent<LDSwayFollow>();
+            var sway = follow != null && follow.enabled ? null : transform.Find(name + "_sway");
             mat = new Material(sh);
             if (sway != null && sway.GetComponent<MeshRenderer>() != null)
             {
@@ -41,7 +44,13 @@ namespace Openeko
 
         void LateUpdate()
         {
-            if (mat == null || target == null) return;
+            if (mat == null) return;
+            if (target == null)   // 古い揺れの網が消えたときは、絵に付け直す
+            {
+                var sr = GetComponent<SpriteRenderer>();
+                if (sr == null) return;
+                target = sr; sr.sharedMaterial = mat;
+            }
             target.enabled = show && receiver != null;
             if (receiver == null) return;
             mat.SetMatrix(W2L, receiver.transform.worldToLocalMatrix);

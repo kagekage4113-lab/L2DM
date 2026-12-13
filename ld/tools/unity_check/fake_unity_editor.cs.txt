@@ -3,7 +3,7 @@ using UnityEngine;
 namespace UnityEditor {
   public static class EditorApplication { public static bool isPlayingOrWillChangePlaymode, isPlaying; }
   public static class EditorUtility { public static bool DisplayDialog(string a,string b,string c){return true;} public static bool DisplayDialog(string a,string b,string c,string d){return true;} public static int DisplayDialogComplex(string a,string b,string c,string d,string e){return 0;} public static void SetDirty(UnityEngine.Object o){} }
-  public static class Undo { public static T AddComponent<T>(GameObject g) where T:Component {return default(T);} public static void RecordObject(UnityEngine.Object o,string s){} public static void DestroyObjectImmediate(UnityEngine.Object o){} }
+  public static class Undo { public static T AddComponent<T>(GameObject g) where T:Component {return default(T);} public static void RecordObject(UnityEngine.Object o,string s){} public static void DestroyObjectImmediate(UnityEngine.Object o){} public static void SetTransformParent(Transform t,Transform p,string s){} }
   public static class AssetDatabase { public static string GetAssetPath(UnityEngine.Object o){return "";} public static bool IsValidFolder(string s){return true;} public static string[] FindAssets(string f,string[] d){return null;} public static string GUIDToAssetPath(string g){return null;} public static T LoadAssetAtPath<T>(string p) where T:UnityEngine.Object {return default(T);} }
   public class AssetImporter : UnityEngine.Object { public static AssetImporter GetAtPath(string p){return null;} public void SaveAndReimport(){} }
   public class TextureImporter : AssetImporter { public bool isReadable; }

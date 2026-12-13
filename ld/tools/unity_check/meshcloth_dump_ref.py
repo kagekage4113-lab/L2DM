@@ -31,6 +31,11 @@ for f in range(30):
 for f in range(60):
     cl.step(1 / 60)
 res['held'] = cl.shown().tolist()
+# 落ち影・裏地が聞く動き(布の左右の外・裾より下も含めた点)
+W_, H_ = sm.w / sm.ppu, sm.h / sm.ppu
+probe = [[(-0.6 + 1.2 * i / 24) * W_, (-0.8 + 0.9 * j / 12) * H_] for j in range(13) for i in range(25)]
+res['probe'] = probe
+res['follow'] = [cl.displacement_at(np.array(q)).tolist() for q in probe]
 cl.release()
 for f in range(60):
     cl.step(1 / 60)

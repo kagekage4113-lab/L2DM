@@ -196,6 +196,7 @@ class MeshCloth:
                 tv.append(v); tt.append(int(cand[k])); tl.append(float(d[k]))
         self.tether_v = np.array(tv, int); self.tether_t = np.array(tt, int); self.tether_len = np.array(tl)
         self.length_local = max(1e-4, float(rest[active, 1].max() - rest[active, 1].min())) if active.any() else 1e-4
+        self._follow_prep(thr)
         # 状態
         self.grab = -1; self.grab_xy = None; self.grab_w = None
         self.quiet_time = 0.0
@@ -340,6 +341,70 @@ class MeshCloth:
         sp = float(np.abs(self.p - self.q).max()) / h
         moving = windy or delta is not None or self.grab >= 0 or sp > s.quiet_speed
         self.quiet_time = 0.0 if moving else self.quiet_time + dt
+
+    # ---- ほかの絵(落ち影・裏地)を布の動きに合わせる(Unity の LDMeshCloth.DisplacementAt と同じ)
+    def _follow_prep(self, thr):
+        """列(画素)ごとの裾(いちばん下の不透明な画素の真ん中。下から測る px)と、絵の無い列が使う近い列、
+        描かない点が使う代わりの点(同じ列のいちばん近い使う点。無ければいちばん近い使う点)。"""
+        sm = self.sm
+        pix = np.asarray(sm.pix)                               # 下が行 0
+        W = sm.w
+        has = pix >= thr
+        hem = np.full(W, -1.0)
+        for c in range(W):
+            ys = np.flatnonzero(has[:, c])
+            if ys.size:
+                hem[c] = ys[0] + 0.5
+        cols = np.flatnonzero(hem >= 0)
+        near = np.full(W, -1, int)
+        if cols.size:
+            for c in range(W):
+                k = int(np.argmin(np.abs(cols - c)))           # 同じ距離なら左(小さい方)
+                near[c] = cols[k]
+        self.hem_py, self.hem_col = hem, near
+        C, R = sm.cols, sm.rows
+        proxy = np.arange(self.n)
+        act = np.flatnonzero(self.active)
+        for v in range(self.n):
+            if self.active[v] or act.size == 0:
+                continue
+            i, j = v % (C + 1), v // (C + 1)
+            same = act[(act % (C + 1)) == i]
+            if same.size:
+                dj = np.abs(same // (C + 1) - j)
+                proxy[v] = int(same[np.lexsort((same // (C + 1), dj))[0]])   # 近い順、同じなら下(裾の側)
+            else:
+                d = np.linalg.norm(self.rest[act] - self.rest[v], axis=1)
+                proxy[v] = int(act[np.argmin(d)])
+        self.proxy = proxy
+
+    def displacement_at(self, local, shown=None):
+        """部品のローカル座標の点が、今どれだけ動いたか(ローカル)。裾より下の点は真上の裾の点の動き、
+        絵の左右の外は、いちばん近い絵のある列の裾の動き。止まっていれば 0。"""
+        sm = self.sm
+        C, R = sm.cols, sm.rows
+        W, H = float(sm.w), float(sm.h)
+        S = self.shown() if shown is None else shown
+        off = S - self.rest
+        r0, r1 = self.rest[sm.index(0, 0)], self.rest[sm.index(C, R)]
+        fx = (local[0] - r0[0]) / (r1[0] - r0[0])
+        fy = (local[1] - r0[1]) / (r1[1] - r0[1])
+        fx = min(1.0, max(0.0, fx))
+        c = min(sm.w - 1, max(0, int(fx * W)))
+        k = int(self.hem_col[c])
+        if k >= 0:
+            if k != c:
+                fx = (k + 0.5) / W
+            fy = max(fy, self.hem_py[k] / H)
+        fy = min(1.0, max(0.0, fy))
+        x, y = fx * C, fy * R
+        i, j = min(int(x), C - 1), min(int(y), R - 1)
+        u, v = x - i, y - j
+        a, b = self.proxy[sm.index(i, j)], self.proxy[sm.index(i + 1, j)]
+        cc, d = self.proxy[sm.index(i, j + 1)], self.proxy[sm.index(i + 1, j + 1)]
+        if u + v <= 1.0:
+            return off[a] * (1 - u - v) + off[b] * u + off[cc] * v
+        return off[d] * (u + v - 1) + off[cc] * (1 - u) + off[b] * (1 - v)
 
     def draw_order(self):
         """描く順番: 元より上へ持ち上がった三角形ほど手前(後に描く)。同じなら元の順番。"""

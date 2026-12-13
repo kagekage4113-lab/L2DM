@@ -12,6 +12,8 @@
 //      裾をつまんで上げると、裾が弧を描いて持ち上がり、上の布は寄ってたるむ。離すと行き過ぎずに戻る。
 //   6) 透明なすき間をはさんだ別の絵のかたまり(左右に分かれたケープなど)どうしはつながない。
 //   7) 元より上へ持ち上がった三角形ほど手前に描く(めくれた裾が上に来る)。
+//   8) 落ち影・裏地(LDSwayFollow)は DisplacementAt で「その場所が今どれだけ動いたか」を聞く。
+//      裾より下の点は真上の裾の動き、絵の左右の外はいちばん近い絵のある列の裾の動きにする(止まっていれば 0)。
 // キャラ名や部品名では分けない。動きは絵の大きさ・形と、ここの値だけで決まる。
 //
 // 座標は部品のローカル(上が +Y)。すべてのつなぎを同時に直して平均する(Jacobi)ので、左右の順番で結果が変わらない。
@@ -144,6 +146,10 @@ namespace Openeko
 
         [NonSerialized] public string status = "";
 
+        // LD > 13 が、この布に替えた時に止めた物・足した物(LD > 13b で元に戻す。シーンに保存される)
+        [SerializeField, HideInInspector] public List<Behaviour> setupDisabled = new List<Behaviour>();
+        [SerializeField, HideInInspector] public List<Behaviour> setupAdded = new List<Behaviour>();
+
         SpriteRenderer sr;
         SwaySpriteMesh sm;
         bool built, settling;
@@ -153,6 +159,7 @@ namespace Openeko
         float[] pin, inv, xn;
         bool[] active;
         int[] vlab;
+        float[] hemPy; int[] hemCol; int[] proxy;   // 列(画素)ごとの裾(下から px)・絵の無い列が使う列・描かない点の代わりの点
         int[] la, lb, lkind; float[] restLen;
         int[] tv, tt; float[] tlen;
         int[] baseTris, drawTris; float[] triKey; int[] triOrder; int[] lastOrder;
@@ -255,7 +262,10 @@ namespace Openeko
             // 絵のかたまり
             vlab = new int[n];
             for (int v = 0; v < n; v++) vlab[v] = -1;
-            int[] lab = LabelParts(sp, alphaThreshold, minPartShare);
+            int mw, mh;
+            bool[] mask = ReadMask(sp, alphaThreshold, out mw, out mh);
+            int[] lab = mask == null ? null : LabelParts(mask, mw, mh, minPartShare);
+            BuildFollow(mask, mw, mh, C, R);
             if (lab != null)
             {
                 int Wi = Mathf.RoundToInt(W), Hi = Mathf.RoundToInt(H);
@@ -325,15 +335,17 @@ namespace Openeko
             return dx <= 0f ? L[hi].y : Mathf.Lerp(L[lo].y, L[hi].y, (x - L[lo].x) / dx);
         }
 
-        /// <summary>絵のかたまり(上下左右でつながった不透明な画素)の番号。上の行から、左から順。小さいかたまりは -1。読めなければ null。</summary>
-        static int[] LabelParts(Sprite sp, float alphaThr, float minShare)
+        /// <summary>不透明な画素(上の行から)。読めなければ null。</summary>
+        static bool[] ReadMask(Sprite sp, float alphaThr, out int w, out int h)
         {
+            w = h = 0;
             if (sp == null || sp.texture == null || !sp.texture.isReadable) return null;
             Color32[] pix;
             try { pix = sp.texture.GetPixels32(); } catch { return null; }
             int texW = sp.texture.width;
             Rect r = sp.rect;
-            int x0 = Mathf.RoundToInt(r.x), y0 = Mathf.RoundToInt(r.y), w = Mathf.RoundToInt(r.width), h = Mathf.RoundToInt(r.height);
+            int x0 = Mathf.RoundToInt(r.x), y0 = Mathf.RoundToInt(r.y);
+            w = Mathf.RoundToInt(r.width); h = Mathf.RoundToInt(r.height);
             if (pix == null || pix.Length < texW * (y0 + h)) return null;
             byte thr = (byte)Mathf.Clamp(Mathf.RoundToInt(alphaThr * 255f), 1, 254);
             var mask = new bool[w * h];
@@ -342,6 +354,12 @@ namespace Openeko
                 int b = (y0 + h - 1 - row) * texW + x0;          // 上の行から
                 for (int col = 0; col < w; col++) mask[row * w + col] = pix[b + col].a >= thr;
             }
+            return mask;
+        }
+
+        /// <summary>絵のかたまり(上下左右でつながった不透明な画素)の番号。上の行から、左から順。小さいかたまりは -1。</summary>
+        static int[] LabelParts(bool[] mask, int w, int h, float minShare)
+        {
             var lab = new int[w * h];
             for (int i = 0; i < lab.Length; i++) lab[i] = -1;
             var sizes = new List<int>();
@@ -370,6 +388,89 @@ namespace Openeko
                 if (lab[i] >= 0 && sizes[lab[i]] < minShare * total) lab[i] = -1;
             return lab;
         }
+
+        // ------------------------------------------------------------ ほかの絵(落ち影・裏地)を合わせる
+        void BuildFollow(bool[] mask, int w, int h, int C, int R)
+        {
+            hemPy = null; hemCol = null;
+            if (mask != null && w > 0)
+            {
+                hemPy = new float[w]; hemCol = new int[w];
+                for (int c = 0; c < w; c++)
+                {
+                    hemPy[c] = -1f;
+                    for (int row = h - 1; row >= 0; row--)
+                        if (mask[row * w + c]) { hemPy[c] = (h - 1 - row) + 0.5f; break; }   // いちばん下の不透明な画素(下から)
+                }
+                int prev = -1;
+                for (int c = 0; c < w; c++) { if (hemPy[c] >= 0f) prev = c; hemCol[c] = prev; }
+                int next = -1;
+                for (int c = w - 1; c >= 0; c--)
+                {
+                    if (hemPy[c] >= 0f) next = c;
+                    int l = hemCol[c];
+                    if (l < 0 || (next >= 0 && next - c < c - l)) hemCol[c] = next;   // 近い方(同じなら左)
+                }
+                if (hemCol[0] < 0) { hemPy = null; hemCol = null; }   // 絵がまったく無い
+            }
+            proxy = new int[n];
+            for (int v = 0; v < n; v++)
+            {
+                proxy[v] = v;
+                if (active[v]) continue;
+                int i = v % (C + 1), j = v / (C + 1), best = -1, bd = int.MaxValue;
+                for (int jj = 0; jj <= R; jj++)
+                {
+                    int u = sm.Index(i, jj);
+                    if (!active[u]) continue;
+                    int d = Mathf.Abs(jj - j);
+                    if (d < bd) { bd = d; best = u; }                 // 近い順、同じなら下(裾の側)
+                }
+                if (best < 0)
+                {
+                    float bdist = float.PositiveInfinity;
+                    for (int u = 0; u < n; u++)
+                    {
+                        if (!active[u]) continue;
+                        float d = (rest[u] - rest[v]).sqrMagnitude;
+                        if (d < bdist) { bdist = d; best = u; }
+                    }
+                }
+                if (best >= 0) proxy[v] = best;
+            }
+        }
+
+        /// <summary>部品のローカル座標の点が、今どれだけ動いたか(ローカル)。落ち影・裏地(LDSwayFollow)が使う。
+        /// 裾より下の点は真上の裾の点の動き、絵の左右の外はいちばん近い絵のある列の裾の動き。止まっていれば 0。</summary>
+        public Vector3 DisplacementAt(Vector3 local)
+        {
+            if (!built || sm == null || proxy == null) return Vector3.zero;
+            int C = sm.cols, R = sm.rows;
+            Vector2 r0 = rest[sm.Index(0, 0)], r1 = rest[sm.Index(C, R)];
+            float fx = Mathf.Abs(r1.x - r0.x) > 1e-9f ? (local.x - r0.x) / (r1.x - r0.x) : 0f;
+            float fy = Mathf.Abs(r1.y - r0.y) > 1e-9f ? (local.y - r0.y) / (r1.y - r0.y) : 0f;
+            fx = Mathf.Clamp01(fx);
+            if (hemPy != null)
+            {
+                int w = hemPy.Length;
+                int c = Mathf.Clamp((int)(fx * w), 0, w - 1), k = hemCol[c];
+                if (k >= 0)
+                {
+                    if (k != c) fx = (k + 0.5f) / w;
+                    float h = builtSprite.rect.height;
+                    if (h > 0f) fy = Mathf.Max(fy, hemPy[k] / h);
+                }
+            }
+            fy = Mathf.Clamp01(fy);
+            float x = fx * C, y = fy * R;
+            int i = Mathf.Min((int)x, C - 1), j = Mathf.Min((int)y, R - 1);
+            float uu = x - i, vv = y - j;
+            Vector2 a = Off(sm.Index(i, j)), b = Off(sm.Index(i + 1, j)), c2 = Off(sm.Index(i, j + 1)), d = Off(sm.Index(i + 1, j + 1));
+            Vector2 o = uu + vv <= 1f ? a * (1f - uu - vv) + b * uu + c2 * vv : d * (uu + vv - 1f) + c2 * (1f - uu) + b * (1f - vv);
+            return new Vector3(o.x, o.y, 0f);
+        }
+
+        Vector2 Off(int v) { int u = proxy[v]; return p[u] - home[u]; }
 
         void BuildLinks(int C, int R)
         {

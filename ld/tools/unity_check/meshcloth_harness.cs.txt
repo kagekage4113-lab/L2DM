@@ -29,6 +29,16 @@ public static class Harness {
     outp.Append(",\"links\":"+lb.Length+",\"tethers\":"+tv.Length+",\"grab\":"+F(c,"grab"));
     for(int f=0;f<30;f++){ c.MoveGrab(start+new Vector2(0,lift*(f+1)/30f)); run(1); }
     run(60); outp.Append(",\"held\":"+Dump(c));
+    var pr=(List<object>)py["probe"]; var fsb=new StringBuilder("[");
+    for(int i=0;i<pr.Count;i++){ var q=(List<object>)pr[i]; var d=c.DisplacementAt(new Vector3(Convert.ToSingle(q[0]),Convert.ToSingle(q[1]),0)); if(i>0) fsb.Append(","); fsb.Append("["+d.x.ToString("R")+","+d.y.ToString("R")+"]"); }
+    outp.Append(",\"follow\":"+fsb.Append("]").ToString());
+    // 同じ形(Python の持ち上げた形)を C# に入れて、関数だけを比べる(float と double の揺れの差を混ぜない)
+    { var pv=(Vector2[])F(c,"p"); var hm=(Vector2[])F(c,"home"); var rs=(Vector2[])F(c,"rest"); var keep=(Vector2[])pv.Clone(); var ph=(List<object>)py["held"];
+      for(int i=0;i<pv.Length;i++){ var hh=(List<object>)ph[i]; pv[i]=hm[i]+new Vector2(Convert.ToSingle(hh[0]),Convert.ToSingle(hh[1]))-rs[i]; }
+      var gsb=new StringBuilder("[");
+      for(int i=0;i<pr.Count;i++){ var q=(List<object>)pr[i]; var d=c.DisplacementAt(new Vector3(Convert.ToSingle(q[0]),Convert.ToSingle(q[1]),0)); if(i>0) gsb.Append(","); gsb.Append("["+d.x.ToString("R")+","+d.y.ToString("R")+"]"); }
+      outp.Append(",\"follow_same\":"+gsb.Append("]").ToString());
+      for(int i=0;i<pv.Length;i++) pv[i]=keep[i]; }
     c.Release(); run(60); outp.Append(",\"released\":"+Dump(c));
     run(120); outp.Append(",\"wind\":"+Dump(c));
     File.WriteAllText(Path.Combine(dir,"cs.json"), outp.Append("}").ToString());
