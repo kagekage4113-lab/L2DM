@@ -1,0 +1,178 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    456.36525475751995,
+    255.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    351.5141388174807,
+    255.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    342.15748709122204,
+    171.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    406.38260135135135,
+    171.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_front_3",
+   "pivot": [
+    490.1946902654867,
+    171.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 2.9
+  },
+  {
+   "name": "hair_side_L",
+   "pivot": [
+    345.7114537444934,
+    227.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 1.3
+  },
+  {
+   "name": "hair_side_R",
+   "pivot": [
+    512.3236714975845,
+    227.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 2.6
+  }
+ ],
+ "ears": [],
+ "chest": {
+  "L": [
+   395.0,
+   471.0
+  ],
+  "R": [
+   475.0,
+   471.0
+  ],
+  "armL": [
+   322.5,
+   533.5
+  ],
+  "armR": [
+   547.5,
+   533.5
+  ],
+  "note": "推定。Sceneで動かして合わせる"
+ },
+ "canvas": [
+  864,
+  1152
+ ],
+ "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_3",
+   "caster": "hair_front_3",
+   "receiver": "face_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   420.0,
+   513.7
+  ],
+  "neck": [
+   420.0,
+   301.9
+  ],
+  "head": [
+   420.0,
+   282.55
+  ],
+  "face": [
+   420.0,
+   182.5
+  ]
+ },
+ "sway": [
+  {
+   "name": "sway_tie",
+   "anchor": [
+    406.0,
+    335
+   ],
+   "length": 81,
+   "kind": "tie",
+   "amp": 4.0
+  },
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    408.5,
+    519.44
+   ],
+   "length": 287,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ],
+ "elbows": []
+}

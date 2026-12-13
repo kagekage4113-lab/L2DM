@@ -54,30 +54,18 @@
   }
  ],
  "ears": [],
- "chest": {
-  "L": [
-   396.15999999999997,
-   542.8
-  ],
-  "R": [
-   467.84000000000003,
-   542.8
-  ],
-  "armL": [
-   331.2,
-   598.8
-  ],
-  "armR": [
-   532.8,
-   598.8
-  ],
-  "note": "推定。Sceneで動かして合わせる"
- },
+ "chest": null,
  "canvas": [
   864,
   1152
  ],
  "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
   {
    "name": "shadow_chin",
    "caster": "face_base",
@@ -100,7 +88,7 @@
  "pivots": {
   "body": [
    425.5,
-   487.28
+   517.4
   ],
   "neck": [
    425.5,
@@ -115,6 +103,27 @@
    236.0
   ]
  },
- "sway": [],
+ "sway": [
+  {
+   "name": "sway_tie",
+   "anchor": [
+    408.5,
+    329
+   ],
+   "length": 92,
+   "kind": "tie",
+   "amp": 4.0
+  },
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    429.5,
+    522.48
+   ],
+   "length": 254,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ],
  "elbows": []
 }

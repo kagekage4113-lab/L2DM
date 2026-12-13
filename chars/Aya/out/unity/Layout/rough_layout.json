@@ -115,7 +115,7 @@
   {
    "name": "body",
    "png": "body",
-   "x": 272,
+   "x": 299,
    "y": 290,
    "scale": 1.0,
    "flip": false,
@@ -181,17 +181,6 @@
   {
    "name": "acc",
    "png": "acc",
-   "x": 186,
-   "y": 284,
-   "scale": 1.0,
-   "flip": false,
-   "order": 300,
-   "active": true,
-   "parent": "head"
-  },
-  {
-   "name": "wings",
-   "png": "wings",
    "x": 308,
    "y": 69,
    "scale": 1.0,
@@ -201,6 +190,17 @@
    "parent": "head"
   },
   {
+   "name": "wings",
+   "png": "wings",
+   "x": 186,
+   "y": 280,
+   "scale": 1.0,
+   "flip": false,
+   "order": 30,
+   "active": true,
+   "parent": "body"
+  },
+  {
    "name": "collar_back",
    "png": "collar_back",
    "x": 409,
@@ -208,6 +208,39 @@
    "scale": 1.0,
    "flip": false,
    "order": 70,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_tie",
+   "png": "sway_tie",
+   "x": 370,
+   "y": 324,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_skirt",
+   "png": "sway_skirt",
+   "x": 278,
+   "y": 489,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "body_front",
+   "png": "body_front",
+   "x": 272,
+   "y": 490,
+   "scale": 1.0,
+   "flip": false,
+   "order": 120,
    "active": true,
    "parent": "body"
   },
@@ -267,6 +300,17 @@
    "parent": "head"
   },
   {
+   "name": "shadow_skirt",
+   "png": "shadow_skirt",
+   "x": 274,
+   "y": 685,
+   "scale": 1.0,
+   "flip": false,
+   "order": 105,
+   "active": false,
+   "parent": "body"
+  },
+  {
    "name": "shadow_chin",
    "png": "shadow_chin",
    "x": 334,
@@ -303,7 +347,7 @@
  "pivots": {
   "body": [
    425.5,
-   487.28
+   517.4
   ],
   "neck": [
    425.5,

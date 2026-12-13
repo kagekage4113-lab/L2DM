@@ -16,7 +16,7 @@
   {
    "name": "body",
    "png": "body",
-   "x": 271,
+   "x": 230,
    "y": 290,
    "scale": 1.0,
    "flip": false,
@@ -115,8 +115,8 @@
   {
    "name": "body_front",
    "png": "body_front",
-   "x": 230,
-   "y": 470,
+   "x": 361,
+   "y": 505,
    "scale": 1.0,
    "flip": false,
    "order": 120,
