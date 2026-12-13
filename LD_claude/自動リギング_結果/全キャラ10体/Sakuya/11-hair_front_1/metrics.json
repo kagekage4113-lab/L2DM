@@ -1,0 +1,120 @@
+{
+ "char": "Sakuya",
+ "part": "hair_front_1",
+ "base": "hair_front_base",
+ "shadow": "shadow_hair_front_1",
+ "shadow_active_in_layout": false,
+ "status": "ready",
+ "warnings": [],
+ "info": {
+  "columns": 110,
+  "columns_over_base": 88,
+  "length_px": 94.0,
+  "fixed_px_median": 27.71,
+  "fade_px_median": 11.93,
+  "fixed_ratio": 0.2948,
+  "components": [
+   6472
+  ]
+ },
+ "pivot": [
+  336.0,
+  244.0
+ ],
+ "strong_line_median_y": 244.0,
+ "end_line_median_y": 256.0,
+ "top_median_y": 216.0,
+ "tip_y": 310.0,
+ "angles": [
+  10.0,
+  -10.0
+ ],
+ "results": {
+  "top_+10": {
+   "max_move_in_fixed_px": 2.584,
+   "max_move_px": 16.95,
+   "ghost_px": 1546,
+   "holes_px": 15,
+   "shadow_px": 2170,
+   "shadow_outside_face_before": 944,
+   "shadow_outside_face_after_follow": 978,
+   "shadow_detached_original": 385,
+   "shadow_detached_if_static": 644,
+   "shadow_detached_if_follow": 338
+  },
+  "top_-10": {
+   "max_move_in_fixed_px": 2.584,
+   "max_move_px": 16.95,
+   "ghost_px": 1546,
+   "holes_px": 0,
+   "shadow_px": 2170,
+   "shadow_outside_face_before": 944,
+   "shadow_outside_face_after_follow": 913,
+   "shadow_detached_original": 385,
+   "shadow_detached_if_static": 377,
+   "shadow_detached_if_follow": 453
+  },
+  "junction_+10": {
+   "max_move_in_fixed_px": 0.0,
+   "max_move_px": 12.81,
+   "ghost_px": 40,
+   "holes_px": 13,
+   "shadow_px": 2170,
+   "shadow_outside_face_before": 944,
+   "shadow_outside_face_after_follow": 959,
+   "shadow_detached_original": 385,
+   "shadow_detached_if_static": 541,
+   "shadow_detached_if_follow": 365
+  },
+  "junction_-10": {
+   "max_move_in_fixed_px": 0.0,
+   "max_move_px": 12.81,
+   "ghost_px": 40,
+   "holes_px": 0,
+   "shadow_px": 2170,
+   "shadow_outside_face_before": 944,
+   "shadow_outside_face_after_follow": 920,
+   "shadow_detached_original": 385,
+   "shadow_detached_if_static": 388,
+   "shadow_detached_if_follow": 419
+  }
+ },
+ "tests": [
+  {
+   "name": "空の画像はエラーにする",
+   "ok": true,
+   "detail": "前髪: 束に閾値を超える画素がありません(空の画像)"
+  },
+  {
+   "name": "土台が無いときは束の上端を固定線にして「人が見て確かめる」にする",
+   "ok": true,
+   "detail": "判定 review"
+  },
+  {
+   "name": "左右反転: 固定線も反転する",
+   "ok": true,
+   "detail": "固定線の最大のずれ 5.68e-14 px"
+  },
+  {
+   "name": "土台は変形させない(土台の画像は一切変わらない)",
+   "ok": true,
+   "detail": "土台の画素を比べて一致"
+  },
+  {
+   "name": "接合域で固定: 固定線より上の束は動かない",
+   "ok": true,
+   "detail": "固定域での最大移動 0.0 px"
+  },
+  {
+   "name": "同じ入力なら同じ結果(乱数・位相差を使わない)",
+   "ok": true,
+   "detail": "2 回の結果が一致"
+  },
+  {
+   "name": "合成: 固定線と終わりの線の位置",
+   "ok": true,
+   "detail": "固定線 45.0(正解 46)、終わりの線 57.0(正解 58)"
+  }
+ ],
+ "all_tests_ok": true
+}

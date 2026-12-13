@@ -1,0 +1,171 @@
+{
+ "char": "Openeko",
+ "part": "hair_side_L",
+ "image": {
+  "width": 149,
+  "height": 163
+ },
+ "status": "review",
+ "warnings": [
+  "本体と離れた絵のかたまりが 2 個あります([6, 1] 画素)。中心線には使わず、網では近い節に合わせて動きます",
+  "毛先が枝分かれしています(y=33〜113、81 px)。中心線は太い方の枝を通ります"
+ ],
+ "length_px": 181.92,
+ "fixed_length_px": 4.02,
+ "fixed_source": "ld_rig の支点に最も近い中心線の点(距離 6.5 px)",
+ "root": [
+  71.459,
+  3.0
+ ],
+ "tip": [
+  141.0,
+  158.999
+ ],
+ "nodes": [
+  [
+   71.46,
+   3.0
+  ],
+  [
+   74.78,
+   28.45
+  ],
+  [
+   87.77,
+   49.38
+  ],
+  [
+   85.6,
+   73.52
+  ],
+  [
+   95.75,
+   97.43
+  ],
+  [
+   112.81,
+   116.82
+  ],
+  [
+   124.19,
+   139.88
+  ],
+  [
+   141.0,
+   159.0
+  ]
+ ],
+ "centerline_inside_ratio": 1.0,
+ "compare": {
+  "bbox_center_line_inside": 0.6282,
+  "bbox_center_line_inside_all_alpha": 0.6242,
+  "current_openeko_strand_inside": 0.5887,
+  "current_openeko_strand_px": [
+   [
+    74.5,
+    19.43
+   ],
+   [
+    74.5,
+    47.19
+   ],
+   [
+    74.5,
+    74.95
+   ],
+   [
+    74.5,
+    102.72
+   ],
+   [
+    74.5,
+    130.49
+   ],
+   [
+    74.5,
+    158.25
+   ]
+  ]
+ },
+ "info": {
+  "components": [
+   9995,
+   6,
+   1
+  ],
+  "main_pixels": 9995,
+  "small_components": [
+   6,
+   1
+  ],
+  "side_components": [],
+  "smooth_sigma": 4.68,
+  "fork_rows": 4,
+  "fork_y": 33,
+  "branches": [
+   {
+    "pixels": 5722,
+    "rows": [
+     33,
+     158
+    ],
+    "length": 126
+   },
+   {
+    "pixels": 1426,
+    "rows": [
+     33,
+     113
+    ],
+    "length": 81
+   }
+  ],
+  "inside_ratio": 1.0,
+  "baseline_bbox_center_inside": 0.6282,
+  "baseline_center_x": 74.5,
+  "baseline_all_alpha_inside": 0.6242,
+  "baseline_all_alpha_center_x": 74.5,
+  "out_sections": [],
+  "edge_touch_sections": [],
+  "mean_width": 46.15,
+  "max_width": 96.75
+ },
+ "tests": [
+  {
+   "name": "空の画像はエラーにする",
+   "ok": true,
+   "detail": "横髪: 閾値 0.1 を超える画素がありません(空の画像)"
+  },
+  {
+   "name": "ノイズだけの画像はエラーにする",
+   "ok": true,
+   "detail": "横髪: いちばん大きい絵のかたまりが 7 画素しかありません(ノイズだけの画像とみなします。最小 30)"
+  },
+  {
+   "name": "離れたノイズを足しても中心線が同じ",
+   "ok": true,
+   "detail": "最大のずれ 0.00e+00 px、警告 2 件"
+  },
+  {
+   "name": "S 字の束: 中心線が絵の中だけを通る",
+   "ok": true,
+   "detail": "絵の中の割合 100.0%(外接枠の中央の線は 16.2%)"
+  },
+  {
+   "name": "S 字の束: 本当の中心からのずれが小さい",
+   "ok": true,
+   "detail": "最大 0.64 px(許容 2 px)"
+  },
+  {
+   "name": "S 字の束: 節が等弧長",
+   "ok": true,
+   "detail": "節の間隔 32.70〜32.70 px"
+  },
+  {
+   "name": "左右反転した画像で、反転した中心線になる",
+   "ok": true,
+   "detail": "最大のずれ 0.000 px"
+  }
+ ],
+ "all_tests_ok": true
+}

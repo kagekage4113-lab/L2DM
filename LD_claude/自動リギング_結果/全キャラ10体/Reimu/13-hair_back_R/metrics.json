@@ -1,0 +1,218 @@
+{
+ "char": "Reimu",
+ "part": "hair_back_R",
+ "status": "review",
+ "warnings": [
+  "枝 2 は、取るか捨てるかの境目に近い長さです(境目の 1.245 倍)。この枝だけ確かめてください",
+  "境目に近い長さで捨てた短い枝が 1 本あります。この枝だけ確かめてください"
+ ],
+ "info": {
+  "components": [
+   16989,
+   20,
+   1
+  ],
+  "main_pixels": 16989,
+  "branch_count": 6,
+  "limit_px": 15.5,
+  "candidates": 9,
+  "meeting_points": 0,
+  "root_rows": 2,
+  "single_axis_inside": 0.9756,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     40.5,
+     124.5
+    ],
+    "length": 125.8,
+    "own_from": 0.0,
+    "own_length": 126.2,
+    "parent": 1,
+    "width_at_split": 37.6,
+    "inside_ratio": 1.0,
+    "margin": 1.342
+   },
+   {
+    "index": 1,
+    "tip": [
+     69.5,
+     123.5
+    ],
+    "length": 127.1,
+    "own_from": 0.0,
+    "own_length": 129.4,
+    "parent": -1,
+    "width_at_split": 21.2,
+    "inside_ratio": 1.0,
+    "margin": 999.0
+   },
+   {
+    "index": 2,
+    "tip": [
+     95.5,
+     121.5
+    ],
+    "length": 126.3,
+    "own_from": 52.0,
+    "own_length": 75.4,
+    "parent": 1,
+    "width_at_split": 24.2,
+    "inside_ratio": 1.0,
+    "margin": 1.245
+   },
+   {
+    "index": 3,
+    "tip": [
+     117.5,
+     118.5
+    ],
+    "length": 120.1,
+    "own_from": 96.5,
+    "own_length": 24.1,
+    "parent": 2,
+    "width_at_split": 4.7,
+    "inside_ratio": 1.0,
+    "margin": 1.555
+   },
+   {
+    "index": 4,
+    "tip": [
+     132.5,
+     120.5
+    ],
+    "length": 126.7,
+    "own_from": 70.4,
+    "own_length": 58.0,
+    "parent": 2,
+    "width_at_split": 13.0,
+    "inside_ratio": 1.0,
+    "margin": 1.786
+   },
+   {
+    "index": 5,
+    "tip": [
+     168.5,
+     106.5
+    ],
+    "length": 114.0,
+    "own_from": 54.3,
+    "own_length": 61.4,
+    "parent": 4,
+    "width_at_split": 7.0,
+    "inside_ratio": 1.0,
+    "margin": 3.508
+   }
+  ],
+  "dropped": [
+   {
+    "tip": [
+     57.5,
+     119.5
+    ],
+    "own_length": 13.7,
+    "margin": 0.88
+   }
+  ],
+  "holes": []
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0377,
+   "joint_jump_per_pull": 0.0192,
+   "any_jump_per_pull": 0.0473,
+   "even_stretch_step": 0.0079
+  },
+  {
+   "branch": 1,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0933,
+   "joint_jump_per_pull": 0.0136,
+   "any_jump_per_pull": 0.0648,
+   "even_stretch_step": 0.0079
+  },
+  {
+   "branch": 2,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0486,
+   "joint_jump_per_pull": 0.045,
+   "any_jump_per_pull": 0.0883,
+   "even_stretch_step": 0.0135
+  },
+  {
+   "branch": 3,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.025,
+   "joint_jump_per_pull": 0.0437,
+   "any_jump_per_pull": 0.1142,
+   "even_stretch_step": 0.0423
+  },
+  {
+   "branch": 4,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0299,
+   "joint_jump_per_pull": 0.0242,
+   "any_jump_per_pull": 0.0721,
+   "even_stretch_step": 0.0178
+  },
+  {
+   "branch": 5,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0406,
+   "joint_jump_per_pull": 0.027,
+   "any_jump_per_pull": 0.0609,
+   "even_stretch_step": 0.0167
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "6 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 3 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "6 本 / 6 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "6 本 / 6 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.90 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 11.42%"
+  },
+  {
+   "name": "手で塗った重みはそのまま残り、塗っていない所は変わらない",
+   "ok": true,
+   "detail": "塗った画素 477"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

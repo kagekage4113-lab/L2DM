@@ -90,6 +90,8 @@ namespace Openeko
                     Gizmos.DrawSphere(p, r * .7f);
                 }
             }
+            // 自動リギングのデータがあれば、絵の中心線(水色)と、それに沿った背骨を出す
+            if (DrawAutoRig(h, t, r)) { DrawRootLine(sm, t); return; }
             // 毛束の背骨
             int S = Mathf.Clamp(s.strands, 1, 12), J = Mathf.Clamp(s.jointsPerStrand, 2, 12);
             float p0 = Mathf.Clamp(s.pinnedRange, 0f, 0.9f);
@@ -116,6 +118,34 @@ namespace Openeko
                 }
             }
             DrawRootLine(sm, t);
+        }
+
+        static readonly Color AutoRigLine = new Color(0.3f, 0.9f, 1f, 0.9f);
+
+        static bool DrawAutoRig(OpenekoHair h, Transform t, float r)
+        {
+            if (h.autoRig == null) return false;
+            Vector2[] center, joints; string state;
+            if (!h.AutoRigPreview(out center, out joints, out state)) return false;
+            Gizmos.color = AutoRigLine;
+            for (int i = 1; i < center.Length; i++)
+            {
+                Vector3 a = t.TransformPoint(center[i - 1]), b = t.TransformPoint(center[i]);
+                a.z = b.z = t.position.z;
+                Gizmos.DrawLine(a, b);
+            }
+            int n = h.UsingAutoRig ? h.JointCount : joints.Length;
+            Vector3 prev = Vector3.zero;
+            for (int j = 0; j < n; j++)
+            {
+                Vector3 p = h.UsingAutoRig ? (Vector3)h.JointWorld(0, j) : t.TransformPoint(joints[j]);
+                p.z = t.position.z;
+                Gizmos.color = j == 0 ? Pinned : Spine;
+                Gizmos.DrawSphere(p, r * (j == 0 ? 2.2f : 1.6f));
+                if (j > 0) Gizmos.DrawLine(prev, p);
+                prev = p;
+            }
+            return true;
         }
 
         static void DrawRootLine(SwaySpriteMesh sm, Transform t)

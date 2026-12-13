@@ -112,6 +112,18 @@ namespace Openeko
 
         [HideInInspector] public HairWeights weights = new HairWeights();
 
+        [Tooltip("Python の自動リギング(ld/tools/autorig_export.py)が作った autorig_<部品名>.json。入れると、背骨が絵の中心線に沿って曲がる(毛束は1本になる)。空・別の絵のデータ・壊れたデータなら、今まで通りの直線の背骨で動く。")]
+        public TextAsset autoRig;
+        [NonSerialized] string autoRigState = "";
+        [NonSerialized] bool usingCurve;
+        [NonSerialized] TextAsset builtAutoRig;
+        Vector2[] curveL; float[] curveArc;   // 中心線(ローカル)と根元からの長さ
+
+        /// <summary>自動リギングのデータを使って動いているか。</summary>
+        public bool UsingAutoRig { get { return built && usingCurve; } }
+        /// <summary>自動リギングのデータの状態(使っている / 使わなかった理由)。</summary>
+        public string AutoRigState { get { return autoRigState; } }
+
         public float VertexWeight(SwaySpriteMesh mesh, int index)
         {
             var settings = Active;
@@ -184,6 +196,7 @@ namespace Openeko
                 return;
             }
             sm.AlignHairWeights();
+            float fixedFrac = SetupAutoRig();
             offsets = new Vector2[sm.rest.Length];
             pinLimit = new float[sm.rest.Length];
             // 隣の頂点との変位差を各軸で辺長の40%以内にする。
@@ -195,9 +208,10 @@ namespace Openeko
             sm.CreateRenderer(sr);
             builtKey = s.StructureKey(); builtFlipX = sr.flipX; builtFlipY = sr.flipY;
 
-            S = Mathf.Clamp(s.strands, 1, 12);
+            S = usingCurve ? 1 : Mathf.Clamp(s.strands, 1, 12);
             J = Mathf.Clamp(s.jointsPerStrand, 2, 12);
-            float p0 = Mathf.Clamp(s.pinnedRange, 0f, 0.9f);
+            // 自動リギング: データの固定域(切り口から動かさない長さ)が「固定する範囲」より長ければ、そちらに合わせる
+            float p0 = Mathf.Clamp(usingCurve ? Mathf.Max(s.pinnedRange, fixedFrac) : s.pinnedRange, 0f, 0.9f);
             jointS = new float[J];
             for (int j = 0; j < J; j++) jointS[j] = p0 + (1f - p0) * j / (J - 1);
 
@@ -220,7 +234,9 @@ namespace Openeko
                 for (int j = 0; j < J; j++)
                 {
                     float aPx = root + jointS[j] * (tip - root);
-                    restJ[k * J + j] = sm.AxisToLocal(aPx, bPx);
+                    restJ[k * J + j] = usingCurve
+                        ? (Vector3)LDAutoRigData.PointAtArc(curveL, curveArc, jointS[j] * curveArc[curveArc.Length - 1])
+                        : sm.AxisToLocal(aPx, bPx);
                     var point = restJ[k * J + j];
                     var uv = sr.sprite.pivot + new Vector2(sr.flipX ? -point.x : point.x, sr.flipY ? -point.y : point.y) * sr.sprite.pixelsPerUnit;
                     jointUV[k * J + j] = new Vector2(uv.x / sr.sprite.rect.width, uv.y / sr.sprite.rect.height);
@@ -253,6 +269,62 @@ namespace Openeko
             restAngle = SwayMath.WorldAngle(transform);
             prevL2W = m; hasPrev = true;
             built = true;
+        }
+
+        /// <summary>
+        /// 自動リギングのデータを読み、使えるなら中心線を用意して、網の点の「根元からの位置」(sm.along)を
+        /// 中心線への射影で付け直す(柔らかさ・固定範囲・ウェイト塗りがその値を使う)。
+        /// 戻り値は固定域の長さの割合(0〜1)。使わないときは 0 で、今まで通りの直線の背骨になる。
+        /// </summary>
+        float SetupAutoRig()
+        {
+            usingCurve = false; curveL = null; curveArc = null; builtAutoRig = autoRig;
+            if (autoRig == null) { autoRigState = ""; return 0f; }
+            string reason, note = null;
+            var d = LDAutoRigData.Parse(autoRig, out reason);
+            if (d != null) reason = d.Check(sr.sprite, out note);
+            if (reason != null)
+            {
+                autoRigState = "使っていません: " + reason + "(今まで通りの直線の背骨で動きます)";
+                Debug.LogWarning("[OpenekoHair] " + name + ": 自動リギングのデータ " + autoRig.name + " を" + autoRigState, this);
+                return 0f;
+            }
+            d.CenterlineLocal(sr.sprite, sr.flipX, sr.flipY, out curveL, out curveArc);
+            float len = curveArc[curveArc.Length - 1];
+            float lenPx = 0f;
+            for (int i = 1; i < d.CenterCount; i++) lenPx += (d.CenterPx(i) - d.CenterPx(i - 1)).magnitude;
+            for (int v = 0; v < sm.rest.Length; v++)
+                sm.along[v] = Mathf.Clamp01(LDAutoRigData.ProjectArc(curveL, curveArc, sm.rest[v]) / len);
+            sm.lengthLocal = len;
+            sm.rootCenterLocal = curveL[0];
+            usingCurve = true;
+            autoRigState = "使っています: 中心線 " + d.CenterCount + " 点・長さ " + lenPx.ToString("0") + " px・固定域 " + d.fixedLength.ToString("0.0") + " px"
+                         + (string.IsNullOrEmpty(note) ? "" : "(" + note + ")");
+            return lenPx > 0f ? Mathf.Clamp01(d.fixedLength / lenPx) : 0f;
+        }
+
+        /// <summary>動かしていないときのギズモ用: データの中心線と節(ローカル座標)。使えなければ false。</summary>
+        public bool AutoRigPreview(out Vector2[] centerLocal, out Vector2[] jointsLocal, out string state)
+        {
+            centerLocal = null; jointsLocal = null; state = "";
+            if (autoRig == null) return false;
+            if (sr == null) sr = GetComponent<SpriteRenderer>();
+            if (sr == null || sr.sprite == null) { state = "絵がありません"; return false; }
+            string reason, note;
+            var d = LDAutoRigData.Parse(autoRig, out reason);
+            if (d != null) reason = d.Check(sr.sprite, out note);
+            if (reason != null) { state = reason; return false; }
+            float[] arc;
+            d.CenterlineLocal(sr.sprite, sr.flipX, sr.flipY, out centerLocal, out arc);
+            var s = Active;
+            int j = Mathf.Clamp(s.jointsPerStrand, 2, 12);
+            float lenPx = 0f;
+            for (int i = 1; i < d.CenterCount; i++) lenPx += (d.CenterPx(i) - d.CenterPx(i - 1)).magnitude;
+            float p0 = Mathf.Clamp(Mathf.Max(s.pinnedRange, lenPx > 0f ? d.fixedLength / lenPx : 0f), 0f, 0.9f);
+            jointsLocal = new Vector2[j];
+            for (int i = 0; i < j; i++) jointsLocal[i] = LDAutoRigData.PointAtArc(centerLocal, arc, (p0 + (1f - p0) * i / (j - 1)) * arc[arc.Length - 1]);
+            state = "使えます";
+            return true;
         }
 
         float JointWeight(OpenekoHairSettings s, int index)
@@ -289,7 +361,7 @@ namespace Openeko
             if (!Application.isPlaying) return;
             if (sr == null) return;
             var s = Active;
-            if (!built || sm == null || sm.BuiltSprite != sr.sprite || builtKey != s.StructureKey() || builtFlipX != sr.flipX || builtFlipY != sr.flipY)
+            if (!built || sm == null || sm.BuiltSprite != sr.sprite || builtKey != s.StructureKey() || builtFlipX != sr.flipX || builtFlipY != sr.flipY || builtAutoRig != autoRig)
             {
                 Teardown(); Build();
                 if (!built) return;

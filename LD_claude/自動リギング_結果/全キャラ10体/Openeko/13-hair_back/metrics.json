@@ -1,0 +1,203 @@
+{
+ "char": "Openeko",
+ "part": "hair_back",
+ "status": "review",
+ "warnings": [
+  "枝 0 の芯が絵の外に出ています(絵の中 99.8%)",
+  "枝 1 の芯が絵の外に出ています(絵の中 99.8%)",
+  "枝 2 の芯が絵の外に出ています(絵の中 99.8%)",
+  "枝 3 の芯が絵の外に出ています(絵の中 99.8%)",
+  "境目に近い長さで捨てた短い枝が 1 本あります。この枝だけ確かめてください",
+  "絵に囲まれた透明なすき間(穴)が 2 個あります。房が輪になっていて、どちら側を通る枝か形だけでは決まりません。穴の両側の房を確かめてください"
+ ],
+ "info": {
+  "components": [
+   142522,
+   25,
+   73,
+   26,
+   12,
+   1,
+   1,
+   1,
+   1
+  ],
+  "main_pixels": 142522,
+  "branch_count": 4,
+  "limit_px": 55.6,
+  "candidates": 39,
+  "meeting_points": 0,
+  "root_rows": 8,
+  "single_axis_inside": 1.0,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     23.5,
+     315.5
+    ],
+    "length": 417.2,
+    "own_from": 336.6,
+    "own_length": 79.8,
+    "parent": 1,
+    "width_at_split": 10.2,
+    "inside_ratio": 0.9976,
+    "margin": 1.436
+   },
+   {
+    "index": 1,
+    "tip": [
+     54.5,
+     389.5
+    ],
+    "length": 466.8,
+    "own_from": 0.0,
+    "own_length": 463.4,
+    "parent": -1,
+    "width_at_split": 119.3,
+    "inside_ratio": 0.9979,
+    "margin": 999.0
+   },
+   {
+    "index": 2,
+    "tip": [
+     414.5,
+     386.5
+    ],
+    "length": 463.5,
+    "own_from": 219.1,
+    "own_length": 241.2,
+    "parent": 1,
+    "width_at_split": 71.2,
+    "inside_ratio": 0.9978,
+    "margin": 1.354
+   },
+   {
+    "index": 3,
+    "tip": [
+     452.5,
+     312.5
+    ],
+    "length": 413.6,
+    "own_from": 342.1,
+    "own_length": 70.4,
+    "parent": 2,
+    "width_at_split": 9.8,
+    "inside_ratio": 0.9976,
+    "margin": 1.265
+   }
+  ],
+  "dropped": [
+   {
+    "tip": [
+     387.5,
+     393.5
+    ],
+    "own_length": 74.7,
+    "margin": 0.875
+   }
+  ],
+  "holes": [
+   {
+    "pixels": 1064,
+    "bbox": [
+     12,
+     256,
+     30,
+     352
+    ]
+   },
+   {
+    "pixels": 1210,
+    "bbox": [
+     434,
+     260,
+     460,
+     362
+    ]
+   }
+  ]
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0848,
+   "joint_jump_per_pull": 0.016,
+   "any_jump_per_pull": 0.0292,
+   "even_stretch_step": 0.0124
+  },
+  {
+   "branch": 1,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.13,
+   "joint_jump_per_pull": 0.0063,
+   "any_jump_per_pull": 0.0217,
+   "even_stretch_step": 0.0021
+  },
+  {
+   "branch": 2,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.1149,
+   "joint_jump_per_pull": 0.0102,
+   "any_jump_per_pull": 0.0192,
+   "even_stretch_step": 0.0041
+  },
+  {
+   "branch": 3,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.1647,
+   "joint_jump_per_pull": 0.0181,
+   "any_jump_per_pull": 0.0306,
+   "even_stretch_step": 0.014
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "4 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 4 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "4 本 / 4 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "4 本 / 4 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.36 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 3.06%"
+  },
+  {
+   "name": "手で塗った重みはそのまま残り、塗っていない所は変わらない",
+   "ok": true,
+   "detail": "塗った画素 4096"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

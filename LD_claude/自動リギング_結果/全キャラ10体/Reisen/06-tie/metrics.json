@@ -1,0 +1,209 @@
+{
+ "char": "Reisen",
+ "part": "sway_tie",
+ "status": "ready",
+ "warnings": [],
+ "root_side": "top",
+ "anchor_img": [
+  29.5,
+  5.0
+ ],
+ "knot_rows": [
+  3,
+  42
+ ],
+ "neck_y": 41.5,
+ "neck_width": 22.77,
+ "length_px": 281.03,
+ "fixed_length_px": 38.87,
+ "fixed_ratio": 0.1383,
+ "root": [
+  30.0,
+  3.0
+ ],
+ "tip": [
+  30.0,
+  283.999
+ ],
+ "nodes": [
+  [
+   30.0,
+   3.0
+  ],
+  [
+   29.96,
+   43.14
+  ],
+  [
+   29.91,
+   83.29
+  ],
+  [
+   29.69,
+   123.43
+  ],
+  [
+   29.85,
+   163.57
+  ],
+  [
+   29.85,
+   203.71
+  ],
+  [
+   29.85,
+   243.86
+  ],
+  [
+   30.0,
+   284.0
+  ]
+ ],
+ "info": {
+  "components": [
+   11269
+  ],
+  "main_pixels": 11269,
+  "neck_index": 38,
+  "neck_width": 22.77,
+  "below_max_width": 54.0,
+  "above_max_width": 35.62,
+  "waist_found": true,
+  "inside_ratio": 0.9929,
+  "inside_ratio_free": 1.0,
+  "outside_in_knot": 2,
+  "fixed_ratio": 0.1383,
+  "hem_points": 54,
+  "tip_count": 2,
+  "tail_count": 0,
+  "tails": []
+ },
+ "current_cloth": {
+  "preset": {
+   "pinned_range": 0.18,
+   "pinned_fade": 0.1,
+   "grid_cols": 3,
+   "grid_rows": 12,
+   "alpha_threshold": 0.1
+  },
+  "vertices_near_pixels": 41,
+  "pinned_near_pixels": 11,
+  "pinned_below_neck": 5,
+  "moving_inside_knot": 0,
+  "pinned_below_neck_list": [
+   [
+    0.0,
+    119.17
+   ],
+   [
+    59.0,
+    119.17
+   ],
+   [
+    59.0,
+    95.33
+   ],
+   [
+    19.67,
+    71.5
+   ],
+   [
+    39.33,
+    71.5
+   ]
+  ],
+  "pinned_range_sweep": {
+   "0.18": {
+    "pinned": 11,
+    "pinned_below_neck": 5,
+    "moving_inside_knot": 0
+   },
+   "0.14": {
+    "pinned": 10,
+    "pinned_below_neck": 4,
+    "moving_inside_knot": 0
+   },
+   "0.35": {
+    "pinned": 17,
+    "pinned_below_neck": 11,
+    "moving_inside_knot": 0
+   }
+  }
+ },
+ "setting_only": {
+  "auto_detect_root": false,
+  "pinned_range": 0.15,
+  "pinned": 4,
+  "pinned_below_neck": 0,
+  "moving_inside_knot": 0
+ },
+ "proposal_centerline": {
+  "pinned_range": 0.1383,
+  "pinned": 4,
+  "pinned_below_neck": 0,
+  "moving_inside_knot": 0
+ },
+ "tests": [
+  {
+   "name": "空の画像はエラーにする",
+   "ok": true,
+   "detail": "ネクタイ: 閾値 0.1 を超える画素がありません(空の画像)"
+  },
+  {
+   "name": "ノイズだけの画像はエラーにする",
+   "ok": true,
+   "detail": "ネクタイ: いちばん大きい絵のかたまりが 4 画素しかありません(ノイズだけの画像とみなします。最小 30)"
+  },
+  {
+   "name": "合成のネクタイ: くびれを正しく見つける",
+   "ok": true,
+   "detail": "正解 y=24.5、見つけた y=24.5(差 0.0 px、許容 3 px)"
+  },
+  {
+   "name": "合成のネクタイ: 下の端の尖りを根元にしない",
+   "ok": true,
+   "detail": "根元 y=4.0、下の端 y=116.0"
+  },
+  {
+   "name": "上下反転(結び目が下): 根元を下と判断し、同じ形になる",
+   "ok": true,
+   "detail": "根元の向き bottom、くびれの差 0.00e+00 px、中心線の差 2.84e-14 px"
+  },
+  {
+   "name": "左右反転: 反転した中心線になる",
+   "ok": true,
+   "detail": "中心線の最大のずれ 0.000 px"
+  },
+  {
+   "name": "離れたノイズを足しても形が同じ",
+   "ok": true,
+   "detail": "中心線の最大のずれ 0.00e+00 px"
+  },
+  {
+   "name": "乱数・髪用の分岐・束の位相差を使わない",
+   "ok": true,
+   "detail": "2 回の結果が一致: True、コード中の該当語: なし"
+  },
+  {
+   "name": "くびれの無い形は「人が見て確かめる」にする",
+   "ok": true,
+   "detail": "判定 review"
+  },
+  {
+   "name": "尾が 2 本のリボン: 尾ごとに中心線を引き、どちらも絵の中を通る",
+   "ok": true,
+   "detail": "尾 2 本、絵の中の割合 [1.0, 1.0]、判定 ready"
+  },
+  {
+   "name": "尾が 2 本のリボン: 左右反転すると、尾の左右が入れ替わり、長さの差が 1 px 未満",
+   "ok": true,
+   "detail": "長さ [86.49, 86.49]"
+  },
+  {
+   "name": "尾が 1 本の合成ネクタイ: 尾に分けない",
+   "ok": true,
+   "detail": "尾 0 本"
+  }
+ ],
+ "all_tests_ok": true
+}

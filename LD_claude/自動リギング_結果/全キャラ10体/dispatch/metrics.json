@@ -1,0 +1,627 @@
+{
+ "rows": [
+  {
+   "char": "Alice",
+   "id": "S1",
+   "part": "tie",
+   "label": "首元の赤いリボン",
+   "face_box": [
+    349,
+    74,
+    515,
+    316
+   ],
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 115,
+    "width": 117,
+    "aspect": 0.983,
+    "top_width": 81.4,
+    "bottom_width": 34.5,
+    "spread": 0.423,
+    "lower_bands": 2,
+    "width_face": 0.701,
+    "top_below_face": 0.144
+   }
+  },
+  {
+   "char": "Alice",
+   "id": "S2",
+   "part": "skirt",
+   "label": "腰の帯より下の青いスカート",
+   "face_box": [
+    349,
+    74,
+    515,
+    316
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 421,
+    "width": 465,
+    "aspect": 0.905,
+    "top_width": 192.3,
+    "bottom_width": 308.9,
+    "spread": 1.606,
+    "lower_bands": 1,
+    "width_face": 2.784,
+    "top_below_face": 1.21
+   }
+  },
+  {
+   "char": "Alice",
+   "id": "(spec に無い)",
+   "part": "cape",
+   "label": "sway_cape.png (説明文なし)",
+   "face_box": [
+    349,
+    74,
+    515,
+    316
+   ],
+   "by_part": "shoulder_cloth",
+   "by_desc": "shoulder_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "shoulder_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 136,
+    "width": 366,
+    "aspect": 0.372,
+    "top_width": 270.3,
+    "bottom_width": 108.8,
+    "spread": 0.403,
+    "lower_bands": 2,
+    "width_face": 2.192,
+    "top_below_face": 0.362
+   }
+  },
+  {
+   "char": "Marisa",
+   "id": "S1",
+   "part": "tie",
+   "label": "胸元のリボン",
+   "face_box": [
+    338,
+    195,
+    527,
+    457
+   ],
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 141,
+    "width": 115,
+    "aspect": 1.226,
+    "top_width": 34.2,
+    "bottom_width": 28.5,
+    "spread": 0.832,
+    "lower_bands": 2,
+    "width_face": 0.605,
+    "top_below_face": 0.171
+   }
+  },
+  {
+   "char": "Marisa",
+   "id": "S2",
+   "part": "skirt",
+   "label": "スカートとエプロン",
+   "face_box": [
+    338,
+    195,
+    527,
+    457
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 383,
+    "width": 432,
+    "aspect": 0.887,
+    "top_width": 178.6,
+    "bottom_width": 266.4,
+    "spread": 1.491,
+    "lower_bands": 1,
+    "width_face": 2.274,
+    "top_below_face": 1.057
+   }
+  },
+  {
+   "char": "Meiling",
+   "id": "S1",
+   "part": "skirt",
+   "label": "腰帯より下の緑のスカート",
+   "face_box": [
+    356,
+    118,
+    510,
+    325
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 524,
+    "width": 361,
+    "aspect": 1.452,
+    "top_width": 183.1,
+    "bottom_width": 179.7,
+    "spread": 0.981,
+    "lower_bands": 2,
+    "width_face": 2.329,
+    "top_below_face": 1.288
+   }
+  },
+  {
+   "char": "OpenekoFull",
+   "id": "S1",
+   "part": "tie",
+   "label": "ネクタイ",
+   "face_box": [
+    313,
+    98,
+    521,
+    392
+   ],
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 157,
+    "width": 66,
+    "aspect": 2.379,
+    "top_width": 34.0,
+    "bottom_width": 26.4,
+    "spread": 0.778,
+    "lower_bands": 1,
+    "width_face": 0.316,
+    "top_below_face": 0.132
+   }
+  },
+  {
+   "char": "OpenekoFull",
+   "id": "S2",
+   "part": "skirt",
+   "label": "スカート",
+   "face_box": [
+    313,
+    98,
+    521,
+    392
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 351,
+    "width": 444,
+    "aspect": 0.791,
+    "top_width": 214.3,
+    "bottom_width": 288.6,
+    "spread": 1.347,
+    "lower_bands": 1,
+    "width_face": 2.124,
+    "top_below_face": 1.454
+   }
+  },
+  {
+   "char": "Reimu",
+   "id": "S1",
+   "part": "tie",
+   "label": "アスコットタイ",
+   "face_box": [
+    345,
+    145,
+    520,
+    405
+   ],
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 138,
+    "width": 88,
+    "aspect": 1.568,
+    "top_width": 38.0,
+    "bottom_width": 55.6,
+    "spread": 1.462,
+    "lower_bands": 1,
+    "width_face": 0.5,
+    "top_below_face": 0.268
+   }
+  },
+  {
+   "char": "Reimu",
+   "id": "S2",
+   "part": "skirt",
+   "label": "スカート",
+   "face_box": [
+    345,
+    145,
+    520,
+    405
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 381,
+    "width": 472,
+    "aspect": 0.807,
+    "top_width": 191.4,
+    "bottom_width": 308.2,
+    "spread": 1.61,
+    "lower_bands": 1,
+    "width_face": 2.682,
+    "top_below_face": 1.172
+   }
+  },
+  {
+   "char": "Reisen",
+   "id": "S1",
+   "part": "tie",
+   "label": "赤いネクタイ",
+   "face_box": [
+    343,
+    318,
+    522,
+    482
+   ],
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 281,
+    "width": 54,
+    "aspect": 5.204,
+    "top_width": 29.7,
+    "bottom_width": 35.9,
+    "spread": 1.211,
+    "lower_bands": 1,
+    "width_face": 0.3,
+    "top_below_face": 0.23
+   }
+  },
+  {
+   "char": "Reisen",
+   "id": "S2",
+   "part": "skirt",
+   "label": "ピンクのプリーツスカート",
+   "face_box": [
+    343,
+    318,
+    522,
+    482
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 289,
+    "width": 338,
+    "aspect": 0.855,
+    "top_width": 169.9,
+    "bottom_width": 233.9,
+    "spread": 1.377,
+    "lower_bands": 1,
+    "width_face": 1.878,
+    "top_below_face": 1.964
+   }
+  },
+  {
+   "char": "Sakuya",
+   "id": "S1",
+   "part": "tie",
+   "label": "リボンタイ",
+   "face_box": [
+    335,
+    112,
+    529,
+    384
+   ],
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 125,
+    "width": 100,
+    "aspect": 1.25,
+    "top_width": 32.6,
+    "bottom_width": 27.4,
+    "spread": 0.84,
+    "lower_bands": 2,
+    "width_face": 0.513,
+    "top_below_face": 0.165
+   }
+  },
+  {
+   "char": "Sakuya",
+   "id": "S2",
+   "part": "skirt",
+   "label": "スカートとエプロン",
+   "face_box": [
+    335,
+    112,
+    529,
+    384
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 420,
+    "width": 484,
+    "aspect": 0.868,
+    "top_width": 197.1,
+    "bottom_width": 318.8,
+    "spread": 1.618,
+    "lower_bands": 1,
+    "width_face": 2.482,
+    "top_below_face": 1.136
+   }
+  },
+  {
+   "char": "Sanae",
+   "id": "S1",
+   "part": "tie",
+   "label": "首元の青いリボン",
+   "face_box": [
+    347,
+    97,
+    520,
+    339
+   ],
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 92,
+    "width": 82,
+    "aspect": 1.122,
+    "top_width": 23.4,
+    "bottom_width": 22.4,
+    "spread": 0.96,
+    "lower_bands": 2,
+    "width_face": 0.471,
+    "top_below_face": 0.181
+   }
+  },
+  {
+   "char": "Sanae",
+   "id": "S2",
+   "part": "skirt",
+   "label": "青いスカート",
+   "face_box": [
+    347,
+    97,
+    520,
+    339
+   ],
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 358,
+    "width": 416,
+    "aspect": 0.861,
+    "top_width": 154.4,
+    "bottom_width": 280.0,
+    "spread": 1.813,
+    "lower_bands": 1,
+    "width_face": 2.391,
+    "top_below_face": 1.111
+   }
+  }
+ ],
+ "tests": [
+  {
+   "name": "Alice S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Alice S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Alice S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Alice S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Alice (spec に無い): part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Marisa S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Marisa S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Marisa S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Marisa S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Meiling S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Meiling S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "OpenekoFull S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "OpenekoFull S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "OpenekoFull S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "OpenekoFull S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reimu S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reimu S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reimu S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reimu S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reisen S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reisen S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reisen S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reisen S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sakuya S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sakuya S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sakuya S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sakuya S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sanae S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sanae S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sanae S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sanae S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "合成: 知らない部品名の細長い形は「垂れる細いもの」",
+   "ok": true
+  },
+  {
+   "name": "合成: 知らない部品名の下へ広がる形は「広がる布」",
+   "ok": true
+  },
+  {
+   "name": "合成: 説明文に「マント」→ 肩で留まる布",
+   "ok": true
+  },
+  {
+   "name": "合成: 絵も説明も無い → review",
+   "ok": true
+  },
+  {
+   "name": "合成: 左右反転しても同じ種類",
+   "ok": true
+  },
+  {
+   "name": "合成: 下が 2 本に分かれた形(尾のあるリボン)は「垂れる細いもの」",
+   "ok": true
+  },
+  {
+   "name": "合成: 2 倍に拡大しても同じ種類",
+   "ok": true
+  },
+  {
+   "name": "合成(顔つき): 下が 2 本に分かれていても、顔より十分広い布は「広がる布」(スリットのあるスカート)",
+   "ok": true
+  },
+  {
+   "name": "合成(顔つき): 首のすぐ下の広い布は「肩で留まる布」",
+   "ok": true
+  },
+  {
+   "name": "合成(顔つき): 首から垂れる細い物は「垂れる細いもの」",
+   "ok": true
+  },
+  {
+   "name": "合成(顔つき): 絵も顔も 2 倍にしても同じ種類",
+   "ok": true
+  },
+  {
+   "name": "合成(顔つき): 左右反転しても同じ種類",
+   "ok": true
+  }
+ ],
+ "all_tests_ok": true
+}

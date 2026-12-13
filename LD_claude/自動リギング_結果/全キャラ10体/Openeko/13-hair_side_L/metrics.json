@@ -1,0 +1,162 @@
+{
+ "char": "Openeko",
+ "part": "hair_side_L",
+ "status": "ready",
+ "warnings": [],
+ "info": {
+  "components": [
+   9995,
+   6,
+   1
+  ],
+  "main_pixels": 9995,
+  "branch_count": 4,
+  "limit_px": 21.3,
+  "candidates": 6,
+  "meeting_points": 0,
+  "root_rows": 3,
+  "single_axis_inside": 0.9872,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     59.5,
+     113.5
+    ],
+    "length": 117.9,
+    "own_from": 0.0,
+    "own_length": 118.9,
+    "parent": 1,
+    "width_at_split": 13.0,
+    "inside_ratio": 1.0,
+    "margin": 3.66
+   },
+   {
+    "index": 1,
+    "tip": [
+     103.5,
+     135.5
+    ],
+    "length": 139.2,
+    "own_from": 100.0,
+    "own_length": 38.5,
+    "parent": 3,
+    "width_at_split": 6.2,
+    "inside_ratio": 1.0,
+    "margin": 1.807
+   },
+   {
+    "index": 2,
+    "tip": [
+     142.5,
+     69.5
+    ],
+    "length": 85.3,
+    "own_from": 44.4,
+    "own_length": 39.9,
+    "parent": 3,
+    "width_at_split": 7.5,
+    "inside_ratio": 1.0,
+    "margin": 1.877
+   },
+   {
+    "index": 3,
+    "tip": [
+     142.5,
+     158.5
+    ],
+    "length": 174.4,
+    "own_from": 0.0,
+    "own_length": 177.4,
+    "parent": -1,
+    "width_at_split": 29.5,
+    "inside_ratio": 1.0,
+    "margin": 999.0
+   }
+  ],
+  "dropped": [],
+  "holes": []
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0328,
+   "joint_jump_per_pull": 0.0087,
+   "any_jump_per_pull": 0.0278,
+   "even_stretch_step": 0.0085
+  },
+  {
+   "branch": 1,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0422,
+   "joint_jump_per_pull": 0.0364,
+   "any_jump_per_pull": 0.0603,
+   "even_stretch_step": 0.0255
+  },
+  {
+   "branch": 2,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0566,
+   "joint_jump_per_pull": 0.037,
+   "any_jump_per_pull": 0.0568,
+   "even_stretch_step": 0.0245
+  },
+  {
+   "branch": 3,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0219,
+   "joint_jump_per_pull": 0.0108,
+   "any_jump_per_pull": 0.0434,
+   "even_stretch_step": 0.0057
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "4 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 3 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "4 本 / 4 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "4 本 / 4 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.74 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 6.03%"
+  },
+  {
+   "name": "手で塗った重みはそのまま残り、塗っていない所は変わらない",
+   "ok": true,
+   "detail": "塗った画素 284"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

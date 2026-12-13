@@ -1,0 +1,180 @@
+{
+ "char": "Sakuya",
+ "part": "hair_back_L",
+ "status": "review",
+ "warnings": [
+  "境目に近い長さで捨てた短い枝が 2 本あります。この枝だけ確かめてください",
+  "枝に分けずに 1 本の芯で見ると、芯の 6.2% が透明な谷の上を通ります(枝に分ける理由)"
+ ],
+ "info": {
+  "components": [
+   5330
+  ],
+  "main_pixels": 5330,
+  "branch_count": 4,
+  "limit_px": 8.3,
+  "candidates": 7,
+  "meeting_points": 0,
+  "root_rows": 1,
+  "single_axis_inside": 0.9385,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     11.5,
+     45.5
+    ],
+    "length": 43.4,
+    "own_from": 0.0,
+    "own_length": 44.5,
+    "parent": 1,
+    "width_at_split": 7.2,
+    "inside_ratio": 1.0,
+    "margin": 2.456
+   },
+   {
+    "index": 1,
+    "tip": [
+     43.5,
+     60.5
+    ],
+    "length": 59.5,
+    "own_from": 27.0,
+    "own_length": 33.3,
+    "parent": 2,
+    "width_at_split": 10.3,
+    "inside_ratio": 1.0,
+    "margin": 1.292
+   },
+   {
+    "index": 2,
+    "tip": [
+     64.5,
+     62.5
+    ],
+    "length": 61.9,
+    "own_from": 0.0,
+    "own_length": 62.3,
+    "parent": 3,
+    "width_at_split": 18.1,
+    "inside_ratio": 1.0,
+    "margin": 1.376
+   },
+   {
+    "index": 3,
+    "tip": [
+     112.5,
+     67.5
+    ],
+    "length": 67.1,
+    "own_from": 0.0,
+    "own_length": 69.4,
+    "parent": -1,
+    "width_at_split": 19.0,
+    "inside_ratio": 1.0,
+    "margin": 999.0
+   }
+  ],
+  "dropped": [
+   {
+    "tip": [
+     94.5,
+     62.5
+    ],
+    "own_length": 22.3,
+    "margin": 0.924
+   },
+   {
+    "tip": [
+     74.5,
+     62.5
+    ],
+    "own_length": 19.7,
+    "margin": 0.874
+   }
+  ],
+  "holes": []
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.064,
+   "joint_jump_per_pull": 0.0236,
+   "any_jump_per_pull": 0.06,
+   "even_stretch_step": 0.023
+  },
+  {
+   "branch": 1,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.074,
+   "joint_jump_per_pull": 0.032,
+   "any_jump_per_pull": 0.0837,
+   "even_stretch_step": 0.0308
+  },
+  {
+   "branch": 2,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.1059,
+   "joint_jump_per_pull": 0.0234,
+   "any_jump_per_pull": 0.0714,
+   "even_stretch_step": 0.0161
+  },
+  {
+   "branch": 3,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0916,
+   "joint_jump_per_pull": 0.0156,
+   "any_jump_per_pull": 0.0482,
+   "even_stretch_step": 0.0149
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "4 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 3 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "4 本 / 4 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "4 本 / 4 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.52 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 8.37%"
+  },
+  {
+   "name": "手で塗った重みはそのまま残り、塗っていない所は変わらない",
+   "ok": true,
+   "detail": "塗った画素 149"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

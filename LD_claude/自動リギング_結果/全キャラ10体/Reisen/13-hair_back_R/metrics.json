@@ -1,0 +1,162 @@
+{
+ "char": "Reisen",
+ "part": "hair_back_R",
+ "status": "ready",
+ "warnings": [
+  "枝に分けずに 1 本の芯で見ると、芯の 6.9% が透明な谷の上を通ります(枝に分ける理由)"
+ ],
+ "info": {
+  "components": [
+   66831
+  ],
+  "main_pixels": 66831,
+  "branch_count": 4,
+  "limit_px": 61.5,
+  "candidates": 7,
+  "meeting_points": 0,
+  "root_rows": 10,
+  "single_axis_inside": 0.9309,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     2.5,
+     494.5
+    ],
+    "length": 514.2,
+    "own_from": 429.9,
+    "own_length": 86.5,
+    "parent": 1,
+    "width_at_split": 24.6,
+    "inside_ratio": 1.0,
+    "margin": 1.406
+   },
+   {
+    "index": 1,
+    "tip": [
+     81.5,
+     490.5
+    ],
+    "length": 506.4,
+    "own_from": 0.0,
+    "own_length": 512.6,
+    "parent": -1,
+    "width_at_split": 119.0,
+    "inside_ratio": 1.0,
+    "margin": 999.0
+   },
+   {
+    "index": 2,
+    "tip": [
+     132.5,
+     453.5
+    ],
+    "length": 492.4,
+    "own_from": 379.9,
+    "own_length": 119.5,
+    "parent": 1,
+    "width_at_split": 14.6,
+    "inside_ratio": 1.0,
+    "margin": 1.943
+   },
+   {
+    "index": 3,
+    "tip": [
+     187.5,
+     423.5
+    ],
+    "length": 476.6,
+    "own_from": 314.1,
+    "own_length": 167.7,
+    "parent": 2,
+    "width_at_split": 9.2,
+    "inside_ratio": 1.0,
+    "margin": 2.727
+   }
+  ],
+  "dropped": [],
+  "holes": []
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0083,
+   "joint_jump_per_pull": 0.0196,
+   "any_jump_per_pull": 0.0285,
+   "even_stretch_step": 0.0119
+  },
+  {
+   "branch": 1,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.1257,
+   "joint_jump_per_pull": 0.0051,
+   "any_jump_per_pull": 0.028,
+   "even_stretch_step": 0.002
+  },
+  {
+   "branch": 2,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.053,
+   "joint_jump_per_pull": 0.0115,
+   "any_jump_per_pull": 0.0237,
+   "even_stretch_step": 0.0089
+  },
+  {
+   "branch": 3,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0431,
+   "joint_jump_per_pull": 0.0075,
+   "any_jump_per_pull": 0.0173,
+   "even_stretch_step": 0.0062
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "4 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 5 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "4 本 / 4 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "4 本 / 4 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.39 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 2.85%"
+  },
+  {
+   "name": "手で塗った重みはそのまま残り、塗っていない所は変わらない",
+   "ok": true,
+   "detail": "塗った画素 1892"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

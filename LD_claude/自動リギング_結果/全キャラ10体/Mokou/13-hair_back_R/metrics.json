@@ -1,0 +1,193 @@
+{
+ "char": "Mokou",
+ "part": "hair_back_R",
+ "status": "review",
+ "warnings": [
+  "枝 0 は、取るか捨てるかの境目に近い長さです(境目の 1.008 倍)。この枝だけ確かめてください",
+  "境目に近い長さで捨てた短い枝が 2 本あります。この枝だけ確かめてください",
+  "絵に囲まれた透明なすき間(穴)が 1 個あります。房が輪になっていて、どちら側を通る枝か形だけでは決まりません。穴の両側の房を確かめてください"
+ ],
+ "info": {
+  "components": [
+   128469,
+   4,
+   1
+  ],
+  "main_pixels": 128469,
+  "branch_count": 4,
+  "limit_px": 85.1,
+  "candidates": 13,
+  "meeting_points": 0,
+  "root_rows": 13,
+  "single_axis_inside": 0.9774,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     53.5,
+     665.5
+    ],
+    "length": 672.0,
+    "own_from": 494.3,
+    "own_length": 178.9,
+    "parent": 2,
+    "width_at_split": 71.0,
+    "inside_ratio": 1.0,
+    "margin": 1.008
+   },
+   {
+    "index": 1,
+    "tip": [
+     77.5,
+     646.5
+    ],
+    "length": 676.0,
+    "own_from": 550.2,
+    "own_length": 139.0,
+    "parent": 2,
+    "width_at_split": 36.5,
+    "inside_ratio": 1.0,
+    "margin": 1.524
+   },
+   {
+    "index": 2,
+    "tip": [
+     162.5,
+     640.5
+    ],
+    "length": 697.3,
+    "own_from": 0.0,
+    "own_length": 708.8,
+    "parent": -1,
+    "width_at_split": 126.1,
+    "inside_ratio": 1.0,
+    "margin": 999.0
+   },
+   {
+    "index": 3,
+    "tip": [
+     251.5,
+     594.5
+    ],
+    "length": 672.0,
+    "own_from": 453.7,
+    "own_length": 226.2,
+    "parent": 2,
+    "width_at_split": 19.0,
+    "inside_ratio": 1.0,
+    "margin": 2.659
+   }
+  ],
+  "dropped": [
+   {
+    "tip": [
+     2.5,
+     661.5
+    ],
+    "own_length": 71.9,
+    "margin": 0.846
+   },
+   {
+    "tip": [
+     275.5,
+     346.5
+    ],
+    "own_length": 78.3,
+    "margin": 0.92
+   }
+  ],
+  "holes": [
+   {
+    "pixels": 4646,
+    "bbox": [
+     116,
+     81,
+     222,
+     280
+    ]
+   }
+  ]
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0653,
+   "joint_jump_per_pull": 0.0108,
+   "any_jump_per_pull": 0.0185,
+   "even_stretch_step": 0.0056
+  },
+  {
+   "branch": 1,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0637,
+   "joint_jump_per_pull": 0.0161,
+   "any_jump_per_pull": 0.0225,
+   "even_stretch_step": 0.008
+  },
+  {
+   "branch": 2,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0737,
+   "joint_jump_per_pull": 0.003,
+   "any_jump_per_pull": 0.0223,
+   "even_stretch_step": 0.0014
+  },
+  {
+   "branch": 3,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.038,
+   "joint_jump_per_pull": 0.0063,
+   "any_jump_per_pull": 0.0131,
+   "even_stretch_step": 0.0046
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "4 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 7 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "4 本 / 4 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "4 本 / 4 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.32 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 2.25%"
+  },
+  {
+   "name": "手で塗った重みはそのまま残り、塗っていない所は変わらない",
+   "ok": true,
+   "detail": "塗った画素 3654"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

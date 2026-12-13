@@ -1,0 +1,168 @@
+{
+ "char": "Reimu",
+ "part": "hair_side_R",
+ "image": {
+  "width": 52,
+  "height": 204
+ },
+ "status": "ready",
+ "warnings": [
+  "本体と離れた絵のかたまりが 1 個あります([1] 画素)。中心線には使わず、網では近い節に合わせて動きます"
+ ],
+ "length_px": 200.49,
+ "fixed_length_px": 5.01,
+ "fixed_source": "ld_rig の支点に最も近い中心線の点(距離 2.7 px)",
+ "root": [
+  30.883,
+  3.0
+ ],
+ "tip": [
+  11.5,
+  200.999
+ ],
+ "nodes": [
+  [
+   30.88,
+   3.0
+  ],
+  [
+   25.9,
+   30.82
+  ],
+  [
+   26.2,
+   59.4
+  ],
+  [
+   25.69,
+   88.03
+  ],
+  [
+   25.44,
+   116.67
+  ],
+  [
+   23.49,
+   145.2
+  ],
+  [
+   16.61,
+   172.9
+  ],
+  [
+   11.5,
+   201.0
+  ]
+ ],
+ "centerline_inside_ratio": 1.0,
+ "compare": {
+  "bbox_center_line_inside": 0.8687,
+  "bbox_center_line_inside_all_alpha": 0.8687,
+  "current_openeko_strand_inside": 0.883,
+  "current_openeko_strand_px": [
+   [
+    26.0,
+    22.82
+   ],
+   [
+    26.0,
+    56.71
+   ],
+   [
+    26.0,
+    90.59
+   ],
+   [
+    26.0,
+    124.48
+   ],
+   [
+    26.0,
+    158.36
+   ],
+   [
+    26.0,
+    192.25
+   ]
+  ]
+ },
+ "info": {
+  "components": [
+   6065,
+   1
+  ],
+  "main_pixels": 6065,
+  "small_components": [
+   1
+  ],
+  "side_components": [],
+  "smooth_sigma": 5.94,
+  "fork_rows": 3,
+  "fork_y": 150,
+  "branches": [
+   {
+    "pixels": 900,
+    "rows": [
+     150,
+     200
+    ],
+    "length": 51
+   },
+   {
+    "pixels": 154,
+    "rows": [
+     150,
+     177
+    ],
+    "length": 28
+   }
+  ],
+  "inside_ratio": 1.0,
+  "baseline_bbox_center_inside": 0.8687,
+  "baseline_center_x": 25.5,
+  "baseline_all_alpha_inside": 0.8687,
+  "baseline_all_alpha_center_x": 25.5,
+  "out_sections": [],
+  "edge_touch_sections": [],
+  "mean_width": 29.03,
+  "max_width": 42.5
+ },
+ "tests": [
+  {
+   "name": "空の画像はエラーにする",
+   "ok": true,
+   "detail": "横髪: 閾値 0.1 を超える画素がありません(空の画像)"
+  },
+  {
+   "name": "ノイズだけの画像はエラーにする",
+   "ok": true,
+   "detail": "横髪: いちばん大きい絵のかたまりが 7 画素しかありません(ノイズだけの画像とみなします。最小 30)"
+  },
+  {
+   "name": "離れたノイズを足しても中心線が同じ",
+   "ok": true,
+   "detail": "最大のずれ 0.00e+00 px、警告 1 件"
+  },
+  {
+   "name": "S 字の束: 中心線が絵の中だけを通る",
+   "ok": true,
+   "detail": "絵の中の割合 100.0%(外接枠の中央の線は 16.2%)"
+  },
+  {
+   "name": "S 字の束: 本当の中心からのずれが小さい",
+   "ok": true,
+   "detail": "最大 0.64 px(許容 2 px)"
+  },
+  {
+   "name": "S 字の束: 節が等弧長",
+   "ok": true,
+   "detail": "節の間隔 32.71〜32.71 px"
+  },
+  {
+   "name": "左右反転した画像で、反転した中心線になる",
+   "ok": true,
+   "detail": "最大のずれ 0.000 px"
+  }
+ ],
+ "all_tests_ok": true
+}

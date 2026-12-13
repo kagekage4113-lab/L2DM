@@ -1,0 +1,259 @@
+{
+ "char": "Mokou",
+ "strands": [
+  "hair_front_1",
+  "hair_front_2",
+  "hair_front_3"
+ ],
+ "rules": {
+  "ref_length": 0.25,
+  "ref_freq_hz": 1.8,
+  "freq_min_hz": 0.8,
+  "freq_max_hz": 3.5,
+  "ref_gain": 1.0,
+  "gain_max": 2.0,
+  "damping_base": 0.28,
+  "damping_per_width": 0.25,
+  "damping_max": 0.6,
+  "delay_max_s": 0.06,
+  "idle_phase_span": 0.35
+ },
+ "strands_detail": {
+  "hair_front_1": {
+   "facts": {
+    "name": "hair_front_1",
+    "length_rel": 0.44400000000000023,
+    "width_ratio": 0.360766171576982,
+    "x_rel": -0.6680287849476193
+   },
+   "motion": {
+    "name": "hair_front_1",
+    "freq_hz": 1.3506755066722442,
+    "gain": 1.776000000000001,
+    "damping": 0.3701915428942455,
+    "delay_s": 0.009959136451571421,
+    "idle_phase": -1.4690720262245696
+   },
+   "junction": {
+    "columns": 84,
+    "columns_over_base": 81,
+    "length_px": 139.0,
+    "fixed_px_median": 28.0,
+    "fade_px_median": 11.5,
+    "fixed_ratio": 0.2014,
+    "components": [
+     6453,
+     1,
+     1,
+     2
+    ]
+   },
+   "junction_status": "ready",
+   "junction_warnings": [
+    "小さい絵のかたまり 3 個はノイズとみなしました([1, 1, 2] 画素)"
+   ],
+   "current_ld_rig": {
+    "name": "hair_front_1",
+    "pivot": [
+     346.9232704402516,
+     219.0
+    ],
+    "amb": 2.6,
+    "grav": 0.1,
+    "inertia": 0.075,
+    "phase": 0.4
+   },
+   "peak": [
+    0.31666666666666665,
+    -10.94192670376106
+   ]
+  },
+  "hair_front_2": {
+   "facts": {
+    "name": "hair_front_2",
+    "length_rel": 0.09114285714285722,
+    "width_ratio": 1.2615835143129468,
+    "x_rel": 0.06098890827517465
+   },
+   "motion": {
+    "name": "hair_front_2",
+    "freq_hz": 2.9811318882973272,
+    "gain": 0.3645714285714289,
+    "damping": 0.5953958785782367,
+    "delay_s": 0.03182966724825524,
+    "idle_phase": 0.1341216143314253
+   },
+   "junction": {
+    "columns": 84,
+    "columns_over_base": 71,
+    "length_px": 44.0,
+    "fixed_px_median": 21.21,
+    "fade_px_median": 7.0,
+    "fixed_ratio": 0.4821,
+    "components": [
+     70,
+     2032,
+     72,
+     2
+    ]
+   },
+   "junction_status": "ready",
+   "junction_warnings": [
+    "小さい絵のかたまり 1 個はノイズとみなしました([2] 画素)",
+    "束が 3 個のかたまりに分かれています(離れた毛先)。同じ動きをさせます"
+   ],
+   "current_ld_rig": {
+    "name": "hair_front_2",
+    "pivot": [
+     430.0236641221374,
+     219.0
+    ],
+    "amb": 2.0,
+    "grav": 0.1,
+    "inertia": 0.06,
+    "phase": 1.65
+   },
+   "peak": [
+    0.4166666666666667,
+    1.3629774510624548
+   ]
+  },
+  "hair_front_3": {
+   "facts": {
+    "name": "hair_front_3",
+    "length_rel": 0.4439999999999999,
+    "width_ratio": 0.3333333333333335,
+    "x_rel": 0.7593338361274873
+   },
+   "motion": {
+    "name": "hair_front_3",
+    "freq_hz": 1.3506755066722447,
+    "gain": 1.7759999999999996,
+    "damping": 0.3633333333333334,
+    "delay_s": 0.052780015083824613,
+    "idle_phase": 1.6698623208401888
+   },
+   "junction": {
+    "columns": 71,
+    "columns_over_base": 70,
+    "length_px": 139.0,
+    "fixed_px_median": 28.0,
+    "fade_px_median": 12.0,
+    "fixed_ratio": 0.2014,
+    "components": [
+     5886,
+     1,
+     1
+    ]
+   },
+   "junction_status": "ready",
+   "junction_warnings": [
+    "小さい絵のかたまり 2 個はノイズとみなしました([1, 1] 画素)"
+   ],
+   "current_ld_rig": {
+    "name": "hair_front_3",
+    "pivot": [
+     506.63105413105416,
+     219.0
+    ],
+    "amb": 2.6,
+    "grav": 0.1,
+    "inertia": 0.075,
+    "phase": 2.9
+   },
+   "peak": [
+    1.55,
+    10.580033230962425
+   ]
+  }
+ },
+ "pairs": [
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_2",
+   "peak_dt_ms": 50.0,
+   "max_angle_diff_deg": 10.614,
+   "corr": 0.2866
+  },
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_3",
+   "peak_dt_ms": 50.0,
+   "max_angle_diff_deg": 6.414,
+   "corr": 0.847
+  },
+  {
+   "a": "hair_front_2",
+   "b": "hair_front_3",
+   "peak_dt_ms": 83.3,
+   "max_angle_diff_deg": 11.161,
+   "corr": 0.0635
+  }
+ ],
+ "pairs_board": [
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_2",
+   "peak_dt_ms": 0.0,
+   "max_angle_diff_deg": 0.0,
+   "corr": 1.0
+  },
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_3",
+   "peak_dt_ms": 0.0,
+   "max_angle_diff_deg": 0.0,
+   "corr": 1.0
+  },
+  {
+   "a": "hair_front_2",
+   "b": "hair_front_3",
+   "peak_dt_ms": 0.0,
+   "max_angle_diff_deg": 0.0,
+   "corr": 1.0
+  }
+ ],
+ "tests": [
+  {
+   "name": "同じ入力なら毎回まったく同じ結果",
+   "ok": true,
+   "detail": "2 回目の値と角度の時間変化がビット単位で一致"
+  },
+  {
+   "name": "束の順番と名前を入れ替えても、束ごとの値が同じ",
+   "ok": true,
+   "detail": "名前を付け替え、逆順に処理して比較"
+  },
+  {
+   "name": "絵全体を 2 倍にしても値がほぼ同じ",
+   "ok": true,
+   "detail": "値の差の最大 0.85%(許容 3%)"
+  },
+  {
+   "name": "左右反転: 速さ・大きさ・止まりやすさは同じ、遅れと位相は左右反転",
+   "ok": true,
+   "detail": "差の最大 1.33e-15"
+  },
+  {
+   "name": "束どうしが一斉に板のように動かない",
+   "ok": true,
+   "detail": "hair_front_1-hair_front_2: 動きの時間のずれ 50.0 ms、角度の差 最大 10.614°; hair_front_1-hair_front_3: 動きの時間のずれ 50.0 ms、角度の差 最大 6.414°; hair_front_2-hair_front_3: 動きの時間のずれ 83.3 ms、角度の差 最大 11.161°"
+  },
+  {
+   "name": "比べるため: 全部同じ値にすると一斉に動く(この試験は「板になる」ことを確かめる)",
+   "ok": true,
+   "detail": "全部同じ値の場合、差は 0"
+  },
+  {
+   "name": "キャラ名・部品の番号・乱数で分けていない",
+   "ok": true,
+   "detail": "値を決めるコード(説明文とコメントを除く)中の該当語: なし"
+  },
+  {
+   "name": "どの束も、固定域(土台と重なる所)は最大の曲げでも動かない",
+   "ok": true,
+   "detail": "固定域の最大移動 0.0 px"
+  }
+ ],
+ "all_tests_ok": true
+}

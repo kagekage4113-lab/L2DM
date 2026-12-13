@@ -1,0 +1,151 @@
+{
+ "char": "Sanae",
+ "part": "hair_side_L",
+ "image": {
+  "width": 51,
+  "height": 199
+ },
+ "status": "ready",
+ "warnings": [],
+ "length_px": 200.68,
+ "fixed_length_px": 3.01,
+ "fixed_source": "ld_rig の支点に最も近い中心線の点(距離 3.9 px)",
+ "root": [
+  31.339,
+  3.0
+ ],
+ "tip": [
+  38.0,
+  196.999
+ ],
+ "nodes": [
+  [
+   31.34,
+   3.0
+  ],
+  [
+   30.96,
+   31.13
+  ],
+  [
+   31.91,
+   59.78
+  ],
+  [
+   29.39,
+   88.33
+  ],
+  [
+   24.19,
+   116.52
+  ],
+  [
+   20.19,
+   144.87
+  ],
+  [
+   23.15,
+   173.32
+  ],
+  [
+   38.0,
+   197.0
+  ]
+ ],
+ "centerline_inside_ratio": 0.99,
+ "compare": {
+  "bbox_center_line_inside": 0.9536,
+  "bbox_center_line_inside_all_alpha": 0.9536,
+  "current_openeko_strand_inside": 0.9883,
+  "current_openeko_strand_px": [
+   [
+    25.5,
+    23.1
+   ],
+   [
+    25.5,
+    56.58
+   ],
+   [
+    25.5,
+    90.06
+   ],
+   [
+    25.5,
+    123.54
+   ],
+   [
+    25.5,
+    157.02
+   ],
+   [
+    25.5,
+    190.5
+   ]
+  ]
+ },
+ "info": {
+  "components": [
+   4916
+  ],
+  "main_pixels": 4916,
+  "small_components": [],
+  "side_components": [],
+  "smooth_sigma": 5.82,
+  "fork_rows": 1,
+  "fork_y": null,
+  "branches": [],
+  "inside_ratio": 0.99,
+  "baseline_bbox_center_inside": 0.9536,
+  "baseline_center_x": 25.5,
+  "baseline_all_alpha_inside": 0.9536,
+  "baseline_all_alpha_center_x": 25.5,
+  "out_sections": [],
+  "edge_touch_sections": [
+   [
+    0.0,
+    1.0
+   ]
+  ],
+  "mean_width": 23.97,
+  "max_width": 35.5
+ },
+ "tests": [
+  {
+   "name": "空の画像はエラーにする",
+   "ok": true,
+   "detail": "横髪: 閾値 0.1 を超える画素がありません(空の画像)"
+  },
+  {
+   "name": "ノイズだけの画像はエラーにする",
+   "ok": true,
+   "detail": "横髪: いちばん大きい絵のかたまりが 7 画素しかありません(ノイズだけの画像とみなします。最小 30)"
+  },
+  {
+   "name": "離れたノイズを足しても中心線が同じ",
+   "ok": true,
+   "detail": "最大のずれ 0.00e+00 px、警告 1 件"
+  },
+  {
+   "name": "S 字の束: 中心線が絵の中だけを通る",
+   "ok": true,
+   "detail": "絵の中の割合 100.0%(外接枠の中央の線は 16.2%)"
+  },
+  {
+   "name": "S 字の束: 本当の中心からのずれが小さい",
+   "ok": true,
+   "detail": "最大 0.64 px(許容 2 px)"
+  },
+  {
+   "name": "S 字の束: 節が等弧長",
+   "ok": true,
+   "detail": "節の間隔 32.70〜32.70 px"
+  },
+  {
+   "name": "左右反転した画像で、反転した中心線になる",
+   "ok": true,
+   "detail": "最大のずれ 0.000 px"
+  }
+ ],
+ "all_tests_ok": true
+}

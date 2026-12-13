@@ -1,0 +1,448 @@
+{
+ "char": "Reisen",
+ "part": "hair_side_R",
+ "threshold": 0.1,
+ "inputs": {
+  "part_png": {
+   "path": "chars/Reisen/out/unity/Parts/hair_side_R.png",
+   "sha256": "c8e4526778d1705d5ad30b2fec17d56f09a97ccf0acd33c42f06b983e0419fb4"
+  },
+  "layer_png": {
+   "path": "chars/Reisen/out/layers/hair_side_R.png",
+   "sha256": "a44dc2923958264cc609582a880bbe8ffcb168cfde0e4ab15db10f1edf65dd6e"
+  },
+  "rough_layout": {
+   "path": "chars/Reisen/out/unity/Layout/rough_layout.json",
+   "sha256": "902ed0d50ca6c010d1df1993fbd9c3ad1d4b630652d612cdfe33833f3509cddc"
+  },
+  "ld_rig": {
+   "path": "chars/Reisen/out/unity/Layout/ld_rig.json",
+   "sha256": "6bcfc491187f3b8fecfe9174c5c21605117d8ac190ed8bdd89813ed554daa2e6"
+  }
+ },
+ "image": {
+  "canvas": [
+   864,
+   1152
+  ],
+  "layer_size": [
+   864,
+   1152
+  ],
+  "part_size": [
+   51,
+   271
+  ],
+  "part_bbox_opaque": [
+   3,
+   3,
+   49,
+   268
+  ],
+  "layer_bbox_opaque": [
+   489,
+   392,
+   535,
+   657
+  ],
+  "part_transparent_ratio": 0.5176,
+  "part_margin_px": [
+   2,
+   2,
+   2,
+   2
+  ]
+ },
+ "layout_item": {
+  "name": "hair_side_R",
+  "png": "hair_side_R",
+  "x": 486,
+  "y": 389,
+  "scale": 1.0,
+  "flip": false,
+  "order": 180,
+  "active": true,
+  "parent": "head"
+ },
+ "parent": {
+  "layout": "head",
+  "unity": "BuildAvatar: HeadPivot の子(item.parent=head)。LD メニュー4で <名前>_Pivot(ld_rig の pivot の位置)を間にはさむ",
+  "pivots": {
+   "body": [
+    432.5,
+    834.8
+   ],
+   "neck": [
+    432.5,
+    490.84
+   ],
+   "head": [
+    432.5,
+    476.08
+   ],
+   "face": [
+    432.5,
+    400.0
+   ]
+  }
+ },
+ "rig_hair": {
+  "name": "hair_side_R",
+  "pivot": [
+   514.6820652173913,
+   396.0
+  ],
+  "amb": 2.0,
+  "grav": 0.45,
+  "inertia": 0.05,
+  "phase": 2.6
+ },
+ "rig_sway": null,
+ "root_candidates": [
+  {
+   "source": "ld_rig.json hair.pivot",
+   "canvas": [
+    514.682,
+    396.0
+   ],
+   "img": [
+    28.682,
+    7.0
+   ],
+   "inside_image": true,
+   "on_mask": true
+  },
+  {
+   "source": "マスクの上端(切り口)の中央",
+   "canvas": [
+    517.667,
+    392.0
+   ],
+   "img": [
+    31.667,
+    3.0
+   ],
+   "inside_image": true,
+   "on_mask": true
+  },
+  {
+   "source": "LDSwayBend の anchor 未設定時(絵の上端の中央)",
+   "canvas": [
+    511.5,
+    389.0
+   ],
+   "img": [
+    25.5,
+    0.0
+   ],
+   "inside_image": true,
+   "on_mask": false,
+   "note": "透明な所(最寄りの絵まで 3.5 px)"
+  }
+ ],
+ "roundtrip": [
+  {
+   "point": "左上の画素中心",
+   "img": [
+    0.5,
+    0.5
+   ],
+   "canvas": [
+    486.5,
+    389.5
+   ],
+   "unity_local": [
+    -0.25,
+    1.35
+   ],
+   "unity_world": [
+    0.545,
+    1.865
+   ],
+   "err_canvas_px": 0.0,
+   "err_unity_px": 0.0,
+   "err_between_paths_px": 0.0
+  },
+  {
+   "point": "右上の画素中心",
+   "img": [
+    50.5,
+    0.5
+   ],
+   "canvas": [
+    536.5,
+    389.5
+   ],
+   "unity_local": [
+    0.25,
+    1.35
+   ],
+   "unity_world": [
+    1.045,
+    1.865
+   ],
+   "err_canvas_px": 0.0,
+   "err_unity_px": 1.4210854715202004e-14,
+   "err_between_paths_px": 0.0
+  },
+  {
+   "point": "左下の画素中心",
+   "img": [
+    0.5,
+    270.5
+   ],
+   "canvas": [
+    486.5,
+    659.5
+   ],
+   "unity_local": [
+    -0.25,
+    -1.35
+   ],
+   "unity_world": [
+    0.545,
+    -0.835
+   ],
+   "err_canvas_px": 0.0,
+   "err_unity_px": 0.0,
+   "err_between_paths_px": 0.0
+  },
+  {
+   "point": "右下の画素中心",
+   "img": [
+    50.5,
+    270.5
+   ],
+   "canvas": [
+    536.5,
+    659.5
+   ],
+   "unity_local": [
+    0.25,
+    -1.35
+   ],
+   "unity_world": [
+    1.045,
+    -0.835
+   ],
+   "err_canvas_px": 0.0,
+   "err_unity_px": 1.4210854715202004e-14,
+   "err_between_paths_px": 0.0
+  },
+  {
+   "point": "中央",
+   "img": [
+    25.5,
+    135.5
+   ],
+   "canvas": [
+    511.5,
+    524.5
+   ],
+   "unity_local": [
+    0.0,
+    0.0
+   ],
+   "unity_world": [
+    0.795,
+    0.515
+   ],
+   "err_canvas_px": 0.0,
+   "err_unity_px": 0.0,
+   "err_between_paths_px": 0.0
+  },
+  {
+   "point": "根元: ld_rig.json hair.pivot",
+   "img": [
+    28.682,
+    7.0
+   ],
+   "canvas": [
+    514.682,
+    396.0
+   ],
+   "unity_local": [
+    0.03182,
+    1.285
+   ],
+   "unity_world": [
+    0.82682,
+    1.8
+   ],
+   "err_canvas_px": 1.7763568394002505e-14,
+   "err_unity_px": 7.105427357601002e-15,
+   "err_between_paths_px": 0.0
+  },
+  {
+   "point": "根元: マスクの上端(切り口)の中央",
+   "img": [
+    31.667,
+    3.0
+   ],
+   "canvas": [
+    517.667,
+    392.0
+   ],
+   "unity_local": [
+    0.06167,
+    1.325
+   ],
+   "unity_world": [
+    0.85667,
+    1.84
+   ],
+   "err_canvas_px": 2.842170943040401e-14,
+   "err_unity_px": 3.552713678800501e-14,
+   "err_between_paths_px": 0.0
+  },
+  {
+   "point": "根元: LDSwayBend の anchor 未設定時(絵の上端の中央)",
+   "img": [
+    25.5,
+    0.0
+   ],
+   "canvas": [
+    511.5,
+    389.0
+   ],
+   "unity_local": [
+    0.0,
+    1.355
+   ],
+   "unity_world": [
+    0.795,
+    1.87
+   ],
+   "err_canvas_px": 0.0,
+   "err_unity_px": 0.0,
+   "err_between_paths_px": 0.0
+  }
+ ],
+ "roundtrip_max_px": 3.552713678800501e-14,
+ "mask": {
+  "iou": 1.0,
+  "both": 6667,
+  "full_only": 0,
+  "part_only": 0,
+  "mismatch": 0
+ },
+ "mask_at_export_threshold": {
+  "iou": 1.0,
+  "both": 6806,
+  "full_only": 0,
+  "part_only": 0,
+  "mismatch": 0
+ },
+ "layer_outside_crop": 0,
+ "shift_test_x_plus_1px": {
+  "iou": 0.907037,
+  "both": 6342,
+  "full_only": 325,
+  "part_only": 325,
+  "mismatch": 650
+ },
+ "shift_detected": true,
+ "alpha_value_diff": {
+  "max": 0,
+  "pixels_differ": 0
+ },
+ "synthetic": [
+  {
+   "scale": 1.0,
+   "flip": true,
+   "mask": {
+    "iou": 1.0,
+    "both": 6667,
+    "full_only": 0,
+    "part_only": 0,
+    "mismatch": 0
+   },
+   "max_err_px": 2.842170943040401e-14,
+   "corner_check": {
+    "左上の画素中心": [
+     87.5,
+     21.5
+    ]
+   }
+  },
+  {
+   "scale": 2.0,
+   "flip": false,
+   "mask": {
+    "iou": 1.0,
+    "both": 26668,
+    "full_only": 0,
+    "part_only": 0,
+    "mismatch": 0
+   },
+   "max_err_px": 0.0,
+   "corner_check": {
+    "左上の画素中心": [
+     38.0,
+     22.0
+    ]
+   }
+  },
+  {
+   "scale": 2.0,
+   "flip": true,
+   "mask": {
+    "iou": 1.0,
+    "both": 26668,
+    "full_only": 0,
+    "part_only": 0,
+    "mismatch": 0
+   },
+   "max_err_px": 0.0,
+   "corner_check": {
+    "左上の画素中心": [
+     138.0,
+     22.0
+    ]
+   }
+  },
+  {
+   "scale": 3.0,
+   "flip": true,
+   "mask": {
+    "iou": 1.0,
+    "both": 60003,
+    "full_only": 0,
+    "part_only": 0,
+    "mismatch": 0
+   },
+   "max_err_px": 1.1368683772161603e-13,
+   "corner_check": {
+    "左上の画素中心": [
+     188.5,
+     22.5
+    ]
+   }
+  }
+ ],
+ "errors": [
+  {
+   "case": "画像なし",
+   "ok": true,
+   "message": "Test/hair_side_X: 画像がありません: /nonexistent/hair_side_X.png"
+  },
+  {
+   "case": "空画像",
+   "ok": true,
+   "message": "Test/empty: 画像が空です(不透明な画素がありません): <一時フォルダ>/empty.png"
+  },
+  {
+   "case": "キャラなし",
+   "ok": true,
+   "message": "NoSuchChar/hair_side_L: キャラの出力フォルダがありません: <L2DM>/chars/NoSuchChar/out"
+  },
+  {
+   "case": "パーツなし",
+   "ok": true,
+   "message": "Reimu/no_such_part (Parts): 画像がありません: <L2DM>/chars/Reimu/out/unity/Parts/no_such_part.png"
+  }
+ ],
+ "notes": [],
+ "scale_or_flip_used_in_layout": [],
+ "verdict": "合格"
+}

@@ -1,0 +1,91 @@
+{
+ "char": "Sanae",
+ "part": "hair_side_L",
+ "status": "review",
+ "warnings": [
+  "枝 0 の芯が絵の外に出ています(絵の中 99.5%)"
+ ],
+ "info": {
+  "components": [
+   4916
+  ],
+  "main_pixels": 4916,
+  "branch_count": 1,
+  "limit_px": 24.1,
+  "candidates": 6,
+  "meeting_points": 0,
+  "root_rows": 4,
+  "single_axis_inside": 0.9948,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     38.5,
+     196.5
+    ],
+    "length": 199.9,
+    "own_from": 0.0,
+    "own_length": 201.2,
+    "parent": -1,
+    "width_at_split": 25.0,
+    "inside_ratio": 0.995,
+    "margin": 999.0
+   }
+  ],
+  "dropped": [],
+  "holes": []
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0,
+   "joint_jump_per_pull": 0.0052,
+   "any_jump_per_pull": 0.0052,
+   "even_stretch_step": 0.005
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "1 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 3 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "1 本 / 1 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "1 本 / 1 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.10 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 0.52%"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

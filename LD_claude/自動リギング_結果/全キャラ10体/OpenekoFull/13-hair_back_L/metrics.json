@@ -1,0 +1,265 @@
+{
+ "char": "OpenekoFull",
+ "part": "hair_back_L",
+ "status": "review",
+ "warnings": [
+  "枝 2 は、取るか捨てるかの境目に近い長さです(境目の 1.059 倍)。この枝だけ確かめてください",
+  "枝 3 は、取るか捨てるかの境目に近い長さです(境目の 1.173 倍)。この枝だけ確かめてください",
+  "枝 5 は、取るか捨てるかの境目に近い長さです(境目の 1.244 倍)。この枝だけ確かめてください",
+  "枝 7 は、取るか捨てるかの境目に近い長さです(境目の 1.04 倍)。この枝だけ確かめてください",
+  "境目に近い長さで捨てた短い枝が 1 本あります。この枝だけ確かめてください",
+  "枝に分けずに 1 本の芯で見ると、芯の 5.9% が透明な谷の上を通ります(枝に分ける理由)"
+ ],
+ "info": {
+  "components": [
+   88,
+   6229
+  ],
+  "main_pixels": 6229,
+  "branch_count": 8,
+  "limit_px": 8.1,
+  "candidates": 9,
+  "meeting_points": 0,
+  "root_rows": 1,
+  "single_axis_inside": 0.9412,
+  "branches": [
+   {
+    "index": 0,
+    "tip": [
+     49.5,
+     27.5
+    ],
+    "length": 32.4,
+    "own_from": 0.0,
+    "own_length": 33.0,
+    "parent": 1,
+    "width_at_split": 6.2,
+    "inside_ratio": 1.0,
+    "margin": 2.123
+   },
+   {
+    "index": 1,
+    "tip": [
+     62.5,
+     41.5
+    ],
+    "length": 38.8,
+    "own_from": 0.0,
+    "own_length": 38.8,
+    "parent": 2,
+    "width_at_split": 9.0,
+    "inside_ratio": 1.0,
+    "margin": 1.726
+   },
+   {
+    "index": 2,
+    "tip": [
+     77.5,
+     56.5
+    ],
+    "length": 54.6,
+    "own_from": 42.2,
+    "own_length": 13.2,
+    "parent": 3,
+    "width_at_split": 5.0,
+    "inside_ratio": 1.0,
+    "margin": 1.059
+   },
+   {
+    "index": 3,
+    "tip": [
+     87.5,
+     62.5
+    ],
+    "length": 60.1,
+    "own_from": 39.0,
+    "own_length": 21.2,
+    "parent": 4,
+    "width_at_split": 7.2,
+    "inside_ratio": 1.0,
+    "margin": 1.173
+   },
+   {
+    "index": 4,
+    "tip": [
+     109.5,
+     61.5
+    ],
+    "length": 60.2,
+    "own_from": 49.4,
+    "own_length": 11.1,
+    "parent": 5,
+    "width_at_split": 3.0,
+    "inside_ratio": 1.0,
+    "margin": 1.36
+   },
+   {
+    "index": 5,
+    "tip": [
+     121.5,
+     65.5
+    ],
+    "length": 64.2,
+    "own_from": 50.0,
+    "own_length": 14.5,
+    "parent": 6,
+    "width_at_split": 4.7,
+    "inside_ratio": 1.0,
+    "margin": 1.244
+   },
+   {
+    "index": 6,
+    "tip": [
+     129.5,
+     70.5
+    ],
+    "length": 67.7,
+    "own_from": 0.0,
+    "own_length": 67.8,
+    "parent": -1,
+    "width_at_split": 24.8,
+    "inside_ratio": 1.0,
+    "margin": 999.0
+   },
+   {
+    "index": 7,
+    "tip": [
+     156.5,
+     61.5
+    ],
+    "length": 59.9,
+    "own_from": 47.5,
+    "own_length": 13.0,
+    "parent": 6,
+    "width_at_split": 5.0,
+    "inside_ratio": 1.0,
+    "margin": 1.04
+   }
+  ],
+  "dropped": [
+   {
+    "tip": [
+     136.5,
+     67.5
+    ],
+    "own_length": 8.2,
+    "margin": 0.861
+   }
+  ],
+  "holes": []
+ },
+ "pull": [
+  {
+   "branch": 0,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0548,
+   "joint_jump_per_pull": 0.0343,
+   "any_jump_per_pull": 0.1058,
+   "even_stretch_step": 0.0308
+  },
+  {
+   "branch": 1,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0297,
+   "joint_jump_per_pull": 0.0289,
+   "any_jump_per_pull": 0.1225,
+   "even_stretch_step": 0.0258
+  },
+  {
+   "branch": 2,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.057,
+   "joint_jump_per_pull": 0.1148,
+   "any_jump_per_pull": 0.2179,
+   "even_stretch_step": 0.0812
+  },
+  {
+   "branch": 3,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0265,
+   "joint_jump_per_pull": 0.0719,
+   "any_jump_per_pull": 0.1878,
+   "even_stretch_step": 0.0474
+  },
+  {
+   "branch": 4,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0407,
+   "joint_jump_per_pull": 0.1561,
+   "any_jump_per_pull": 0.2269,
+   "even_stretch_step": 0.0927
+  },
+  {
+   "branch": 5,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0204,
+   "joint_jump_per_pull": 0.1325,
+   "any_jump_per_pull": 0.2049,
+   "even_stretch_step": 0.0707
+  },
+  {
+   "branch": 6,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0792,
+   "joint_jump_per_pull": 0.0469,
+   "any_jump_per_pull": 0.1492,
+   "even_stretch_step": 0.0148
+  },
+  {
+   "branch": 7,
+   "other_tip_max": 0.0,
+   "other_body_mean": 0.0369,
+   "joint_jump_per_pull": 0.0769,
+   "any_jump_per_pull": 0.095,
+   "even_stretch_step": 0.0805
+  }
+ ],
+ "tests": [
+  {
+   "name": "重みは絵の上で合計 1、外で 0、負にならない",
+   "ok": true,
+   "detail": "合計の最小 1.000000・最大 1.000000"
+  },
+  {
+   "name": "同じ入力で毎回同じ枝",
+   "ok": true,
+   "detail": "8 本"
+  },
+  {
+   "name": "左右反転: 同じ数の枝、毛先は 3 px 以内(部品の高さの 1% か 3 px の大きい方)",
+   "ok": true,
+   "detail": "8 本 / 8 本、合わない毛先 0 本"
+  },
+  {
+   "name": "2 倍に拡大: 境目からはっきり離れた枝(境目の 1.25 倍以上)は、もう一方の大きさでも枝として見つかる",
+   "ok": true,
+   "detail": "8 本 / 8 本、片方にしか無いはっきりした枝 0 本"
+  },
+  {
+   "name": "一本だけ引く: ほかの枝の芯(毛先側の半分)の動きは引いた量の 5% 未満",
+   "ok": true,
+   "detail": "最大 0.00%"
+  },
+  {
+   "name": "一本だけ引く: 根元と分かれ目のまわりに裂け目が無い",
+   "ok": true,
+   "detail": "限度に対して最大 0.94 倍"
+  },
+  {
+   "name": "一本だけ引く: 部品のどこにも、はっきり割れる所が無い(隣り合う画素の動きの差が、引いた量の 25% 未満)",
+   "ok": true,
+   "detail": "最大 22.69%"
+  },
+  {
+   "name": "手で塗った重みはそのまま残り、塗っていない所は変わらない",
+   "ok": true,
+   "detail": "塗った画素 171"
+  },
+  {
+   "name": "合成: 3 本の房は 3 本の枝、毛先の短い割れ目は枝にしない",
+   "ok": true,
+   "detail": "3 本(捨てた候補 24)"
+  }
+ ],
+ "all_tests_ok": true
+}

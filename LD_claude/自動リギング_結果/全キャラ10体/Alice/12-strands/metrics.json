@@ -1,0 +1,253 @@
+{
+ "char": "Alice",
+ "strands": [
+  "hair_front_1",
+  "hair_front_2",
+  "hair_front_3"
+ ],
+ "rules": {
+  "ref_length": 0.25,
+  "ref_freq_hz": 1.8,
+  "freq_min_hz": 0.8,
+  "freq_max_hz": 3.5,
+  "ref_gain": 1.0,
+  "gain_max": 2.0,
+  "damping_base": 0.28,
+  "damping_per_width": 0.25,
+  "damping_max": 0.6,
+  "delay_max_s": 0.06,
+  "idle_phase_span": 0.35
+ },
+ "strands_detail": {
+  "hair_front_1": {
+   "facts": {
+    "name": "hair_front_1",
+    "length_rel": 0.2563198118753675,
+    "width_ratio": 0.5335725107314196,
+    "x_rel": -0.6419861845233104
+   },
+   "motion": {
+    "name": "hair_front_1",
+    "freq_hz": 1.7776711391309366,
+    "gain": 1.02527924750147,
+    "damping": 0.41339312768285497,
+    "delay_s": 0.010740414464300688,
+    "idle_phase": -1.4118013567032013
+   },
+   "junction": {
+    "columns": 85,
+    "columns_over_base": 83,
+    "length_px": 89.0,
+    "fixed_px_median": 25.71,
+    "fade_px_median": 7.14,
+    "fixed_ratio": 0.2889,
+    "components": [
+     3969,
+     4
+    ]
+   },
+   "junction_status": "ready",
+   "junction_warnings": [
+    "小さい絵のかたまり 1 個はノイズとみなしました([4] 画素)"
+   ],
+   "current_ld_rig": {
+    "name": "hair_front_1",
+    "pivot": [
+     351.1929824561403,
+     171.0
+    ],
+    "amb": 2.6,
+    "grav": 0.1,
+    "inertia": 0.075,
+    "phase": 0.4
+   },
+   "peak": [
+    0.3,
+    -5.375317777826794
+   ]
+  },
+  "hair_front_2": {
+   "facts": {
+    "name": "hair_front_2",
+    "length_rel": 0.10617283950617289,
+    "width_ratio": 0.9419506039300514,
+    "x_rel": 0.039596097118220784
+   },
+   "motion": {
+    "name": "hair_front_2",
+    "freq_hz": 2.762077074855417,
+    "gain": 0.42469135802469155,
+    "damping": 0.5154876509825128,
+    "delay_s": 0.03118788291354662,
+    "idle_phase": 0.08707636547220128
+   },
+   "junction": {
+    "columns": 57,
+    "columns_over_base": 57,
+    "length_px": 53.0,
+    "fixed_px_median": 27.2,
+    "fade_px_median": 8.0,
+    "fixed_ratio": 0.5132,
+    "components": [
+     2033,
+     1
+    ]
+   },
+   "junction_status": "ready",
+   "junction_warnings": [
+    "小さい絵のかたまり 1 個はノイズとみなしました([1] 画素)"
+   ],
+   "current_ld_rig": {
+    "name": "hair_front_2",
+    "pivot": [
+     429.25451263537906,
+     171.0
+    ],
+    "amb": 2.0,
+    "grav": 0.1,
+    "inertia": 0.06,
+    "phase": 1.65
+   },
+   "peak": [
+    0.43333333333333335,
+    1.6648615532623785
+   ]
+  },
+  "hair_front_3": {
+   "facts": {
+    "name": "hair_front_3",
+    "length_rel": 0.25555555555555554,
+    "width_ratio": 0.49294551149903676,
+    "x_rel": 0.6849755670958203
+   },
+   "motion": {
+    "name": "hair_front_3",
+    "freq_hz": 1.780327278168625,
+    "gain": 1.0222222222222221,
+    "damping": 0.4032363778747592,
+    "delay_s": 0.050549267012874606,
+    "idle_phase": 1.506339946633712
+   },
+   "junction": {
+    "columns": 82,
+    "columns_over_base": 81,
+    "length_px": 89.0,
+    "fixed_px_median": 26.9,
+    "fade_px_median": 8.9,
+    "fixed_ratio": 0.3022,
+    "components": [
+     3791,
+     1
+    ]
+   },
+   "junction_status": "ready",
+   "junction_warnings": [
+    "小さい絵のかたまり 1 個はノイズとみなしました([1] 画素)"
+   ],
+   "current_ld_rig": {
+    "name": "hair_front_3",
+    "pivot": [
+     501.61747187293184,
+     171.0
+    ],
+    "amb": 2.6,
+    "grav": 0.1,
+    "inertia": 0.075,
+    "phase": 2.9
+   },
+   "peak": [
+    1.55,
+    4.752727504580539
+   ]
+  }
+ },
+ "pairs": [
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_2",
+   "peak_dt_ms": 16.7,
+   "max_angle_diff_deg": 4.604,
+   "corr": 0.5574
+  },
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_3",
+   "peak_dt_ms": 33.3,
+   "max_angle_diff_deg": 3.742,
+   "corr": 0.7026
+  },
+  {
+   "a": "hair_front_2",
+   "b": "hair_front_3",
+   "peak_dt_ms": 50.0,
+   "max_angle_diff_deg": 4.908,
+   "corr": 0.3424
+  }
+ ],
+ "pairs_board": [
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_2",
+   "peak_dt_ms": 0.0,
+   "max_angle_diff_deg": 0.0,
+   "corr": 1.0
+  },
+  {
+   "a": "hair_front_1",
+   "b": "hair_front_3",
+   "peak_dt_ms": 0.0,
+   "max_angle_diff_deg": 0.0,
+   "corr": 1.0
+  },
+  {
+   "a": "hair_front_2",
+   "b": "hair_front_3",
+   "peak_dt_ms": 0.0,
+   "max_angle_diff_deg": 0.0,
+   "corr": 1.0
+  }
+ ],
+ "tests": [
+  {
+   "name": "同じ入力なら毎回まったく同じ結果",
+   "ok": true,
+   "detail": "2 回目の値と角度の時間変化がビット単位で一致"
+  },
+  {
+   "name": "束の順番と名前を入れ替えても、束ごとの値が同じ",
+   "ok": true,
+   "detail": "名前を付け替え、逆順に処理して比較"
+  },
+  {
+   "name": "絵全体を 2 倍にしても値がほぼ同じ",
+   "ok": true,
+   "detail": "値の差の最大 1.36%(許容 3%)"
+  },
+  {
+   "name": "左右反転: 速さ・大きさ・止まりやすさは同じ、遅れと位相は左右反転",
+   "ok": true,
+   "detail": "差の最大 4.44e-16"
+  },
+  {
+   "name": "束どうしが一斉に板のように動かない",
+   "ok": true,
+   "detail": "hair_front_1-hair_front_2: 動きの時間のずれ 16.7 ms、角度の差 最大 4.604°; hair_front_1-hair_front_3: 動きの時間のずれ 33.3 ms、角度の差 最大 3.742°; hair_front_2-hair_front_3: 動きの時間のずれ 50.0 ms、角度の差 最大 4.908°"
+  },
+  {
+   "name": "比べるため: 全部同じ値にすると一斉に動く(この試験は「板になる」ことを確かめる)",
+   "ok": true,
+   "detail": "全部同じ値の場合、差は 0"
+  },
+  {
+   "name": "キャラ名・部品の番号・乱数で分けていない",
+   "ok": true,
+   "detail": "値を決めるコード(説明文とコメントを除く)中の該当語: なし"
+  },
+  {
+   "name": "どの束も、固定域(土台と重なる所)は最大の曲げでも動かない",
+   "ok": true,
+   "detail": "固定域の最大移動 0.0 px"
+  }
+ ],
+ "all_tests_ok": true
+}

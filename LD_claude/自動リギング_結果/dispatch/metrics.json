@@ -1,0 +1,117 @@
+{
+ "rows": [
+  {
+   "char": "Reimu",
+   "id": "S1",
+   "part": "tie",
+   "label": "アスコットタイ",
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": "hanging",
+   "shape_status": "ready",
+   "shape": {
+    "height": 139,
+    "width": 90,
+    "aspect": 1.544,
+    "top_width": 39.2,
+    "bottom_width": 59.0,
+    "spread": 1.504
+   }
+  },
+  {
+   "char": "Reimu",
+   "id": "S2",
+   "part": "skirt",
+   "label": "スカート",
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": "flared_cloth",
+   "shape_status": "ready",
+   "shape": {
+    "height": 383,
+    "width": 472,
+    "aspect": 0.811,
+    "top_width": 189.9,
+    "bottom_width": 307.5,
+    "spread": 1.619
+   }
+  },
+  {
+   "char": "Sanae",
+   "id": "S1",
+   "part": "tie",
+   "label": "首元の青いリボン",
+   "by_part": "hanging",
+   "by_desc": "hanging",
+   "by_desc_via": "desc",
+   "by_shape": null,
+   "shape_status": null,
+   "shape": null
+  },
+  {
+   "char": "Sanae",
+   "id": "S2",
+   "part": "skirt",
+   "label": "青いスカート",
+   "by_part": "flared_cloth",
+   "by_desc": "flared_cloth",
+   "by_desc_via": "desc",
+   "by_shape": null,
+   "shape_status": null,
+   "shape": null
+  }
+ ],
+ "tests": [
+  {
+   "name": "Reimu S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reimu S1: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reimu S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Reimu S2: part も説明文も消して、形だけでも同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sanae S1: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "Sanae S2: part を消しても説明文から同じ種類",
+   "ok": true
+  },
+  {
+   "name": "合成: 知らない部品名の細長い形は「垂れる細いもの」",
+   "ok": true
+  },
+  {
+   "name": "合成: 知らない部品名の下へ広がる形は「広がる布」",
+   "ok": true
+  },
+  {
+   "name": "合成: 説明文に「マント」→ 肩で留まる布(処理は未実装なので後で review)",
+   "ok": true
+  },
+  {
+   "name": "合成: 絵も説明も無い → review",
+   "ok": true
+  },
+  {
+   "name": "合成: 左右反転しても同じ種類",
+   "ok": true
+  },
+  {
+   "name": "合成: 2 倍に拡大しても同じ種類",
+   "ok": true
+  }
+ ],
+ "all_tests_ok": true
+}

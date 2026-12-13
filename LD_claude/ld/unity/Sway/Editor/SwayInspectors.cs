@@ -313,6 +313,22 @@ namespace Openeko.SwayEditor
                 if (cur >= 0) SwayGUI.Note("「" + h.presetLabel + "」: " + OpenekoHairSettings.PresetNotes[cur]);
             }
 
+            if (SwayGUI.Section("hair.autorig", "自動リギング (絵の中心線)", "Python の自動リギングが作ったデータ(autorig_<部品名>.json)を入れると、背骨が絵の中心線に沿って曲がる。", ac, true))
+            {
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("autoRig"), new GUIContent("自動リギングのデータ",
+                    "Layout フォルダの autorig_<部品名>.json。空なら今まで通り、絵の外接枠の縦の直線に背骨を通す。"));
+                if (h.autoRig != null)
+                {
+                    string state = h.IsRunning ? h.AutoRigState : null;
+                    if (string.IsNullOrEmpty(state))
+                    {
+                        Vector2[] c, jn; string st;
+                        state = h.AutoRigPreview(out c, out jn, out st) ? "使えます(Play すると中心線に沿った背骨で動きます。毛束は1本になります)" : "使えません: " + st + "(今まで通りの直線の背骨で動きます)";
+                    }
+                    SwayGUI.Note(state);
+                }
+            }
+
             SwayInspectorCommon.Basic(root, ac, true);
             SwayInspectorCommon.Distribution(root, ac, true, h.GetComponent<SpriteRenderer>());
 

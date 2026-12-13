@@ -1,0 +1,101 @@
+{
+ "char": "Sanae",
+ "part": "hair_side_L",
+ "deg": 10.0,
+ "note": "Python での再現(unity_port.py)。Unity では未確認。",
+ "runs": {
+  "bend@30": {
+   "tip_max_px": 45.6,
+   "tip_peak_time_s": 2.3,
+   "settle_after_stop_s": 1.833,
+   "residual_px": 0.0862,
+   "nan": 0,
+   "flipped_triangles_max": 0,
+   "root_slip_px": 0.0,
+   "area_change_max_pct": 20.8,
+   "triangles": 744,
+   "vertices": 625,
+   "spine_from_centerline": null
+  },
+  "straight@30": {
+   "tip_max_px": 26.36,
+   "tip_peak_time_s": 1.1333333333333333,
+   "settle_after_stop_s": 0.8,
+   "residual_px": 0.0009,
+   "nan": 0,
+   "flipped_triangles_max": 0,
+   "root_slip_px": 0.0,
+   "area_change_max_pct": 9.22,
+   "triangles": 148,
+   "vertices": 119,
+   "spine_from_centerline": {
+    "max_px": 6.4,
+    "mean_px": 4.59
+   }
+  },
+  "curve@30": {
+   "tip_max_px": 20.75,
+   "tip_peak_time_s": 1.1666666666666667,
+   "settle_after_stop_s": 0.567,
+   "residual_px": 0.0004,
+   "nan": 0,
+   "flipped_triangles_max": 0,
+   "root_slip_px": 0.0,
+   "area_change_max_pct": 6.96,
+   "triangles": 148,
+   "vertices": 119,
+   "spine_from_centerline": {
+    "max_px": 0.07,
+    "mean_px": 0.03
+   }
+  },
+  "bend@60": {
+   "tip_max_px": 46.92,
+   "tip_peak_time_s": 2.3833333333333333,
+   "settle_after_stop_s": 1.967,
+   "residual_px": 0.1011,
+   "nan": 0,
+   "flipped_triangles_max": 0,
+   "root_slip_px": 0.0,
+   "area_change_max_pct": 23.1,
+   "triangles": 744,
+   "vertices": 625,
+   "spine_from_centerline": null,
+   "tip_max_diff_vs_30fps_px": 1.32
+  },
+  "straight@60": {
+   "tip_max_px": 26.24,
+   "tip_peak_time_s": 1.1333333333333333,
+   "settle_after_stop_s": 0.8,
+   "residual_px": 0.0009,
+   "nan": 0,
+   "flipped_triangles_max": 0,
+   "root_slip_px": 0.0,
+   "area_change_max_pct": 9.27,
+   "triangles": 148,
+   "vertices": 119,
+   "spine_from_centerline": {
+    "max_px": 6.4,
+    "mean_px": 4.59
+   },
+   "tip_max_diff_vs_30fps_px": 0.12
+  },
+  "curve@60": {
+   "tip_max_px": 20.71,
+   "tip_peak_time_s": 1.15,
+   "settle_after_stop_s": 0.55,
+   "residual_px": 0.0004,
+   "nan": 0,
+   "flipped_triangles_max": 0,
+   "root_slip_px": 0.0,
+   "area_change_max_pct": 7.14,
+   "triangles": 148,
+   "vertices": 119,
+   "spine_from_centerline": {
+    "max_px": 0.07,
+    "mean_px": 0.03
+   },
+   "tip_max_diff_vs_30fps_px": 0.04
+  }
+ }
+}
