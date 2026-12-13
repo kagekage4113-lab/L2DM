@@ -158,7 +158,7 @@ def measure(cl, g, seg):
     ls = max(px(cl, H[v, 1] - cl.rest[v, 1]) for v in ends)
     sway = body_sway(cl, SWAY_SHARE * cl.sm.w / cl.sm.ppu)
     far = max(abs(cl.rest[v, 0] - cl.rest[g, 0]) for v in ends)
-    narrow = far < cl.s.grab_radius * cl.sm.w / cl.sm.ppu      # 裾の端まで指の腹の中に入る
+    narrow = far < cl.s.grab_radius * cl.sm.w / cl.sm.ppu      # 裾の端まで、一緒に上がる横の広さに入る
     return dict(narrow=narrow, lift=lift, drift=drift, pinch=pch, lift_center=lc, lift_side=ls, side_ratio=ls / max(1e-6, lc), sway=sway)
 
 

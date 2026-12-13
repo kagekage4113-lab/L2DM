@@ -133,7 +133,8 @@ namespace Openeko
         [LDLabel("止まった後、描いた形へすべって戻る速さ(秒)")] public float snapSeconds = 0.4f;
 
         [Header("つまむ・固定")]
-        [LDLabel("つまんだ時に一緒について来る範囲(絵の幅に対する割合。指の腹の広さ)", 0f, 1f)] public float grabRadius = 0.2f;
+        [LDLabel("つまんだ時に一緒に上がる横の広さ(絵の幅に対する割合。上の布へは、なだらかに縮めて配る)", 0f, 1f)] public float grabRadius = 0.4f;
+        [LDLabel("つまんだ時の形へ寄せる強さ(大きいほど形が固い / 小さいほど布まかせ)", 0f, 1f)] public float liftFollow = 0.1f;
         [LDLabel("固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)", 0f, 0.5f)] public float pinFade = 0.06f;
         [LDLabel("作った直後に重さで落ち着かせる時間(秒)")] public float settleSeconds = 2f;
 
@@ -598,11 +599,18 @@ namespace Openeko
             if (v < 0 || d > reachWorld) return false;
             grab = v;
             Sprite sp = sr.sprite;
-            float rg = Mathf.Max(1e-6f, grabRadius * sp.rect.width / sp.pixelsPerUnit);
+            // 持ち上げる形: 横は指から離れるほどなだらかに減り、縦は固定点(腰)からの近さに比べて減る。
+            // 裾を上げた分を上の布へ少しずつ縮めて配るので、網が押しつぶされて裏返らない
+            float[] dfix = new float[n];
+            for (int i = 0; i < n; i++) dfix[i] = float.PositiveInfinity;
+            for (int k = 0; k < tv.Length; k++) if (tlen[k] < dfix[tv[k]]) dfix[tv[k]] = tlen[k];
+            for (int i = 0; i < n; i++) if (float.IsInfinity(dfix[i])) dfix[i] = 0f;
+            float rx = Mathf.Max(1e-6f, grabRadius * sp.rect.width / sp.pixelsPerUnit);
             for (int i = 0; i < n; i++)
             {
-                float t = Mathf.Clamp01((rest[i] - rest[v]).magnitude / rg);
-                grabW[i] = (1f - t * t * (3f - 2f * t)) * inv[i];
+                float ramp = dfix[v] > 1e-9f ? Mathf.Clamp01(dfix[i] / dfix[v]) : 1f;
+                float t = Mathf.Clamp01(Mathf.Abs(rest[i].x - rest[v].x) / rx);
+                grabW[i] = inv[i] > 0f ? ramp * (1f - t * t * (3f - 2f * t)) : 0f;
                 grabBase[i] = p[i];
             }
             grabW[v] = 1f;
@@ -627,6 +635,7 @@ namespace Openeko
 
         public void Release() { grab = -1; }
 
+        /// <summary>持ち上げる形へ少し寄せる(1 回の計算ごとに 1 度)。つまんだ点は指の位置。</summary>
         void Hold()
         {
             if (grab < 0) return;
@@ -635,9 +644,16 @@ namespace Openeko
             {
                 float w = grabW[i];
                 if (w <= 0f) continue;
-                p[i] += (grabBase[i] + move - p[i]) * w;
+                float k = Mathf.Clamp01(w * liftFollow) * inv[i];
+                p[i] += (grabBase[i] + move * w - p[i]) * k;
             }
             p[grab] = grabXY;
+        }
+
+        /// <summary>つなぎを直すたびに、つまんだ点だけ指の位置へ戻す。</summary>
+        void HoldPoint()
+        {
+            if (grab >= 0) p[grab] = grabXY;
         }
 
         // ------------------------------------------------------------ 計算
@@ -673,7 +689,7 @@ namespace Openeko
                 }
                 for (int i = 0; i < n; i++) if (cnt[i] > 0f) p[i] += acc[i] / cnt[i];
             }
-            Hold();
+            HoldPoint();
         }
 
         /// <summary>dt 秒すすめる。moved: 体が動いた(delta = 前のローカル → 今のローカル)。gdir: 世界の下向きを今のローカルで。</summary>

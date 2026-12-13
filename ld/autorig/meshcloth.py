@@ -41,7 +41,8 @@ class Settings:
         self.tether = 1.0             # 固定点からの引きひも(1 = 元の距離より遠くへは垂れない。0 = 使わない)
         self.restore_seconds = 1.0    # 元の形へ戻る速さ(秒。0 = 戻さない)
         self.restore_damping = 1.2    # 元の形へ戻るときの止まり方(1 以上 = 行き過ぎない。プリンのように揺れない)
-        self.grab_radius = 0.2        # つまんだ時に一緒について来る範囲(絵の幅に対する割合。指の腹の広さ)
+        self.grab_radius = 0.4        # つまんだ時に一緒に上がる横の広さ(絵の幅に対する割合)。上の布へは、なだらかに縮めて配る
+        self.lift_follow = 0.1        # つまんだ時の形へ寄せる強さ(1 回の計算ごと。大きいほど形が固く、小さいほど布まかせ)
         self.pin_fade = 0.06          # 固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)
         self.settle_seconds = 2.0     # 作った直後に、重さで落ち着かせる時間(秒)。落ち着いた形を「描いた形」として見せる
         self.substeps = 10            # 1 フレームを何回に分けて計算するか
@@ -227,9 +228,17 @@ class MeshCloth:
         if not np.isfinite(d[v]) or d[v] > reach:
             return -1
         self.grab = v
-        Rg = max(1e-6, self.s.grab_radius * self.sm.w / self.sm.ppu)
-        t = np.clip(np.linalg.norm(self.rest - self.rest[v], axis=1) / Rg, 0.0, 1.0)
-        w = (1.0 - t * t * (3 - 2 * t)) * self.inv
+        # 持ち上げる形: 横は指から離れるほどなだらかに減り、縦は固定点(腰)からの近さに比べて減る。
+        # 裾を上げた分を上の布へ少しずつ縮めて配るので、網が押しつぶされて裏返らない
+        n = len(self.rest)
+        dfix = np.full(n, np.inf)
+        if self.tether_v.size:
+            np.minimum.at(dfix, self.tether_v, self.tether_len)
+        dfix[~np.isfinite(dfix)] = 0.0
+        ramp = np.clip(dfix / dfix[v], 0.0, 1.0) if dfix[v] > 1e-9 else np.ones(n)
+        Rx = max(1e-6, self.s.grab_radius * self.sm.w / self.sm.ppu)
+        t = np.clip(np.abs(self.rest[:, 0] - self.rest[v, 0]) / Rx, 0.0, 1.0)
+        w = ramp * (1.0 - t * t * (3 - 2 * t)) * (self.inv > 0)
         w[v] = 1.0
         self.grab_w = w
         self.grab_base = self.p.copy()
@@ -247,11 +256,18 @@ class MeshCloth:
         self.grab = -1; self.grab_xy = None
 
     def _hold(self):
+        """持ち上げる形へ少し寄せる(1 回の計算ごとに 1 度)。つまんだ点は指の位置。"""
         if self.grab < 0:
             return
-        tgt = self.grab_base + (self.grab_xy - self.grab_start)
-        self.p += (tgt - self.p) * self.grab_w[:, None]
+        tgt = self.grab_base + self.grab_w[:, None] * (self.grab_xy - self.grab_start)
+        k = np.clip(self.grab_w * self.s.lift_follow, 0.0, 1.0) * self.inv
+        self.p += (tgt - self.p) * k[:, None]
         self.p[self.grab] = self.grab_xy
+
+    def _hold_point(self):
+        """つなぎを直すたびに、つまんだ点だけ指の位置へ戻す。"""
+        if self.grab >= 0:
+            self.p[self.grab] = self.grab_xy
 
     # ---- つなぎを直す(Jacobi。伸びた時だけ。平均の数え方は伸び縮みで変えない)
     def _project(self):
@@ -285,7 +301,7 @@ class MeshCloth:
             np.add.at(acc, v, corr); np.add.at(cnt, v, 1.0)
             m = cnt > 0
             p[m] += acc[m] / cnt[m, None]
-        self._hold()
+        self._hold_point()
 
     def step(self, dt, delta=None, gravity_dir=(0.0, -1.0)):
         """dt 秒すすめる。delta: 前のフレームのローカル → 今のローカル(2x3。体が動いた分、点を世界に残す)。
