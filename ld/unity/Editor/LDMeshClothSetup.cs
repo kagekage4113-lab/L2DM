@@ -25,7 +25,8 @@ public static class LDMeshClothSetup
         if (files.Count == 0)
         {
             EditorUtility.DisplayDialog("LD", "網目の布のデータ(" + Prefix + "<部品名>.json)が " + OpenekoRoot.Dir + "/Layout/ にありません。\n\n" +
-                "Python で次を実行してから、install でコピーしてください:\npython ld/tools/autorig_meshcloth.py --char <キャラ> --part <部品名> --out <確認用フォルダ> --to-layout", "OK");
+                "ld.py build で、布に割り振られた部品(スカート・ケープなど)は自動で作られます。build と install をやり直してください。\n" +
+                "作られないときは、build の report.md の「要確認」に理由が出ています。", "OK");
             return;
         }
         var scene = EditorSceneManager.GetActiveScene();

@@ -98,7 +98,7 @@ install のあと `unity_test/Assets/LD/<名前>/Assets` という入れ子が�
 - `LDMotionSetup.cs`:メニュー 4・8・11。rig にない髪(土台・根元)は頭について動くだけ。
 - `OpenekoBuildAvatar.cs`:メニュー 1(組み立て)。`parent` の `head/○○` で、まとまりを作る。
 - `LDSwayBend.cs`、`LDShadow.cs` / `LDShadow.shader`。
-- `LDMeshCloth.cs` / `LDMeshClothSetup.cs`(2026-12-13、Claude):メニュー 13・13b。スカート・ケープを網目全体の布にして、Play 中に裾をつまむと持ち上がる(`LDPoke` の「網目の布をつまんで持ち上げる」)。データは `Layout/autocloth_<部品名>.json`、作り方は `python ld/tools/autorig_meshcloth.py --char <キャラ> --part sway_skirt --out <確認用フォルダ> --to-layout`。詳しくは `LD_claude/自動リギング_結果/18-つまめる布/README.md`。Unity 実機は未確認。
+- `LDMeshCloth.cs` / `LDMeshClothSetup.cs`(2026-12-13、Claude):メニュー 13・13b。スカート・ケープを網目全体の布にして、Play 中に裾をつまむと持ち上がる(`LDPoke` の「網目の布をつまんで持ち上げる」)。データは `Layout/autocloth_<部品名>.json`。`ld.py build` が、布に割り振られた部品(dispatch で広がる布・肩で留まる布)ごとに自動で作る(`autorig/build.py` → `autorig/cloth_check.py`)。動きの試験に通らないものは書かず、report.md の要確認に理由を出す。1 部品だけ確かめるときは `python ld/tools/autorig_meshcloth.py --char <キャラ> --part sway_skirt --out <確認用フォルダ>`。詳しくは `LD_claude/自動リギング_結果/18-つまめる布/README.md`。Unity 実機は未確認。
 
 ## 5. 一致率の目安(2026-12-12 時点)
 

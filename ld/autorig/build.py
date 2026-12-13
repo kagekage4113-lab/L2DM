@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
-from . import dispatch, export, strand_motion
+from . import cloth_check, dispatch, export, strand_motion
 from .mask import load_alpha, PartError
 from .parts import branches, front_hair, shoulder, side_hair, skirt, tie
 from .source import sha256
@@ -61,6 +61,25 @@ def _cloth(alpha, data, anchor, choice):
     return result
 
 
+def _mesh_cloth(layout, name, kind, alpha, anchor, path, problems, made, summary):
+    """スカート・ケープなど広がる布を、網目全体でつまめる布にする(Unity の LDMeshCloth、メニュー LD/13)。
+    試験(止まっているときずれない・つまむと持ち上がる・離してもプリンのように揺れない など)に通ったものだけ書く。"""
+    try:
+        data, tests = cloth_check.make(name, kind, alpha, anchor, sha256(path))
+    except (PartError, ValueError, IndexError, ArithmeticError) as exc:
+        problems.append(f'{name} のつまめる布を作れませんでした ({exc})')
+        summary[name + ' つまめる布'] = '作れない'
+        return
+    failed = [f'{t[0]}({t[2]})' for t in tests if not t[1]]
+    if failed:
+        problems.append(name + ' のつまめる布は試験に通らないので書きませんでした: ' + '、'.join(failed))
+        summary[name + ' つまめる布'] = '試験に不合格'
+        return
+    export.write(str(layout / f'autocloth_{name}.json'), data)
+    made.add(name)
+    summary[name + ' つまめる布'] = 'あり'
+
+
 def generate(out, spec, log, problems):
     out = Path(out)
     layout = out / 'unity/Layout'
@@ -73,6 +92,7 @@ def generate(out, spec, log, problems):
     ys, xs = np.where(face > 127)
     box = (xs.min(), ys.min(), xs.max(), ys.max()) if xs.size else None
     results, summary = [], {}
+    cloth_made = set()
     for part in rig.get('hair', []) + rig.get('sway', []):
         name = part['name']
         if name not in index:
@@ -108,6 +128,8 @@ def generate(out, spec, log, problems):
                 res = _back(alpha, data)
             elif name.startswith('sway_'):
                 choice = dispatch.choose(entries.get(name, {'part': part.get('kind')}), load_alpha(layers / (name + '.png')), box)
+                if choice.kind in cloth_check.KINDS:
+                    _mesh_cloth(layout, name, choice.kind, alpha, anchor, path, problems, cloth_made, summary)
                 res = _cloth(alpha, data, anchor, choice)
                 if choice.status == 'review':
                     problems.append(name + ' の布の種類を確認してください')
@@ -121,6 +143,10 @@ def generate(out, spec, log, problems):
                 results.append(data)
         except (PartError, ValueError, IndexError, ArithmeticError) as exc:
             problems.append(f'{name} の自動リギングを省略しました ({exc})')
+    # 今回つまめる布にならなかった部品の、前回の autocloth_*.json を残さない(Unity で古い布が付かないように)
+    for stale in layout.glob('autocloth_*.json'):
+        if stale.stem[len('autocloth_'):] not in cloth_made:
+            stale.unlink()
     log['自動リギング'] = summary
     tmp = layout / 'ld_autorig.tmp'
     tmp.write_text(json.dumps(dict(parts=results), ensure_ascii=False, allow_nan=False, separators=(',', ':')), encoding='utf8')

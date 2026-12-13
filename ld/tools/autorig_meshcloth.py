@@ -3,7 +3,7 @@
 使い方(L2DM のルートで):
   python ld/tools/autorig_meshcloth.py --char Reimu --part sway_skirt --out work/rig-tests/18-Reimu-skirt
   python ld/tools/autorig_meshcloth.py --char Reimu --part sway_skirt --out ... --to-layout
-     (--to-layout: chars/<キャラ>/out/unity/Layout/autocloth_<部品名>.json も書く。ld.py の install で Unity へ渡る)
+     (--to-layout: chars/<キャラ>/out/unity/Layout/autocloth_<部品名>.json も書く。ふだんは ld.py build が自動で書くので要らない)
 
 部品の種類は spec.json の説明と形だけで決める(dispatch.py)。キャラ名や部品名では処理を変えない。
   広がる布(スカートなど): 腰の固定線 = skirt.py の固定行
@@ -35,10 +35,9 @@ from autorig.parts import skirt  # noqa: E402
 from autorig.source import load_part, project_root, sha256 as file_sha256  # noqa: E402
 from autorig.unity_port import SpriteMesh, TOP  # noqa: E402
 
-FPS = 60
-GRID = dict(cols=16, rows=14)          # LDMeshCloth.cs の初期値と同じ
-LIFT_SHARE = 0.25                      # 持ち上げる高さ(布の長さに対する割合)
-SWAY_SHARE = 0.15                      # 体を横に動かす量(絵の幅に対する割合)
+from autorig.cloth_check import (  # noqa: E402
+    FPS, GRID, LIFT_SHARE, SWAY_SHARE, analyze, build, px, grab_point, settle_drift, pinch, body_sway,
+    wind_run, crossings, measure)
 
 
 # ---------------------------------------------------------------- 入力
@@ -50,132 +49,6 @@ def spec_entry(root, char, part):
             if str(e.get('part', '')).strip().lower() == name.lower():
                 return e
     return {'part': name}
-
-
-def analyze(alpha, kind, anchor, threshold=0.1):
-    """種類ごとに固定線と中心 x を返す。(fixed_lines, center_x, status, warnings)"""
-    H, W = alpha.shape
-    if kind == D.FLARED:
-        r = skirt.analyze(alpha, threshold, anchor_img=anchor)
-        ys, xs = np.nonzero(alpha >= threshold * 255)
-        cx = anchor[0] if anchor is not None else (xs.min() + xs.max() + 1) / 2
-        return [r.grid[r.fixed_rows - 1]], float(cx), r.status, list(r.warnings)
-    if kind == D.SHOULDER:
-        r = SH.analyze(alpha, threshold, anchor_img=anchor)
-        return [p.fixed for p in r.panels], float(r.center_x), r.status, list(r.warnings)
-    raise PartError(f'種類 {kind} はつまめる布の対象外です(垂れる細いものは今の揺れ方のまま)')
-
-
-def build(alpha, center_x, fixed, settings=None, threshold=0.1, wind=False):
-    """wind=False: 風を止めて作る(つまむ・体を動かす試験は風なしで比べる)。"""
-    if settings is None:
-        settings = C3.Settings()
-        if not wind:
-            settings.wind = 0.0
-    sm = SpriteMesh(alpha, GRID['cols'], GRID['rows'], TOP, True, threshold)
-    return C3.MeshCloth(sm, center_x, fixed, settings)
-
-
-# ---------------------------------------------------------------- 動かし方
-def px(cl, v):
-    return v * cl.sm.ppu
-
-
-def grab_point(cl):
-    """裾(いちばん下の自由な行)の、その行の絵の真ん中の点。キャラによらず形だけで決める。"""
-    C = cl.sm.cols
-    free = np.flatnonzero(cl.active & (cl.inv > 0.99))
-    if free.size == 0:
-        return -1, []
-    lo = free[np.argmin(cl.rest[free, 1])]
-    j = lo // (C + 1)
-    row = [v for v in free if v // (C + 1) == j]
-    # 続いている区間(一枚ごと)に分け、いちばん長い区間の真ん中
-    row.sort(key=lambda v: v % (C + 1))
-    segs, cur = [], [row[0]]
-    for v in row[1:]:
-        if v % (C + 1) == cur[-1] % (C + 1) + 1:
-            cur.append(v)
-        else:
-            segs.append(cur); cur = [v]
-    segs.append(cur)
-    seg = max(segs, key=len)
-    return seg[len(seg) // 2], seg
-
-
-def settle_drift(cl, seconds=3.0):
-    cl.reset()
-    for _ in range(int(seconds * FPS)):
-        cl.step(1 / FPS)
-    return float(px(cl, np.abs(cl.shown()[:, :2] - cl.rest[:, :2]).max()))
-
-
-def pinch(cl, g, lift, up_s=0.5, hold_s=1.0, release_s=2.0):
-    cl.reset()
-    cl.grab_nearest(cl.shown()[g, :2], 1e9)
-    start = cl.shown()[g, :2].copy()
-    n_up = int(up_s * FPS)
-    for f in range(n_up):
-        cl.move_grab(start + np.array([0.0, lift * (f + 1) / n_up])); cl.step(1 / FPS)
-    for _ in range(int(hold_s * FPS)):
-        cl.step(1 / FPS)
-    held = cl.shown().copy(); order = cl.draw_order().copy()
-    stretch = cl.stretch_max()
-    err = float(px(cl, np.linalg.norm(held[g, :2] - (start + [0, lift]))))
-    cl.release()
-    hist = []
-    for _ in range(int(release_s * FPS)):
-        cl.step(1 / FPS); hist.append(px(cl, cl.shown()[g, 1] - cl.rest[g, 1]))
-    return dict(held=held, order=order, stretch=stretch, grab_err=err, hist=np.array(hist))
-
-
-def body_sway(cl, shift_local, move_s=0.2, hold_s=4.0):
-    """体を shift_local だけ横へ動かして止める。ローカル座標で見ると、点が反対へ流される。"""
-    cl.reset()
-    n = int(move_s * FPS); step_dx = shift_local / n
-    peak, peak_pts, stretch, pin_err = 0.0, None, 0.0, 0.0
-    fixed = np.flatnonzero(cl.active & (cl.pin >= 1))
-    for f in range(n + int(hold_s * FPS)):
-        delta = [[1, 0, -step_dx], [0, 1, 0]] if f < n else None
-        cl.step(1 / FPS, delta)
-        S = cl.shown()
-        if f == n + FPS // 4:
-            snap = S.copy()
-        d = float(px(cl, np.abs(S[:, 0] - cl.rest[:, 0]).max()))
-        if d > peak:
-            peak, peak_pts = d, (S.copy(), cl.draw_order().copy())
-        stretch = max(stretch, cl.stretch_max())
-        if fixed.size:
-            pin_err = max(pin_err, float(px(cl, np.abs(S[fixed, :2] - cl.rest[fixed, :2]).max())))
-    end = float(px(cl, np.abs(cl.shown()[:, :2] - cl.rest[:, :2]).max()))
-    return dict(peak_px=peak, peak=peak_pts, snap=snap, stretch=stretch, pinned_px=pin_err, end_px=end)
-
-
-def wind_run(cl, seconds=6.0, shots=(2.0, 3.5, 5.0)):
-    """初期値の風を当てる。裾の横の動きの幅・いちばんの伸び・固定点のずれ・数でない値が出ないか。"""
-    cl.reset()
-    fixed = np.flatnonzero(cl.active & (cl.pin >= 1))
-    free = np.flatnonzero(cl.active & (cl.pin < 1))
-    lo, hi, stretch, pin_err, ok, pics = np.inf, -np.inf, 0.0, 0.0, True, []
-    for f in range(int(seconds * FPS)):
-        cl.step(1 / FPS)
-        S = cl.shown()
-        if not np.isfinite(S).all():
-            ok = False; break
-        if f >= FPS:
-            dx = S[free, 0] - cl.rest[free, 0]
-            lo, hi = min(lo, float(dx.min())), max(hi, float(dx.max()))
-        stretch = max(stretch, cl.stretch_max())
-        if fixed.size:
-            pin_err = max(pin_err, float(px(cl, np.abs(S[fixed] - cl.rest[fixed]).max())))
-        if any(abs((f + 1) / FPS - t) < 0.5 / FPS for t in shots):
-            pics.append((S.copy(), cl.draw_order().copy()))
-    return dict(range_px=float(px(cl, hi - lo)) if ok else float('nan'), stretch=stretch, pinned_px=pin_err, finite=ok, pics=pics)
-
-
-def crossings(hist, tol=1.0):
-    s = np.sign(np.where(np.abs(hist) < tol, 0, hist)); s = s[s != 0]
-    return int((np.diff(s) != 0).sum()) if s.size else 0
 
 
 # ---------------------------------------------------------------- 試験
@@ -251,20 +124,6 @@ def run_tests(alpha, cl, kind, anchor, fixed, center_x, res_main):
     add('スカートの今の調整値(プリーツスカートのプリセット)は変えていない',
         autorig_skirt.SKIRT_PRESET == dict(name='プリーツスカート', pinned_range=0.06, pinned_fade=0.15, grid_cols=14, grid_rows=10, alpha_threshold=0.1), '')
     return tests
-
-
-def measure(cl, g, seg):
-    lift = LIFT_SHARE * cl.length_local
-    drift = settle_drift(cl)
-    pch = pinch(cl, g, lift)
-    H = pch['held']
-    ends = [seg[0], seg[-1]]
-    lc = px(cl, H[g, 1] - cl.rest[g, 1])
-    ls = max(px(cl, H[v, 1] - cl.rest[v, 1]) for v in ends)
-    sway = body_sway(cl, SWAY_SHARE * cl.sm.w / cl.sm.ppu)
-    far = max(abs(cl.rest[v, 0] - cl.rest[g, 0]) for v in ends)
-    narrow = far < cl.s.grab_radius * cl.sm.w / cl.sm.ppu      # 裾の端まで指の腹の中に入る
-    return dict(narrow=narrow, lift=lift, drift=drift, pinch=pch, lift_center=lc, lift_side=ls, side_ratio=ls / max(1e-6, lc), sway=sway)
 
 
 # ---------------------------------------------------------------- 図
