@@ -32,8 +32,9 @@ SHEET = dict(
     fill=.78,              # 枠の中に R00 の範囲を貼る大きさ(枠に対する割合)。残りは部品がはみ出す余白
     green=(0, 255, 0),
 )
-REFINE = dict(scale=(.9, 1.1, .02), shift=.08, accept=.85)   # 微調整: 倍率の範囲・刻み、動かす上限(枠の幅に対する割合)、動かす条件(元の距離の何倍より良ければ)
-CHECK = dict(empty=.01, spill_px=40, pieces=3, piece_share=.08, piece_frame=.01, move=.12, edge_touch=.15)   # 塊として数える大きさ: 一番大きな塊の 8% か、枠の 1% の小さい方
+REFINE = dict(scale=(.9, 1.1, .02), shift=.08, accept=.85,   # 微調整: 倍率の範囲・刻み、動かす上限(枠の幅に対する割合)、動かす条件(元の距離の何倍より良ければ)
+              max_before=.08)   # 置いた位置での色の差がこれより大きい部品は、元絵と中身が違う(白目の黒目の後ろなど描き足しが多い)ので、色では合わせない
+CHECK = dict(empty=.01, empty_px=60, spill_px=40, pieces=3, piece_share=.08, piece_frame=.01, move=.12, edge_touch=.15)   # 塊として数える大きさ: 一番大きな塊の 8% か、枠の 1% の小さい方
 
 
 # ---------------------------------------------------------------- 枠の決め方(種類ごと)
@@ -59,6 +60,7 @@ FACE17 = [
 ]
 FACE17_ROWS = [6, 4, 2, 5]
 OPTIONAL = {'fold_L', 'fold_R'}     # 元の絵に無いことがある枠(空でも採用を止めない)
+NO_REFINE = {'white_L', 'white_R'}  # 隠れた所を描き足す塗りの部品。元絵の色で位置を合わせると別の白い所へ動くので、枠の変換だけで戻す(F01 の固定17枠と同じ)
 VERSION = dict(face='F17-v1', hair='H01-v1', c2='C2-v1')    # シートの版(枠の並びと部品IDの組)。並びを変えたら上げる
 # 採用を止める条件の目安
 ADOPT = dict(aspect=.03,          # 縦横比の違い(これを超えたら止める)
@@ -82,7 +84,7 @@ def cells_for(kind, regions, spec=None):
             b = list(R[rid]['box'])
             if cid.startswith('fold'):            # 二重: 目の上半分の少し上
                 h = b[3] - b[1]; b = [b[0], b[1] - int(.25 * h), b[2], b[1] + int(.55 * h)]
-            out.append(dict(id=cid, label=cid, src=b, visible=vis, ask=ask, region=rid, optional=cid in OPTIONAL))
+            out.append(dict(id=cid, label=cid, src=b, visible=vis, ask=ask, region=rid, optional=cid in OPTIONAL, refine=cid not in NO_REFINE))
         return out, FACE17_ROWS
     if kind == 'hair':
         hs = [r for r in regions if r.get('group') == 'hair']
@@ -139,7 +141,7 @@ def make(ref, cells, rows=None, size=None):
         a = warp[..., 3:4] * clip[..., None]
         sheet = (sheet * (1 - a) + np.clip(warp[..., :3], 0, 1) * 255 * a).astype(np.uint8)
         lay['cells'].append(dict(id=c['id'], part=c['id'], required=not c.get('optional'), label=c.get('label'), visible=c.get('visible', True), ask=c.get('ask'),
-                                 region=c.get('region'), frame=[int(v) for v in inner], scale=float(s), offset=[float(ox), float(oy)],
+                                 region=c.get('region'), refine=c.get('refine', True), frame=[int(v) for v in inner], scale=float(s), offset=[float(ox), float(oy)],
                                  src=[int(v) for v in c['src']], expect_alpha=float(a.sum()),
                                  **{k: c[k] for k in ('root', 'tip', 'front') if c.get(k) is not None}))
     return sheet, lay
@@ -214,6 +216,8 @@ def _refine(ref, layer, frame_w, scale):
     rec = dict(色の差_前=None if stay is None else round(stay, 4), 色の差_後=round(v, 4), 倍率=round(s_, 3), 移動=[int(round(dx)), int(round(dy))])
     if stay is not None and v > REFINE['accept'] * stay:
         rec['微調整'] = '動かさなかった(はっきり良くならない)'; return layer, rec
+    if stay is not None and stay > REFINE['max_before']:
+        rec['微調整'] = '動かさなかった(元絵と中身が違い、色では合わせられない)'; return layer, rec
     rec['微調整'] = '動かした'
     return L.apply_similarity(layer, s_, dx, dy, (x0 + x1) / 2, (y0 + y1) / 2), rec
 
@@ -278,7 +282,7 @@ def unpack(sheet_path, lay, ref, refine=True, template=None):
         x0, y0, x1, y1 = c['frame']; s = c['scale']; ox, oy = c['offset']
         sub = np.zeros_like(k); sub[y0:y1, x0:x1] = k[y0:y1, x0:x1]
         a = sub[..., 3]; mass = float(a.sum()); rec = dict(絵の量=round(mass / max(1., c['expect_alpha']), 3))
-        if mass < CHECK['empty'] * max(1., c['expect_alpha']):
+        if mass < CHECK['empty'] * max(1., c['expect_alpha']) and (a > .5).sum() < CHECK['empty_px']:   # 細い眉など、範囲に比べて小さいだけの部品は空としない
             if c.get('required', True):
                 m = f"欠品: 必須の枠「{c['id']}」が空です"; problems.append(m); blocks.append(m)
             else:
@@ -298,7 +302,7 @@ def unpack(sheet_path, lay, ref, refine=True, template=None):
         # シート → R00:  x = (X - ox) / s
         Mi = np.float32([[1 / s, 0, -ox / s], [0, 1 / s, -oy / s]])
         lay_ = cv2.warpAffine(sub, Mi, (ref.W, ref.H), flags=cv2.INTER_AREA if s > 1 else cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-        if refine and c['visible']:
+        if refine and c['visible'] and c.get('refine', True):
             lay_, r = _refine(ref, lay_, x1 - x0, s); rec.update(r)
             mv = r.get('移動', [0, 0])
             if r.get('微調整') == '動かした' and math.hypot(*mv) > CHECK['move'] * max(c['src'][2] - c['src'][0], c['src'][3] - c['src'][1]):
@@ -324,35 +328,105 @@ def overlay(ref, layers, path, alpha=.55):
 
 
 # ---------------------------------------------------------------- 顔: いまの組み立てが読む形(R07〜R10)に書き出す
-def face_to_requests(layers, ref, outdir):
-    """R07 黒目・R08 まつ毛・R09 眉と二重(R00 と同じ大きさ、緑背景)、R10 口5つを横に並べたもの を作る。
-    白目と閉じた目は white_*.png / closed_*.png(透明背景)で別に置く(いまの組み立てはまだ読まない)。"""
+FACE_GRID = dict(pad=.15,       # 目の箱のまわりに足す余白(箱の大きさに対する割合)。閉じ線や二重がはみ出しても拾う
+                 mouth_pad=.12)  # R10 の1マスの中で、口のまわりに空ける余白(一番大きな口に対する割合)
+
+
+def _on_green(ref, layers, names):
+    """部品(R00 と同じ大きさの RGBA)を緑の上に重ねた uint8 RGB"""
+    c = np.zeros((ref.H, ref.W, 3), np.float32); c[..., 1] = 1
+    for n in names:
+        if n in layers:
+            a = layers[n][..., 3:4]; c = c * (1 - a) + layers[n][..., :3] * a
+    return (np.clip(c, 0, 1) * 255).astype(np.uint8)
+
+
+def _box_of(layers, names, ref, src=None, pad=0.):
+    """部品の絵と、元絵の範囲(src)を合わせた箱 [x0, y0, x1, y1]。余白 pad は箱の大きさに対する割合"""
+    bs = [L.bbox(layers[n][..., 3], .1) for n in names if n in layers]
+    bs = [list(b) for b in bs if b]
+    if src: bs.append(list(src))
+    if not bs: return None
+    x0, y0 = min(b[0] for b in bs), min(b[1] for b in bs); x1, y1 = max(b[2] for b in bs), max(b[3] for b in bs)
+    px, py = round(pad * (x1 - x0)), round(pad * (y1 - y0))
+    return [max(0, x0 - px), max(0, y0 - py), min(ref.W, x1 + px), min(ref.H, y1 + py)]
+
+
+def face_check(layers, lay):
+    """F01 の固定17枠と同じ条件で、目の部品がそろっているかを見る。戻り値: 採用を止める理由のリスト"""
+    blocks = []
+    for side in 'LR':
+        need = {'iris_' + side: '黒目', 'white_' + side: '白目', 'lash_' + side: 'まつ毛'}
+        masks = {}
+        for n, label in need.items():
+            if n not in layers: continue
+            m = layers[n][..., 3] > .5; masks[n] = m
+            if not L.components(m.astype(np.float32), th=.5, min_px=32):
+                blocks.append(f'{"画面左" if side == "L" else "画面右"}の{label}が小さすぎます(枠「{n}」)')
+        ir, wh = masks.get('iris_' + side), masks.get('white_' + side)
+        if ir is not None and wh is not None and ir.any() and (ir & wh).sum() < .35 * ir.sum():
+            blocks.append(f'{"画面左" if side == "L" else "画面右"}の黒目が白目から外れています。白目は黒目の後ろも含めて塗ってください(枠「white_{side}」)')
+    return blocks
+
+
+def face_to_requests(layers, ref, outdir, lay=None):
+    """組み立て(ld.py)が F01 の固定17枠と同じ道で読める形に書き出す。
+      R07 黒目・R08 まつ毛・R09 眉 … R00 と同じ大きさ、緑背景
+      grid_white 白目・grid_fold 二重の線 … 同上(F01 の 5・8 枠 / 9・12 枠にあたる)
+      R10 … 口5つを同じ大きさの正方形のマスに横に並べたもの(F01 と同じく5等分で読む)
+      顔シート.json … 固定17枠=True、閉じ線(10・11 枠にあたる)、元絵の両眼軸、重なりを消した画素数
+    白目・閉じ目の透明PNG(white_*.png / closed_*.png)も確認用に置く。"""
+    import ldsplitface as SF
     os.makedirs(outdir, exist_ok=True)
-    def green(names):
-        c = np.zeros((ref.H, ref.W, 3), np.float32); c[..., 1] = 1
-        for n in names:
-            if n in layers:
-                a = layers[n][..., 3:4]; c = c * (1 - a) + layers[n][..., :3] * a
-        Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)).save(os.path.join(outdir, '_tmp.png'))
-        return c
-    for rid, names in (('R07', ['iris_L', 'iris_R']), ('R08', ['lash_L', 'lash_R']), ('R09', ['brow_L', 'brow_R', 'fold_L', 'fold_R'])):
-        green(names); os.replace(os.path.join(outdir, '_tmp.png'), os.path.join(outdir, rid + '.png'))
+    src = {c['id']: c['src'] for c in (lay or {}).get('cells', [])}
+    rgb = {k: _on_green(ref, layers, v) for k, v in (('R07', ['iris_L', 'iris_R']), ('R08', ['lash_L', 'lash_R']),
+                                                       ('R09', ['brow_L', 'brow_R']),
+                                                       ('white', ['white_L', 'white_R']), ('fold', ['fold_L', 'fold_R']))}
+    rec = dict(固定17枠=True, 版=(lay or {}).get('version', VERSION['face']), 白目='F17の白目枠(white_L・white_R)',
+               重複除去px={}, 閉じ線={})
+    boxes = {}
+    for side in 'LR':
+        # 白目の枠に入ったまつ毛の線、二重の枠に入った眉は、F01 と同じ照合で消す(部品の画素は変えない、緑に戻すだけ)
+        for kind, guide_id, names in (('white', 'R08', ['white_' + side, 'lash_' + side]), ('fold', 'R09', ['fold_' + side, 'brow_' + side])):
+            if names[0] not in layers or names[1] not in layers: continue
+            b = _box_of(layers, names, ref, pad=FACE_GRID['pad'])
+            if not b: continue
+            x0, y0, x1, y1 = b
+            tile = rgb[kind][y0:y1, x0:x1].copy()
+            n = SF._clean_tile(kind, tile, rgb[guide_id][y0:y1, x0:x1])
+            if n:
+                rgb[kind][y0:y1, x0:x1] = tile; rec['重複除去px'][kind + '_' + side] = n
+        # 閉じ線: 閉じ目の部品を緑に置いて、F01 の 10・11 枠と同じ測り方をする(中心は R00 の y)
+        if 'closed_' + side in layers:
+            b = _box_of(layers, ['closed_' + side], ref, src.get('closed_' + side), FACE_GRID['pad'])
+            if b:
+                x0, y0, x1, y1 = b
+                st = SF._closed_stroke(_on_green(ref, layers, ['closed_' + side])[y0:y1, x0:x1])
+                if st: st['中心'] = round(y0 + st['中心'] * (y1 - y0), 3); rec['閉じ線'][side] = st
+        # 両眼軸を測る目の箱 [x, y, w, h]: 元絵の目の範囲と、まつ毛・黒目の絵を合わせたもの
+        b = _box_of(layers, ['lash_' + side, 'iris_' + side], ref, src.get('lash_' + side), FACE_GRID['pad'])
+        if b: boxes[side] = [b[0], b[1], b[2] - b[0], b[3] - b[1]]
+    rec['元絵の両眼軸'] = SF.reference_axis(ref, boxes, rgb) if len(boxes) == 2 else None
+    rec['目の箱'] = boxes
+    for k, v in rgb.items():
+        Image.fromarray(v).save(os.path.join(outdir, k + '.png' if k.startswith('R') else 'grid_' + k + '.png'))
+    # R10: 同じ大きさの正方形5マス。口の大きさの比は R00 のまま、各マスの中央に置く
     ms = []
     for n in ('mouth_a', 'mouth_i', 'mouth_u', 'mouth_o', 'mouth_smile'):
-        if n not in layers: continue
-        b = L.bbox(layers[n][..., 3], .1)
+        b = L.bbox(layers[n][..., 3], .1) if n in layers else None
         if b: ms.append(layers[n][b[1]:b[3], b[0]:b[2]])
     if len(ms) == 5:
-        h = max(m.shape[0] for m in ms) + 40; w = sum(m.shape[1] for m in ms) + 40 * 6
-        strip = np.zeros((h, w, 3), np.float32); strip[..., 1] = 1; x = 40
-        for m in ms:
-            y = (h - m.shape[0]) // 2; a = m[..., 3:4]
+        side_ = max(max(m.shape[:2]) for m in ms); cs = side_ + 2 * max(4, round(FACE_GRID['mouth_pad'] * side_))
+        strip = np.zeros((cs, cs * 5, 3), np.float32); strip[..., 1] = 1
+        for i, m in enumerate(ms):
+            y, x = (cs - m.shape[0]) // 2, i * cs + (cs - m.shape[1]) // 2; a = m[..., 3:4]
             strip[y:y + m.shape[0], x:x + m.shape[1]] = strip[y:y + m.shape[0], x:x + m.shape[1]] * (1 - a) + m[..., :3] * a
-            x += m.shape[1] + 40
         Image.fromarray((np.clip(strip, 0, 1) * 255).astype(np.uint8)).save(os.path.join(outdir, 'R10.png'))
+        rec['口のマス'] = cs
     for n in ('white_L', 'white_R', 'closed_L', 'closed_R'):
         if n in layers: L.save_rgba(layers[n], os.path.join(outdir, n + '.png'))
-    return [r for r in ('R07', 'R08', 'R09', 'R10') if os.path.exists(os.path.join(outdir, r + '.png'))]
+    _write_json(os.path.join(outdir, '顔シート.json'), rec)
+    return [r for r in ('R07', 'R08', 'R09', 'R10', 'grid_white', 'grid_fold') if os.path.exists(os.path.join(outdir, r + '.png'))]
 
 
 # ---------------------------------------------------------------- キャラのフォルダで使う
@@ -444,7 +518,16 @@ def inspect(cdir, kind, sheet_path, refine=True):
         _write_json(os.path.join(d, 'parts.json'), dict(version=rep['version'], kind=kind, ref_sha1=lay.get('ref_sha1'), ref_size=lay['ref'], parts=parts,
                                                        note='部品IDごとの、R00 と同じ大きさの透明PNG。組み立てへの共通の入力'))
         overlay(ref, layers, os.path.join(d, '_重ねた確認.png'))
-        if kind == 'face': rep['log']['書き出し'] = face_to_requests(layers, ref, os.path.join(d, 'requests'))
+        if kind == 'face':
+            fb_ = face_check(layers, lay); rep['problems'] += fb_; rep['blocks'] += fb_
+            rep['log']['書き出し'] = face_to_requests(layers, ref, os.path.join(d, 'requests'), lay)
+            rec_ = json.load(open(os.path.join(d, 'requests', '顔シート.json'), encoding='utf-8'))
+            rep['log']['閉じ線'] = rec_.get('閉じ線'); rep['log']['元絵の両眼軸'] = rec_.get('元絵の両眼軸')
+            for sd in 'LR':
+                if sd not in rec_.get('閉じ線', {}):
+                    rep['problems'].append(f'閉じ目: 枠「closed_{sd}」から閉じた線を読めませんでした。まばたきは目の形からの推定になります')
+            if not rec_.get('元絵の両眼軸'):
+                rep['problems'].append('両眼の傾き: 元絵と照らし合わせられませんでした。黒目の位置から推定します')
     except Exception as e:      # 壊れたPNG・戻せない など。候補フォルダーの外は何も変えていない
         m = f'戻せませんでした: {type(e).__name__}: {e}'; rep['problems'].append(m); rep['blocks'].append(m)
     rep['採用できる'] = not rep['blocks']

@@ -15,7 +15,7 @@
   8. 検査だけ・検査失敗・ひな形の作り直し で、gemini/・spec.json・採用.json・採用中の候補が変わらない
   9. (--build) 採用した候補で組み立てると R07〜R10 が候補から入り、記録に残る。採用をやめると F01 の道に戻る
 """
-import os, sys, json, glob, shutil, hashlib, tempfile, threading, argparse, subprocess
+import os, sys, json, math, glob, shutil, hashlib, tempfile, threading, argparse, subprocess
 import numpy as np, cv2
 from PIL import Image
 
@@ -79,7 +79,19 @@ def run(src, do_build, work):
     ad = ldsplit.adopt(cdir, 'face', r['id'])
     spec = json.load(open(os.path.join(cdir, 'spec.json'), encoding='utf-8'))
     ok['採用で face_split'] = spec.get('face_split') is True and ad['id'] == r['id']
-    ok['書き出し R07〜R10'] = all(os.path.exists(os.path.join(ad['dir'], 'requests', x + '.png')) for x in ('R07', 'R08', 'R09', 'R10'))
+    ok['書き出し R07〜R10・白目・二重'] = all(os.path.exists(os.path.join(ad['dir'], 'requests', x + '.png')) for x in ('R07', 'R08', 'R09', 'R10', 'grid_white', 'grid_fold'))
+    rec_ = os.path.join(ad['dir'], 'requests', '顔シート.json')
+    rec_ = json.load(open(rec_, encoding='utf-8')) if os.path.exists(rec_) else {}
+    ok['書き出し: F01 と同じ記録(固定17枠)'] = rec_.get('固定17枠') is True and rec_.get('版') == lay.get('version') and isinstance(rec_.get('閉じ線'), dict)
+    r10 = np.array(Image.open(os.path.join(ad['dir'], 'requests', 'R10.png')))
+    ok['R10 は5等分の正方形'] = r10.shape[1] == 5 * r10.shape[0]
+    # 黒目が白目から外れた部品は、F01 と同じく止める
+    lyr = {n: np.zeros((40, 80, 4), np.float32) for n in ('iris_L', 'white_L', 'lash_L', 'iris_R', 'white_R', 'lash_R')}
+    for sd, x in (('L', 5), ('R', 45)):
+        lyr['white_' + sd][10:30, x:x + 30, 3] = 1; lyr['lash_' + sd][5:10, x:x + 30, 3] = 1; lyr['iris_' + sd][12:28, x + 8:x + 20, 3] = 1
+    ok['黒目と白目がそろえば止めない'] = ldsplit.face_check(lyr, lay) == []
+    lyr['white_L'][..., 3] = 0; lyr['white_L'][30:40, 0:40, 3] = 1
+    ok['黒目が白目から外れたら止める'] = any('白目から外れ' in b for b in ldsplit.face_check(lyr, lay))
     ok['parts.json に部品ID'] = set(json.load(open(os.path.join(ad['dir'], 'parts.json'), encoding='utf-8'))['parts']) == {c['id'] for c in lay['cells']}
     good_id = r['id']
     base = guarded(cdir)
@@ -140,15 +152,21 @@ def run(src, do_build, work):
         rc, lg, txt = build()
         sh = os.path.join(cdir, 'gemini', '_sheet')
         ad = ldsplit.adopted(cdir, 'face')
-        same = all(tree_hash(os.path.join(sh, x + '.png')) == tree_hash(os.path.join(ad['dir'], 'requests', x + '.png')) for x in ('R07', 'R08', 'R09', 'R10'))
+        same = all(tree_hash(os.path.join(sh, x + '.png')) == tree_hash(os.path.join(ad['dir'], 'requests', x + '.png')) for x in ('R07', 'R08', 'R09', 'R10', 'grid_white', 'grid_fold'))
         ok['組み立て: 採用した候補を使う'] = rc == 0 and same and '顔シート(枠割り)' in lg
+        ok['組み立て: F01 の固定17枠と同じ処理'] = rc == 0 and 'F01の固定17枠と同じ処理' in lg and '"固定17枠": true' in lg
+        fj = os.path.join(cdir, 'out', 'unity', 'Layout', 'ld_face.json')
+        eyes = json.load(open(fj, encoding='utf-8')).get('eyes', []) if os.path.exists(fj) else []
+        ok['組み立て: 閉じ目の線が両目に入る'] = len(eyes) == 2 and all(len(e.get('closed') or []) == e['w'] and all(math.isfinite(v) for v in e['closed']) for e in eyes)
         res['組み立て'] = txt if rc else 'ok'
-        first = {x: tree_hash(os.path.join(sh, x + '.png')) for x in ('R07', 'R08', 'R09', 'R10')}
+        first = {x: tree_hash(os.path.join(sh, x + '.png')) for x in ('R07', 'R08', 'R09', 'R10', 'grid_white', 'grid_fold')}
         rc2, _, _ = build()
-        ok['組み立て: もう一度でも同じ'] = rc2 == 0 and first == {x: tree_hash(os.path.join(sh, x + '.png')) for x in ('R07', 'R08', 'R09', 'R10')}
+        ok['組み立て: もう一度でも同じ'] = rc2 == 0 and first == {x: tree_hash(os.path.join(sh, x + '.png')) for x in ('R07', 'R08', 'R09', 'R10', 'grid_white', 'grid_fold')}
         ldsplit.unadopt(cdir, 'face')
         rc3, lg3, _ = build()
         ok['採用をやめると F01 に戻る'] = rc3 == 0 and '顔シート(枠割り)' not in lg3
+        meta_ = os.path.exists(os.path.join(cdir, 'source', 'F01_grid.json'))   # 座標表があれば F01 の固定17枠が同じ書き出しを作り直す
+        ok['採用をやめると白目・二重の書き出しも消える'] = meta_ or not any(os.path.exists(os.path.join(sh, x + '.png')) for x in ('grid_white', 'grid_fold'))
     return ok, res
 
 

@@ -1058,6 +1058,15 @@ def cmd_build(cdir):
     # ---- 手で直した補正(corrections.json。素材とは別に保存。組み立て直しても残る)
     import ldfix
     ldfix.apply(cdir, parts, order, log, problems)
+    if grid17 and len(eye) == 2:
+        # 白目・黒目を手で直した時は、直した後の絵から白目の上下のカーブと閉じ目の線を作り直す(Unity の白目の形・まばたき・視線の幅が直した絵に合うように)
+        fixed_ = set((log.get('手の補正') or {}).get('かけた層') or [])
+        redo_ = [sd for sd in 'LR' if {'eye_white_' + sd, 'eye_iris_' + sd} & fixed_ and 'eye_white_' + sd in parts and 'eye_iris_' + sd in parts]
+        if redo_:
+            for sd in redo_:
+                eye[sd] = ldsplitface.white_curve(parts['eye_white_' + sd], parts['eye_iris_' + sd])
+            ldsplitface.fit_blink(eye, log['顔シート'])
+            log['手の補正']['白目とまばたきを作り直した目'] = redo_
     bad_parts = [n for n, x in parts.items() if not np.isfinite(x).all()]
     if bad_parts:   # 一つの層の NaN で合成全体が消え、採点が nan になるのを防ぐ
         problems.append('数値が壊れた層を0で埋めました: ' + '、'.join(bad_parts))
