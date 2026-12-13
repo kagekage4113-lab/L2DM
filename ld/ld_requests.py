@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """キャラの設定(spec.json)から、Gemini に貼る依頼文を作る。1依頼 = 1ファイル。"""
-import os, json
+import os, json, hashlib
+import ldfive
 
 COMMON = """【共通ルール(必ず守る)】
 - 添付した立ち絵の画像を「編集」して作る。新しく描き直さない。
@@ -120,8 +121,115 @@ R00_FROM_TEXT = """{r00_prompt}
 - 背景はすべて単色の緑(#00FF00)。影・床・文字・枠は入れない。
 - 縦長の画像で出す。"""
 
+def previous_body(spec, path):
+    """旧版の衣装一体型C1だけを除外。差し替えた画像はそのまま使う。"""
+    if spec.get('cloth_sheet'): return False
+    if not (path and spec.get('separate_sway') and spec.get('sway') and spec.get('static_c1_sha256')):
+        return False
+    with open(path, 'rb') as src:
+        return hashlib.sha256(src.read()).hexdigest() == spec['static_c1_sha256']
+
+
+LAYER_RULE = """添付のR00を複製し、指定部分だけを残したPNGを1枚出力してください。
+元の縦横の画素数と余白、位置、縮尺、傾き、線と塗りを固定。切り抜き後も余白を詰めず、中央に移動しない。
+残さない領域は純緑（#00FF00）一色。文字・番号・枠・背景の影なし。見えている部分は描き直さず、指定した隠れ部分だけ補完。"""
+
+
+def cloth_items(spec):
+    """同じ原寸キャンバス上で離れた段に置けるものだけをまとめる。"""
+    if not spec.get('cloth_sheet'): return []
+    head = [a for a in spec.get('accessories',[]) if a.get('on_sheet') and spec.get('separate_accessories')]
+    return head + sorted(spec.get('sway',[]),key=lambda x:x['part']=='skirt')
+
+
+def legacy_cloth(spec, files):
+    groups = [files(x['id']) for x in cloth_items(spec)]
+    return [f for group in groups for f in group] if groups and all(groups) else []
+
+
+def packed_layers(spec, rows, items):
+    sw, acc = spec['sway'],spec['accessories']
+    sheet = cloth_items(spec)
+    packed = {x['id'] for x in sheet}
+    erase = '、'.join(x['label'] for x in acc)
+    wear = '、'.join(x['label'] for x in sw)
+    c1 = ('首から下の着衣の人物だけを残す。襟から袖、指先、裾、足先まで元絵に見えている範囲。'
+          '服は着たまま。' + (wear+'も元の位置に残す。' if wear else '') +
+          '頭、髪、首の肌'+('、'+erase if erase else '')+'は緑に置き換える。髪の下に隠れた肩や襟だけ補う。')
+    c3 = ['次の部品をすべて同じ1枚のPNGに残す。画像を分けない。上下の並びと空白は元絵どおり。']
+    for x in sheet:
+        desc = x.get('desc','')
+        if x['part']=='hat': desc += ' 着用位置のまま、髪の奥の布を補う。'
+        if x['part']=='skirt': desc += ' 手や髪で隠れた部分を布でつなぐ。'
+        if x['part']=='tie': desc += ' 結び目から先まで残す。'
+        c3.append('・'+x['label']+'　'+desc)
+    c3.append('指定した部品の間は純緑。肌、脚、腕、髪、顔、上衣、指定外の装飾はすべて緑にする。')
+    result=[]
+    for row in rows:
+        if row[0]=='C1':
+            result.append(('C1','体','着衣の体。揺れる布はLDで分離します。',LAYER_RULE+'\n'+c1,
+                           ['頭や背中の飾りが残っていないか','腰・手足の位置が立ち絵と合うか'],False))
+            if sheet:
+                result.append(('C3','衣装シート','＋'.join(x['label'] for x in sheet)+' を原寸の1枚に。',LAYER_RULE+'\n'+'\n'.join(c3),
+                               ['部品が上下に離れ、元の位置にあるか','袖・手・脚・背景の影が混ざっていないか'],False))
+        elif row[0]=='C2':
+            if spec.get('separate_accessories'):
+                for a,desc in zip(acc,items):
+                    if a['id'] in packed: continue
+                    result.append((a['id'],a['label'],'重なる飾りだけ別の画像にします。',LAYER_RULE+'\n'+desc+' 他の部位は緑にする。左右の数と位置を保つ。',['元の座標、向き、個数が合うか'],False))
+            elif items:
+                result.append(('C2','飾り','＋'.join(x['label'] for x in acc)+' を原寸の1枚に。',LAYER_RULE+'\n'+'次の飾りだけを同じ1枚に残す。衣服や髪、体は緑にする。\n'+'\n'.join(items),['位置と個数が合うか'],False))
+        else: result.append(row)
+    return result
+
+
+def separate_layers(spec, rows, items):
+    """体・飾り・布はR00原寸。重なりがある場合は別ファイルにする。"""
+    sw, acc = spec.get('sway', []), spec.get('accessories', [])
+    remove = '、'.join(x['label'] for x in [*sw, *acc])
+    body = [
+        '胴体の下地。残すのは上衣、襟、袖、腕、手、脚と履物。画面内にある範囲だけを残す。',
+        '消すものは頭、顔、耳、髪、首の肌' + ('、' + remove if remove else '') + '。襟の内側に首の肌色を残さない。',
+        '髪や胸飾りで隠れた上衣の布、襟、前立てをつなぐ。指先の輪郭と位置を保つ。']
+    if not any(x['part']=='skirt' for x in sw):
+        body.append('スカートやワンピースの裾は体に残す。')
+    if any(x['part']=='skirt' for x in sw):
+        body += ['腰の切替でスカート全体を外す。裾の線、フリル、スカートの落ち影も残さない。上衣の下端を腰線の少し下まで続ける。',
+                 '見えている左右の脚は膝・足先の座標と幅を固定し、裾が動いても空白が出ないよう裾より十分上まで延長。隠れた範囲は無地で不透明な衣装の下地にする。']
+    if spec.get('body_note'): body.append(spec['body_note'])
+    def layer(x, text, check):
+        return (x['id'], x['label'], 'R00と重ねて位置を確認。' + check,
+                LAYER_RULE + '\n' + text, [check, '元の位置と倍率を保ち、他の部位が混ざっていないか'], False)
+    cards = []
+    for x in sw:
+        skirt = x['part']=='skirt'
+        check = '腰線と裾の左右端が一致するか' if skirt else '付け根と先端が一致するか'
+        note = ('手や髪で隠れた布をつなぐ。上端は腰の切替に沿わせ、上衣の下に入る分だけ補う。脚、手、上衣、腰より上の布は除く。'
+                if skirt else '根元から先端まで一体で残す。襟や髪の下に隠れる付け根だけ少し補う。襟、上衣、髪、肌は除く。')
+        cards.append(layer(x, x['label']+'だけ。'+x.get('desc','')+'\n'+note, check))
+    if spec.get('separate_accessories'):
+        for x, desc in zip(acc, items):
+            cards.append(layer(x, desc+'\n他の飾りは除く。左右にあるものは両方を同じ画像に残し、間隔を変えない。', '左右、個数、向きが合っているか'))
+    result = []
+    for row in rows:
+        rid = row[0]
+        if rid=='C1':
+            result.append(('C1','体','固定する下地。別画像にするものは '+remove+'。', LAYER_RULE+'\n'+'\n'.join(body),
+                           ['別に頼んだ布や飾りが残っていないか','手足、肩、腰の位置が元のままか'],False))
+            result.extend(cards)
+        elif rid=='C2' and spec.get('separate_accessories'):
+            continue
+        elif rid=='C2' and items:
+            result.append(('C2','飾り','元の座標に残すものは '+'、'.join(a['label'] for a in acc)+'。',
+                           LAYER_RULE+'\n次の飾りだけを残す。見本のように並べ直さない。衣服と髪を含めない。\n'+'\n'.join(items),
+                           ['各飾りが元の位置か','左右の数と向きが合うか'],False))
+        elif rid!='C2': result.append(row)
+    return result
+
+
 def build_v2(spec):
     """まとめて頼む形: 体(C1) / 飾り・揺れもの・胸の目印(C2) / 髪シート(H01) / 顔シート(F01)。首と顔の土台は頼まない(整えた立ち絵から作る)。"""
+    if spec.get('five_images'): return ldfive.cards(spec)
     sw = spec.get('sway', []); acc = spec.get('accessories', [])
     erase = '、'.join([s['label'] for s in sw])
     c1 = f"""【今回のパーツ】
@@ -148,10 +256,12 @@ def build_v2(spec):
     items = []
     for a in acc:
         t_ = f"{a['label']}{'(左右)' if a.get('pair') else ''} = {a['desc']}"
-        if a.get('cover_head') or a.get('part') == 'hat':   # かぶり物: 頭の所をくり抜かずに丸ごと(LD が手前と奥に分ける)
+        if spec.get('separate_sway') and a.get('part') == 'hat':
+            t_ += " 着用時の位置・角度と外周を固定し、髪で隠れた内側だけ布で補う。帽子だけを中央に置き直さない。"
+        elif a.get('cover_head') or a.get('part') == 'hat':   # かぶり物: 頭の所をくり抜かずに丸ごと(LD が手前と奥に分ける)
             t_ += f" {a['label']}は、脱いで頭から外した時の形で、丸ごと描く。頭や髪で隠れていた所(つばの裏側、頭が入っていた内側)も、くり抜かずに{a['label']}として描き足す。位置・大きさ・向きは立ち絵のまま。"
         items.append(t_)
-    for s in sw:
+    for s in ([] if spec.get('separate_sway') else sw):
         items.append(f"{s['label']} = {s.get('desc', '')}".rstrip(' ='))
     if spec.get('chest_mark', True):
         items.append("胸の目印 = 胸のふくらみの一番前に出ている所(左右それぞれ)に、単色のマゼンタ(#FF00FF)の小さな丸を1つずつ置く。丸は他のパーツから離し、その周囲に服を描かない。")
@@ -161,7 +271,7 @@ def build_v2(spec):
 - 髪の下に入っていく所は、境目から少しだけ(髪の下に隠れる分だけ)延ばす。髪で完全に隠れて見えない部分(頭の上を通るバンドなど)は描かない(帽子などのかぶり物は除く。上の説明のとおり丸ごと描く)。
 - 揺れるもの(スカートなど)は、手や他の物で隠れている所を描き足して、完全な形にする。上の端は、上に重なる服の下に隠れる分だけ少し延ばす。
 手前にかかる髪の毛先は含めない。緑にするもの: 髪、顔、首、体、上記以外の服、手、脚。"""
-    if spec.get('h01_back') and not sw:
+    if not sw or spec.get('separate_sway'):
         c2 = '\n'.join(line for line in c2.splitlines() if not line.startswith('- 揺れるもの('))
     R = []
     if spec.get('reference_r00'):
@@ -179,9 +289,13 @@ def build_v2(spec):
          # ('R05', '前髪(立ち絵を編集)', '前髪も、立ち絵を編集して作る(色・光・帽子の影が立ち絵のまま残る)。入れれば、髪シートの前髪の代わりに使う。', COMMON2 + "\n\n" + FRONT_HAIR_EDIT, ['横髪・後ろ髪まで残っていないか', '帽子の下の根元が描き足されているか', '色が立ち絵と同じか'], False),
          # ('R06', '横髪(立ち絵を編集)', '左右の横髪を、立ち絵を編集して1枚で。入れれば、髪シートの横髪の代わりに使う。', COMMON2 + "\n\n" + SIDE_HAIR_EDIT, ['首の後ろ・肩の後ろの髪まで残っていないか', '前髪まで残っていないか', '色が立ち絵と同じか'], False),
          *([('H02', 'おさげ', 'おさげ(三つ編みなど)を1本だけ描いてもらう。横髪の代わりに使う(髪シートの横髪は使わない)。2本ある時は、1本ずつ頼んで H02a・H02b として入れる。', OSAGE.format(desc='、'.join(o['desc'] for o in spec['osage'])), ['1本だけか', 'まわりの髪(顔のまわり・肩や背中の髪)が描かれていないか', '上の端がまっすぐ切れていないか'], False)] if spec.get('osage') else []),
-         ('C2', '飾り・揺れもの・胸の目印', '重ならない物を、元の位置のまま1枚に。こちらで切り分ける。', COMMON2 + "\n\n" + c2, ['別々の物がつながっていないか', 'マゼンタの丸が2つか'], False),
+         ('C2', '飾り・揺れもの・胸の目印', '重ならない物を、元の位置のまま1枚に。こちらで切り分ける。', COMMON2 + "\n\n" + c2, ['別々の物がつながっていないか'] + (['マゼンタの丸が2つか'] if spec.get('chest_mark', True) else []), False),
          ('H01', '髪シート', '後ろ髪・前髪・左右の横髪を1枚に並べて。位置はこちらで元の絵に合わせる。', HAIR_SHEET.replace('{side}', (spec.get('side_hair_desc') or '')) + (("\n" + spec['hair_note']) if spec.get('hair_note') else ''), ['4つが横一列に離れて並んでいるか', '前髪に首や肩の形の切り口がないか', '前髪と横髪に同じ毛先を二重に描いていないか'], False),
          ('F01', '顔パーツシート', '目・眉・二重・口を1枚で。白目と閉じた口はこちらで作る。', FACE_SHEET, ['4つ・4つ・5つ の3段か', '口が左から あ・い・う・お・にっこり の順か'], False)]
+    if spec.get('separate_sway'):
+        R = packed_layers(spec,R,items) if spec.get('cloth_sheet') else separate_layers(spec, R, items)
+        R = [(*r[:4], [*r[4], 'スカートの全幅、裾の下の両脚、胸元の装飾を確認'], *r[5:])
+             if r[0]=='R00' else r for r in R]
     if spec.get('h01_back'):
         R = [(*r[:2], 'H01で後ろ髪の形や色が合わなかった場合だけ追加します。登録するとH01の後ろ髪より優先されます。', *r[3:]) if r[0]=='R04' else r for r in R]
     if spec.get('reference_r00'):
@@ -189,8 +303,17 @@ def build_v2(spec):
             rid, title, purpose, body, checks, *opts = row
             if rid == 'R00':
                 continue
-            if rid == 'C1' and acc:
+            if rid == 'C1' and acc and not spec.get('separate_sway'):
                 body += "\n- C2に分ける飾りは体から消し、隠れていた服を補います。対象は " + '、'.join(a['label'] for a in acc) + "。"
+            if rid == 'H01':
+                body = """横長の純緑（#00FF00）背景に髪だけを、左から4枠、同じ縮尺で間隔を空けて横一列に置く。文字・枠線なし。画面左右を反転しない。飾り、顔、肩、服を除く。
+① 後ろ髪。R00の顔と体の奥にある髪を頭頂から毛先まで一体にし、隠れた内側を首の後ろの髪と同じ陰色で埋める。見えている輪郭、光、毛先は元のまま。後頭部のつむじを追加しない。
+② 前髪。頭頂から額、こめかみまで。首や肩の後ろの髪を重複させず、帽子の下の根元を補う。
+③ 画面左の横髪。④ 画面右の横髪。頬の手前にある束を根元から毛先まで一度だけ描く。短い髪はその長さを保つ。別の長い房を足さない。""" + '\n' + (spec.get('side_hair_desc') or '') + (spec.get('hair_note') or '')
+            if rid == 'F01':
+                body = FACE_SHEET.replace('立ち絵の顔と同じ大きさ(同じ縮尺)', '全点共通の拡大率') + '\n上下のまつ毛は同じ列に、目頭から目尻の幅と上下の間隔を保って配置。左右を鏡写しにしない。白目、肌、鼻、髪は含めない。'
+            if spec.get('green_in_character'):
+                body += '\n純緑は背景専用。服や髪の緑はR00の色相と濃さを保つ。'
             body = "線・塗り・色はすべて添付R00に合わせてください。\n\n" + body
             if spec.get('keep_r00_angle'):
                 body = body.replace('正面から見たキャラ', 'R00と同じ角度から見たキャラ')
@@ -276,9 +399,11 @@ def optional_request(spec, rid):
 
 def batch_prompt(spec, received=()):
     """緑背景の独立画像をまとめて依頼する。R00があれば添付し、受領済みの画像は省く。"""
+    if spec.get('five_images'): return ldfive.batch(spec,received)
     if not optional_request(spec, 'R04') or spec.get('osage'):
         return ''
-    requests = {r[0]: r[3] for r in build_v2(spec)}
+    cards = build_v2(spec)
+    requests = {r[0]: r[3] for r in cards}
     ids = [rid for rid in requests if rid not in received and rid != 'R04']
     if not ids or ('R00' in ids and not spec.get('r00_prompt')):
         return ''
@@ -288,14 +413,29 @@ def batch_prompt(spec, received=()):
     guide = ('最初にR00を完成させ、以降はその同じ画像を複製して各素材を作ってください。' if first else
              '添付した立ち絵をR00として固定し、それを複製して作ってください。立ち絵の再出力は不要です。')
     blocks = [
-        f"「{spec.get('display') or spec['name']}」の素材を、{' → '.join(ids)} の順で計{len(ids)}枚、個別に保存できる独立した画像として出力してください。"
+        f"「{(spec.get('display') or spec['name']).split('（')[0] if spec.get('separate_sway') else spec.get('display') or spec['name']}」の素材を、{' → '.join(ids)} の順で計{len(ids)}枚、個別に保存できる独立した画像として出力してください。"
         "全画像を1枚に並べた見本や、同じ絵の別案は不要です。"
         + guide + "全画像の背景は純緑（#00FF00）一色。緑の反射、背景の影、文字、番号、枠線を入れず、画像の識別名は返答文にだけ書いてください。"
         "複数枚を出し切れない場合は順番どおり出せるところまで進め、未出力の識別名を知らせてください。"]
     if spec.get('green_in_character'):
         blocks[0] += "純緑は背景専用です。髪・服・飾りの緑はR00の青みと濃さを全画像で保ってください。"
+    common = ''
+    if spec.get('separate_sway') and spec.get('reference_r00'):
+        common = '線・塗り・色はすべて添付R00に合わせてください。'
+        if spec.get('keep_r00_angle'):
+            common = 'R00の顔・体の角度、奥行き、傾き、画面左右を保ってください。角度による左右の大きさの差も保ってください。\n\n' + common
+        blocks.append(common)
+        layer_ids = [rid for rid in ids if rid.startswith(('C','S','A'))]
+        if layer_ids:
+            blocks.append('【'+'・'.join(layer_ids)+' 共通】'+LAYER_RULE.replace('PNGを1枚','PNGを各番号につき1枚'))
     for rid in ids:
-        if rid == 'R00':
+        if spec.get('reference_r00') or spec.get('separate_sway'):
+            title = next(r[1] for r in cards if r[0]==rid)
+            text = requests[rid]
+            if common:
+                text = text.removeprefix(common).strip().removeprefix(LAYER_RULE).strip()
+                text = text.removesuffix('純緑は背景専用。服や髪の緑はR00の色相と濃さを保つ。').strip()
+        elif rid == 'R00':
             text = spec['r00_prompt'].strip()
             title = '正面立ち絵'
         elif rid in ('C1', 'C2'):
@@ -315,10 +455,6 @@ def batch_prompt(spec, received=()):
 下段　口だけ5個。「あ」大きく縦長 ／「い」横長で歯を見せる ／「う」小さく丸く ／「お」縦に丸く ／「にっこり」口角を上げて開く。"""
         else:
             return ''
-        if spec.get('reference_r00'):
-            text = "線・塗り・色はR00に合わせます。\\n" + text
-            if spec.get('keep_r00_angle'):
-                text = "R00の角度と傾き、奥行きによる左右の形と大きさの差を保ちます。\\n" + text
         blocks.append(f'【{rid}　{title}】\n{text.strip()}')
     return '\n\n'.join(blocks)
 
@@ -328,21 +464,37 @@ def write(spec, outdir):
     os.makedirs(outdir, exist_ok=True)
     R = build(spec)
     for rid, title, purpose, body, check, *c in R:
-        open(os.path.join(outdir, f'{rid}_{title.replace("(", "_").replace(")", "")}.md'), 'w', encoding='utf-8').write(req(rid, title, purpose, body, check, *(c or [])))
+        doc = req(rid, title, purpose, body, check, *(c or []))
+        if rid=='R00' and spec.get('reference_r00'):
+            doc = doc.replace('2. ' + chr(96) + '立ち絵_緑背景.png' + chr(96) + ' を添付する。','2. 絵柄の参考にするイラストを添付する。')
+        # 表示名を変えても、依頼フォルダの外に書き出さない。
+        safe = ''.join('_' if c in '/\\\\:*?"<>|' or ord(c)<32 else c for c in title)
+        fname = rid + '_' + safe.replace('(', '_').replace(')', '') + '.md'
+        with open(os.path.join(outdir, fname), 'w', encoding='utf-8') as fp:
+            fp.write(doc)
     lines = [f"# {spec.get('display', spec['name'])} の依頼一覧({len(R)}枚)\n", "毎回、新しいチャットに `立ち絵_緑背景.png` を添付し、各ファイルの「貼る文」だけを貼る。出てきた画像は `gemini/` に、依頼の番号で始まる名前で保存する。\n",
              "| 番号 | 作るもの |", "|---|---|"] + [f"| {r[0]} | {r[1]} |" for r in R]
-    if optional_request(spec, 'R04'):
+    if spec.get('five_images'):
+        lines = [f"# {spec['display']} の依頼一覧（全{len(R)}枚）", "",
+                 "参考絵の線や塗りを先に確認する場合はR00の依頼文だけを使います。確定したR00を添付して 02_R00確定後.txt を貼ります。",
+                 "一度に試す場合は参考絵を添付して 01_Gemini一括依頼.txt を貼ります。足りない画像はLDで未登録分だけコピーできます。", "",
+                 "C1から動く衣装と飾りを除き、C2で分けます。H01とF01は横長のシートです。", "",
+                 "| 番号 | 作るもの |", "|---|---|"] + [f"| {r[0]} | {r[1]} |" for r in R]
+        for fname,got in [('01_Gemini一括依頼.txt',()), ('02_R00確定後.txt',('R00',))]:
+            with open(os.path.join(outdir,fname),'w',encoding='utf8') as fp:
+                fp.write(ldfive.batch(spec,got)+'\n')
+    elif optional_request(spec, 'R04'):
         rows = [f"| {r[0]} | {r[1]} |" for r in R if not optional_request(spec, r[0])]
         lines = [f"# {spec.get('display') or spec['name']} の依頼一覧（必須{len(rows)}枚）", "",
                  "後ろ髪は H01 の左端を使用。形や色が合わない場合だけ、立ち絵を添付して R04 を追加できます。手動の R04 があればそちらを優先します。", ""]
-        batch = batch_prompt(spec)
+        batch = batch_prompt(spec, {'R00'} if spec.get('reference_r00') else ())
         if spec.get('reference_r00'):
             lines += [spec['reference_r00'], 'R00の登録後、LDの画面から残りの素材の一括依頼文をコピーできます。', '']
         if batch:
             fname = '01_Gemini一括依頼.txt'
             with open(os.path.join(outdir, fname), 'w', encoding='utf-8') as f:
                 f.write(batch + '\n')
-            lines += [f"`{fname}` をまとめて貼り付けます。" + ("最初は画像添付不要です。" if 'R00' in [r[0] for r in R] else "立ち絵を添付してください。"),
+            lines += [f"`{fname}` をまとめて貼り付けます。" + ("最初は画像添付不要です。" if not spec.get('reference_r00') and 'R00' in [r[0] for r in R] else "立ち絵を添付してください。"),
                       "R00 があれば最初にそのカードに登録し、続いて各画像を対応するカードに貼り付けてください。個別に頼み直す際は R00 を添付します。", ""]
         if spec.get('check_note'):
             lines += ["## 仕上がりの確認", "", spec['check_note'], ""]

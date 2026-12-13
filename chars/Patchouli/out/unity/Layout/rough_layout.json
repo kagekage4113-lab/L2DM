@@ -1,0 +1,222 @@
+{
+ "canvasW": 864,
+ "canvasH": 1152,
+ "items": [
+  {
+   "name": "mouth",
+   "png": "mouth_closed",
+   "x": 374,
+   "y": 114,
+   "scale": 1.0,
+   "flip": false,
+   "order": 140,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "body",
+   "png": "body",
+   "x": 271,
+   "y": 290,
+   "scale": 1.0,
+   "flip": false,
+   "order": 100,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "neck",
+   "png": "neck",
+   "x": 369,
+   "y": 168,
+   "scale": 1.0,
+   "flip": false,
+   "order": 90,
+   "active": true,
+   "parent": "neck"
+  },
+  {
+   "name": "face_base",
+   "png": "face_base",
+   "x": 332,
+   "y": 49,
+   "scale": 1.0,
+   "flip": false,
+   "order": 120,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "hair_back",
+   "png": "hair_back",
+   "x": 382,
+   "y": 62,
+   "scale": 1.0,
+   "flip": false,
+   "order": 50,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hat",
+   "png": "hat",
+   "x": 285,
+   "y": 70,
+   "scale": 1.0,
+   "flip": false,
+   "order": 300,
+   "active": true,
+   "parent": "head/帽子"
+  },
+  {
+   "name": "hat_back",
+   "png": "hat_back",
+   "x": 285,
+   "y": 70,
+   "scale": 1.0,
+   "flip": false,
+   "order": 40,
+   "active": true,
+   "parent": "head/帽子"
+  },
+  {
+   "name": "collar_back",
+   "png": "collar_back",
+   "x": 406,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 70,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_tie",
+   "png": "sway_tie",
+   "x": 395,
+   "y": 330,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_skirt",
+   "png": "sway_skirt",
+   "x": 197,
+   "y": 469,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "body_front",
+   "png": "body_front",
+   "x": 230,
+   "y": 470,
+   "scale": 1.0,
+   "flip": false,
+   "order": 120,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "hair_front_base",
+   "png": "hair_front_base",
+   "x": 346,
+   "y": 70,
+   "scale": 1.0,
+   "flip": false,
+   "order": 210,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_front_1",
+   "png": "hair_front_1",
+   "x": 319,
+   "y": 75,
+   "scale": 1.0,
+   "flip": false,
+   "order": 220,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_back_R",
+   "png": "hair_back_R",
+   "x": 373,
+   "y": 125,
+   "scale": 1.0,
+   "flip": false,
+   "order": 55,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "shadow_skirt",
+   "png": "shadow_skirt",
+   "x": 194,
+   "y": 892,
+   "scale": 1.0,
+   "flip": false,
+   "order": 105,
+   "active": false,
+   "parent": "body"
+  },
+  {
+   "name": "shadow_chin",
+   "png": "shadow_chin",
+   "x": 328,
+   "y": 106,
+   "scale": 1.0,
+   "flip": false,
+   "order": 95,
+   "active": false,
+   "parent": "face"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "png": "shadow_hair_front_1",
+   "x": 316,
+   "y": 141,
+   "scale": 1.0,
+   "flip": false,
+   "order": 125,
+   "active": false,
+   "parent": "head"
+  },
+  {
+   "name": "shadow_hat",
+   "png": "shadow_hat",
+   "x": 281,
+   "y": 116,
+   "scale": 1.0,
+   "flip": false,
+   "order": 215,
+   "active": false,
+   "parent": "head"
+  }
+ ],
+ "pivots": {
+  "body": [
+   413.0,
+   521.4
+  ],
+  "neck": [
+   413.0,
+   157.18
+  ],
+  "head": [
+   413.0,
+   147.91
+  ],
+  "face": [
+   413.0,
+   102.5
+  ]
+ }
+}

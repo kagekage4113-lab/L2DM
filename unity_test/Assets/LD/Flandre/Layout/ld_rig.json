@@ -1,0 +1,157 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    512.27950310559,
+    370.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    389.3905066977286,
+    370.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    356.13848508033664,
+    266.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    429.28022417934346,
+    266.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_front_3",
+   "pivot": [
+    504.19707520891365,
+    266.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 2.9
+  },
+  {
+   "name": "hair_side_L",
+   "pivot": [
+    345.97376093294463,
+    335.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 1.3
+  },
+  {
+   "name": "hair_side_R",
+   "pivot": [
+    560.0045146726862,
+    335.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 2.6
+  }
+ ],
+ "ears": [],
+ "chest": {
+  "L": [
+   389.1,
+   622.0
+  ],
+  "R": [
+   473.9,
+   622.0
+  ],
+  "armL": [
+   312.25,
+   688.25
+  ],
+  "armR": [
+   550.75,
+   688.25
+  ],
+  "note": "推定。Sceneで動かして合わせる"
+ },
+ "canvas": [
+  864,
+  1152
+ ],
+ "shadows": [
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_3",
+   "caster": "hair_front_3",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hat",
+   "caster": "hat",
+   "receiver": "hair_front_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   432.5,
+   542.04
+  ],
+  "neck": [
+   432.5,
+   425.04
+  ],
+  "head": [
+   432.5,
+   403.98
+  ],
+  "face": [
+   432.5,
+   295.0
+  ]
+ },
+ "sway": [],
+ "elbows": []
+}

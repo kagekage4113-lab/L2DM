@@ -1,0 +1,144 @@
+{
+  "rows": [
+    {
+      "key": "whole",
+      "label": "全体",
+      "pixels": 276506,
+      "score": 74.2,
+      "metric": "色",
+      "limit": 90,
+      "status": "要確認"
+    },
+    {
+      "key": "outline",
+      "label": "顔の輪郭",
+      "pixels": 636,
+      "score": 43.87,
+      "metric": "線",
+      "color": 0.79,
+      "tolerance": 2,
+      "limit": 80,
+      "status": "要確認"
+    },
+    {
+      "key": "eye_L",
+      "label": "目（画面左）",
+      "pixels": 0,
+      "score": null,
+      "metric": "色",
+      "reason": "未検出",
+      "missing": true,
+      "limit": 66,
+      "status": "要確認"
+    },
+    {
+      "key": "eye_R",
+      "label": "目（画面右）",
+      "pixels": 0,
+      "score": null,
+      "metric": "色",
+      "reason": "未検出",
+      "missing": true,
+      "limit": 66,
+      "status": "要確認"
+    },
+    {
+      "key": "brow_L",
+      "label": "眉（画面左）",
+      "pixels": 0,
+      "score": null,
+      "metric": "色",
+      "reason": "対象なし",
+      "missing": false,
+      "limit": 80,
+      "status": "対象外"
+    },
+    {
+      "key": "brow_R",
+      "label": "眉（画面右）",
+      "pixels": 0,
+      "score": null,
+      "metric": "色",
+      "reason": "対象なし",
+      "missing": false,
+      "limit": 80,
+      "status": "対象外"
+    },
+    {
+      "key": "mouth",
+      "label": "口",
+      "pixels": 0,
+      "score": null,
+      "metric": "色",
+      "reason": "見える範囲が小さい",
+      "missing": false,
+      "limit": 80,
+      "status": "対象外"
+    },
+    {
+      "key": "front",
+      "label": "前髪",
+      "pixels": 10654,
+      "score": 26.46,
+      "metric": "色",
+      "limit": 80,
+      "status": "要確認"
+    },
+    {
+      "key": "side_L",
+      "label": "横髪（画面左）",
+      "pixels": 0,
+      "score": null,
+      "metric": "色",
+      "reason": "対象なし",
+      "missing": false,
+      "limit": 75,
+      "status": "対象外"
+    },
+    {
+      "key": "side_R",
+      "label": "横髪（画面右）",
+      "pixels": 0,
+      "score": null,
+      "metric": "色",
+      "reason": "対象なし",
+      "missing": false,
+      "limit": 75,
+      "status": "対象外"
+    },
+    {
+      "key": "back",
+      "label": "後ろ髪",
+      "pixels": 1927,
+      "score": 42.09,
+      "metric": "色",
+      "limit": 75,
+      "status": "要確認"
+    },
+    {
+      "key": "clothes",
+      "label": "衣装・体",
+      "pixels": 234682,
+      "score": 74.22,
+      "metric": "色",
+      "limit": 95,
+      "status": "要確認"
+    }
+  ],
+  "boxes": {},
+  "canvas": [
+    864,
+    1152
+  ],
+  "holes": 36768,
+  "outside": 3658,
+  "warnings": [
+    "全体",
+    "顔の輪郭",
+    "目（画面左）",
+    "目（画面右）",
+    "前髪",
+    "後ろ髪",
+    "衣装・体"
+  ]
+}

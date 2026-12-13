@@ -1,3 +1,193 @@
 {
-  "error": "部位別の検査ができませんでした（Out of range float values are not JSON compliant: nan）"
+  "rows": [
+    {
+      "key": "whole",
+      "label": "全体",
+      "pixels": 260220,
+      "score": 93.5,
+      "metric": "色",
+      "limit": 90,
+      "status": "基準内"
+    },
+    {
+      "key": "outline",
+      "label": "顔の輪郭",
+      "pixels": 664,
+      "score": 84.11,
+      "metric": "線",
+      "color": 34.64,
+      "tolerance": 2,
+      "limit": 80,
+      "status": "基準内"
+    },
+    {
+      "key": "eye_L",
+      "label": "目（画面左）",
+      "pixels": 1375,
+      "score": 62.18,
+      "metric": "色",
+      "limit": 66,
+      "status": "要確認"
+    },
+    {
+      "key": "eye_R",
+      "label": "目（画面右）",
+      "pixels": 1379,
+      "score": 63.09,
+      "metric": "色",
+      "limit": 66,
+      "status": "要確認"
+    },
+    {
+      "key": "brow_L",
+      "label": "眉（画面左）",
+      "pixels": 46,
+      "score": 100.0,
+      "metric": "線",
+      "color": 10.87,
+      "tolerance": 2,
+      "limit": 80,
+      "status": "基準内"
+    },
+    {
+      "key": "brow_R",
+      "label": "眉（画面右）",
+      "pixels": 27,
+      "score": 100.0,
+      "metric": "線",
+      "color": 14.81,
+      "tolerance": 2,
+      "limit": 80,
+      "status": "基準内"
+    },
+    {
+      "key": "mouth",
+      "label": "口",
+      "pixels": 55,
+      "score": 97.64,
+      "metric": "線",
+      "color": 12.73,
+      "tolerance": 2,
+      "limit": 80,
+      "status": "基準内"
+    },
+    {
+      "key": "front",
+      "label": "前髪",
+      "pixels": 20058,
+      "score": 66.9,
+      "metric": "色",
+      "limit": 80,
+      "status": "要確認"
+    },
+    {
+      "key": "side_L",
+      "label": "横髪（画面左）",
+      "pixels": 2067,
+      "score": 63.47,
+      "metric": "色",
+      "limit": 75,
+      "status": "要確認"
+    },
+    {
+      "key": "side_R",
+      "label": "横髪（画面右）",
+      "pixels": 9723,
+      "score": 72.75,
+      "metric": "色",
+      "limit": 75,
+      "status": "要確認"
+    },
+    {
+      "key": "back",
+      "label": "後ろ髪",
+      "pixels": 6653,
+      "score": 77.14,
+      "metric": "色",
+      "limit": 75,
+      "status": "基準内"
+    },
+    {
+      "key": "clothes",
+      "label": "衣装・体",
+      "pixels": 153570,
+      "score": 99.46,
+      "metric": "色",
+      "limit": 95,
+      "status": "基準内"
+    },
+    {
+      "key": "gaze_L",
+      "label": "瞳の欠け（画面左）",
+      "score": 15.6,
+      "metric": "欠け",
+      "gaze": {
+        "total": 932,
+        "neutral": 846,
+        "dx": [
+          -4,
+          4
+        ],
+        "visible": [
+          902,
+          714
+        ],
+        "loss": 15.6
+      },
+      "reason": null,
+      "limit": 8,
+      "status": "要確認"
+    },
+    {
+      "key": "gaze_R",
+      "label": "瞳の欠け（画面右）",
+      "score": 14.01,
+      "metric": "欠け",
+      "gaze": {
+        "total": 931,
+        "neutral": 871,
+        "dx": [
+          -4,
+          4
+        ],
+        "visible": [
+          749,
+          905
+        ],
+        "loss": 14.01
+      },
+      "reason": null,
+      "limit": 8,
+      "status": "要確認"
+    }
+  ],
+  "boxes": {
+    "L": [
+      343,
+      295,
+      73,
+      71
+    ],
+    "R": [
+      446,
+      294,
+      73,
+      72
+    ]
+  },
+  "canvas": [
+    864,
+    1152
+  ],
+  "holes": 598,
+  "outside": 393,
+  "warnings": [
+    "目（画面左）",
+    "目（画面右）",
+    "前髪",
+    "横髪（画面左）",
+    "横髪（画面右）",
+    "瞳の欠け（画面左）",
+    "瞳の欠け（画面右）"
+  ]
 }

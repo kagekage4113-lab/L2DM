@@ -8,6 +8,7 @@
 import os, numpy as np, cv2
 from PIL import Image
 import ldlib as L
+import ldcloth, ld_requests, ldfive
 import hairplace as HP
 from key_unmix import key_unmix
 
@@ -60,9 +61,19 @@ def split_c2(path, ref, items, outdir, strong, log, problems):
     big = sorted(big, key=lambda c: c['cy'])
     for it, c in zip(singles, big): got[it['id']] = [c]
     for c in rest:
+        if not got: break
         if any(c is g for v in got.values() for g in v): continue
         near = min(got.items(), key=lambda kv: min(np.hypot(c['cx'] - g['cx'], c['cy'] - g['cy']) for g in kv[1]))
         near[1].append(c)
+    # 一対の翼が帽子より大きい場合、面積上位2個はどちらも翼になる。
+    # 上の小物と下の左右の翼を分け、複数の結晶・羽根も同じ層に残す。
+    if len(items)==2 and items[1].get('part')=='wings' and len(rest)>=3:
+        main = sorted(rest, key=lambda c: -c['area'])[:3]
+        head, left, right = sorted(main, key=lambda c:c['cy'])
+        if (left['cx']-cx0)*(right['cx']-cx0)<0 and left['cy']-head['cy'] > ref.H*.07:
+            boundary = (head['cy']+left['cy'])/2
+            got = {items[0]['id']:[c for c in rest if c['cy']<boundary],
+                   items[1]['id']:[c for c in rest if c['cy']>=boundary]}
     for it in items:
         if it['id'] not in got: problems.append(f"C2: {it.get('label', it['id'])} が見つかりません"); continue
         m = np.zeros((ref.H, ref.W), bool)
@@ -116,7 +127,7 @@ def _match_hair_lines(target, part, scales, root_limit=None):
 
 
 
-def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=(), body_alpha=None, c2_path=None, select=True):
+def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=(), body_alpha=None, c2_path=None, select=True, accessory_paths=None):
     raw = np.array(Image.open(path).convert('RGB')); SH, SW = raw.shape[:2]
     k = L.key(path, SW, SH, strong_despill=strong)
     cells = L.sheet_cells(k)
@@ -200,9 +211,11 @@ def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=()
         try:
             fbox_, skin_ = face_box_from_skin(ref, body_top)
             cover = np.zeros((ref.H, ref.W), bool)
-            for f in sorted(os.listdir(outdir)):      # C2 から切り出した飾り(A1〜)。髪の手前に見える物
-                if f.upper().startswith('A') and f.lower().endswith('.png'):
-                    cover |= L.key(os.path.join(outdir, f), ref.W, ref.H, strong_despill=strong)[..., 3] > .25
+            paths = accessory_paths if accessory_paths is not None else [
+                os.path.join(outdir,f) for f in sorted(os.listdir(outdir))
+                if f.upper().startswith('A') and f.lower().endswith('.png')]
+            for path in paths:
+                cover |= L.key(path, ref.W, ref.H, strong_despill=strong)[..., 3] > .25
             sel = dict(marks=HP.head_marks(ref, fbox_, skin_, body_top), scorer=HP.Scorer(ref, body_alpha, skin_, cover))
         except ValueError:
             log['髪の配置の選択'] = '肌から顔を求められないため、従来の照合だけで置いた'
@@ -1339,7 +1352,7 @@ def _support_slit(b, sa, info, top, bottom, ref_alpha):
 
 
 
-def extend_legs(skirt, body, clean=False, ref_alpha=None):
+def extend_legs(skirt, body, clean=False, ref_alpha=None, full=False):
     """スカートの下の脚を、腰(スカートの上端)まで上へ延ばす。スカートが揺れても、下に何も無い所や黒い影が見えないように。
     左右の脚の外側の線は、見えている所の傾きのまま上へ。内側(股)は、上の方で左右がくっつく。色は、見えている一番上の行を横に伸び縮みさせて使う。"""
     b = body.copy(); H, W = b.shape[:2]
@@ -1350,12 +1363,16 @@ def extend_legs(skirt, body, clean=False, ref_alpha=None):
     ba = b[..., 3] > .5; low = ba.copy(); low[:y_top] = False
     n, lab, st, cen = cv2.connectedComponentsWithStats(low.astype(np.uint8))
     legs = [i for i in range(1, n) if st[i, 1] + st[i, 3] >= H - 2 and st[i, 4] > 200]
+    if full: legs=list(ldcloth.leg_labels(st,skirt))
     if len(legs) == 0: return b, {}
     legs.sort(key=lambda i: cen[i][0]); info = []
     for i in legs:
         m = lab == i; rows = np.nonzero(m.any(1))[0]; top = int(rows.min())
         # 縁の傾き: 見えている上の方 25 行
         rr = rows[(rows >= top + 6)]                      # フリルで切れた上端は使わない。見えている脚全体で傾きを測る
+        if full:
+            # つま先や靴の色は裾裏の延長に使わない。
+            rr=rr[:max(8,round((y_bot-y_top)*.09))]
         if len(rr) < 5: continue
         l = np.array([np.nonzero(m[y])[0].min() for y in rr], np.float32); r = np.array([np.nonzero(m[y])[0].max() for y in rr], np.float32)
         pl = np.polyfit(rr, l, 1); pr = np.polyfit(rr, r, 1)
@@ -1481,13 +1498,49 @@ def virtualize(cdir, spec, ref, strong, log, problems):
     first = lambda rid: (L.raw_files(g, rid) or [None])[-1]
     dots = None
     c1 = first('C1')
+    grouped = spec.get('cloth_sheet') and spec.get('separate_sway')
+    sheet = ldfive.active_sheet(spec,lambda rid:L.raw_files(g,rid))
+    if sheet: ldfive.unpack(sheet,spec,ref,out,strong,log)
+    c3 = first('C3') if grouped and not sheet else None
+    if c3:
+        ldcloth.split(c3,ref,ld_requests.cloth_items(spec),out,strong,log)
     if c1 and not L.raw_files(g, 'R01'):
         Image.open(c1).convert('RGB').resize((ref.W, ref.H), Image.LANCZOS).save(os.path.join(out, 'R01.png'))
-    c2 = first('C2')
+    separate = spec.get('separate_sway')
+    direct_acc = separate and spec.get('separate_accessories')
+    c2 = None if direct_acc or sheet else first('C2')
+    accessories = spec.get('accessories', [])
+    acc_paths = [p for a in accessories for p in L.raw_files(g, a['id'])] if direct_acc else None
+    if sheet:
+        acc_paths=[os.path.join(out,a['id']+'.png') for a in accessories]
     if c2:
-        items = [dict(id=a['id'], pair=a.get('pair'), label=a['label']) for a in spec.get('accessories', [])] + \
-                [dict(id=s['id'], pair=False, label=s['label']) for s in spec.get('sway', [])]
+        items = [dict(id=a['id'], pair=a.get('pair'), label=a['label'],
+                      part=a.get('part') if separate else None) for a in accessories]
+        if not separate:
+            items.extend(dict(id=s['id'], pair=False, label=s['label']) for s in spec.get('sway', []))
         dots = split_c2(c2, ref, items, out, strong, log, problems)
+    if grouped:
+        if direct_acc and c3:
+            acc_paths.extend(os.path.join(out,a['id']+'.png') for a in ld_requests.cloth_items(spec) if a['id'].startswith('A'))
+        for a in accessories:
+            if a['part'] not in ('wings','tails') or not c1 or L.raw_files(g,'R01'):continue
+            path=(None if sheet else first(a['id'])) or os.path.join(out,a['id']+'.png')
+            if not os.path.exists(path): continue
+            back=L.key(path,ref.W,ref.H,strong_despill=strong)
+            body=L.key(c1,ref.W,ref.H,strong_despill=strong)
+            if ldcloth.match(body,back)[3]>.35:
+                # 旧C1が同一構図で翼などを含まなければ、再描画せずそちらを利用する。
+                for previous in reversed(L.raw_files(g,'C1')[:-1]):
+                    alt=L.key(previous,ref.W,ref.H,strong_despill=strong)
+                    area=(alt[...,3]>.5)&ref.opaque
+                    if (area.sum()>.5*(body[...,3]>.5).sum() and
+                        (np.abs(alt[area,:3]-ref.rgb[area]).max(1)<.15).mean()>.9 and
+                        ldcloth.match(alt,back)[3]<.08):
+                        log['C1背面の重複回避']=os.path.basename(previous)
+                        Image.open(previous).convert('RGB').resize((ref.W,ref.H),Image.LANCZOS).save(os.path.join(out,'R01.png'))
+                        break
+                else:
+                    save_on_green(ldcloth.remove_back(body,back,log),os.path.join(out,'R01.png'))
     body_top = None
     if os.path.exists(os.path.join(out, 'R01.png')) or L.raw_files(g, 'R01'):
         bf = os.path.join(out, 'R01.png') if not L.raw_files(g, 'R01') else L.raw_files(g, 'R01')[-1]
@@ -1497,7 +1550,7 @@ def virtualize(cdir, spec, ref, strong, log, problems):
     h01 = first('H01')
     have = {r for r in ('R04', 'R05', 'R06') if L.raw_files(g, r)}     # 立ち絵の編集で頼んだ髪(R04 後ろ髪・R05 前髪・R06 横髪)は、シートの方を使わない
     if h01 and len(have) < 3: place_hair_sheet(h01, ref, out, strong, body_top or ref.H * .45, log, problems, skip=have, body_alpha=ba, c2_path=c2,
-                                           select=spec.get('hair_select', True))
+                                           select=spec.get('hair_select', True), accessory_paths=acc_paths)
     # 顔の土台・首を R00 から(頼んだ画像があればそちらを使う)
     if not L.raw_files(g, 'R03') or not L.raw_files(g, 'R02'):
         fbox, skin_m = face_box_from_skin(ref, body_top or ref.H * .45)

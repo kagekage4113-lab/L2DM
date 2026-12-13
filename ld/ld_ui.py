@@ -14,7 +14,7 @@ CHARS = os.path.join(ROOT, 'chars')
 SETTINGS = os.path.join(HERE, 'ui_settings.json')
 PORT = 8765
 sys.path.insert(0, HERE)
-import ld_requests
+import ld_requests, ldfive
 from pathlib import Path
 import ldquality as quality
 
@@ -46,7 +46,26 @@ def requests_info(name):
     for rid, title, purpose, body, check, *c in ld_requests.build(spec):
         common = c[0] if c else True
         text = (ld_requests.COMMON + "\n\n" if common else "") + body.strip()
-        out.append(dict(rid=rid, title=title, purpose=purpose, text=text, check=check, optional=ld_requests.optional_request(spec, rid), files=raw_files(name, rid)))
+        files = raw_files(name,rid)
+        legacy = False
+        if rid=='C2' and spec.get('five_images'):
+            get=lambda r:[os.path.join(cdir(name),'gemini',f) for f in raw_files(name,r)]
+            sheet=ldfive.active_sheet(spec,get)
+            files=[os.path.basename(sheet)] if sheet else [os.path.basename(f) for f in ldfive.legacy(spec,get)]
+            if files and not sheet:
+                legacy=True
+                purpose='旧素材が一式そろっています。新しいC2を登録すると、そちらを優先します。'
+        if rid=='C3' and not files:
+            files = ld_requests.legacy_cloth(spec, lambda x:raw_files(name,x))
+            if files:
+                legacy = True
+                purpose = '以前の単品素材を使用中。再依頼は不要です。新しいC3を貼るとそちらを優先します。'
+        if rid=='C1' and files:
+            files = [fn for fn in files if not ld_requests.previous_body(spec, os.path.join(cdir(name),'gemini',fn))]
+            if not files: purpose = '旧C1は衣装と一体のため保管中。新しいC1をここに貼ってください。' + purpose
+        if rid=='C1' and len(files)>1 and spec.get('cloth_sheet'):
+            purpose += ' 複数ある時は最新を使い、翼などが重複する時だけ前の画像も照合します。'
+        out.append(dict(rid=rid, legacy=legacy, title=title, purpose=purpose, text=text, check=check, optional=ld_requests.optional_request(spec, rid), files=files))
     return spec, out
 
 def run_py(args):
@@ -122,7 +141,7 @@ def preview_png(name, rid, fname):
         ref = _ref_cache[key]; H, W = ref.shape[:2]
     strong = not spec_of(name).get('green_in_character', False)
     f = os.path.join(d, 'gemini', fname)
-    if rid in ('R10', 'F01', 'H01', 'R00') or not os.path.exists(src):      # シート・立ち絵そのものは、元絵と重ねない
+    if rid in ('R10', 'F01', 'H01', 'R00') or (rid=='C2' and spec_of(name).get('five_images')) or not os.path.exists(src):      # シート・立ち絵そのものは、元絵と重ねない
         im = Image.open(f).convert('RGB'); W, H = im.size
         k = L.key(f, W, H, strong_despill=strong)
         bg = np.full((H, W, 3), .55, np.float32)
@@ -172,7 +191,10 @@ class H(BaseHTTPRequestHandler):
             if len(p) == 3 and p[:2] == ['api', 'char']:
                 s, R = requests_info(p[2]); d = cdir(p[2])
                 rep = os.path.join(d, 'out', 'report.md')
-                return self.send(200, dict(spec=s, requests=R, quality=quality_data(p[2]), qualityConfig=quality_config(), batch=ld_requests.batch_prompt(s, {r['rid'] for r in R if r['files']}), report=open(rep, encoding='utf-8').read() if os.path.exists(rep) else '',
+                pending = s.get('separate_sway') and os.path.isfile(rep) and any(
+                    os.path.getmtime(os.path.join(d,'gemini',fn)) > os.path.getmtime(rep)
+                    for r in R for fn in r['files'])
+                return self.send(200, dict(spec=s, requests=R, needsBuild=bool(pending), quality=quality_data(p[2]), qualityConfig=quality_config(), batch=ld_requests.batch_prompt(s, {r['rid'] for r in R if r['files']}), report=open(rep, encoding='utf-8').read() if os.path.exists(rep) else '',
                                            job=jobs.get(p[2]), checks=[f for f in ('check_全体.png', 'check_口.png', 'check_あご.png')
                                                                         if os.path.exists(os.path.join(d, 'out', f))]))
             if len(p) == 3 and p[:2] == ['api', 'job']:
@@ -200,6 +222,17 @@ class H(BaseHTTPRequestHandler):
             if p == ['api', 'new']:                       # {name, display, image}
                 d = cdir(b['name'])
                 if os.path.exists(os.path.join(d, 'spec.json')): raise ValueError('その名前のキャラはもうあります')
+                if b.get('five'):
+                    spec=dict(name=b['name'],display=b.get('display') or b['name'],format='v2',
+                              five_images=True,h01_back=True,normalize=True,reference_r00=ldfive.REF,
+                              separate_sway=True,cloth_sheet=True,separate_accessories=True,chest_mark=False,
+                              accessories=[],sway=[],side_hair=True,human_ears=True)
+                    spec['r00_prompt']=ldfive.reference(spec)
+                    for sub in ('source','gemini'):os.makedirs(os.path.join(d,sub),exist_ok=True)
+                    with open(os.path.join(d,'spec.json'),'w',encoding='utf8') as fp:
+                        json.dump(spec,fp,ensure_ascii=False,indent=2)
+                    ld_requests.write(spec,os.path.join(d,'依頼'))
+                    return self.send(200,dict(ok=True,log='参考絵から作るキャラを用意しました。'))
                 ext, data = decode_data_url(b['image'])
                 os.makedirs(os.path.join(d, 'source'), exist_ok=True)
                 tmp = os.path.join(d, 'source', '_upload.' + ext); open(tmp, 'wb').write(data)
@@ -218,14 +251,47 @@ class H(BaseHTTPRequestHandler):
                 d = cdir(p[2]); s = spec_of(p[2]); n = b['spec']
                 for k in ('display', 'green_in_character', 'side_hair', 'human_ears', 'mouth_scale', 'format', 'normalize', 'chest_mark', 'h01_back'):
                     if k in n: s[k] = n[k]
-                acc = []
-                for i, a in enumerate(n.get('accessories', [])):
-                    if not a.get('label'): continue
-                    acc.append(dict(id=f'A{i + 1}', part=a.get('part') or 'acc', label=a['label'], pair=bool(a.get('pair')),
-                                    **({'kind': 'kemomimi'} if a.get('kind') == 'kemomimi' else {}), desc=a.get('desc', '')))
-                s['accessories'] = acc
-                if 'sway' in n:
-                    s['sway'] = [dict(id=f'S{i + 1}', part=w.get('part') or 'sway', label=w['label'], desc=w.get('desc', '')) for i, w in enumerate(n['sway']) if w.get('label')]
+                # 既存の翼・帽子・スリット・振幅など、画面で編集しない設定も維持する。
+                for key,prefix in [('accessories','A'), ('sway','S')]:
+                    if key not in n: continue
+                    old = {x['id']:x for x in s.get(key, [])}
+                    rows = []
+                    keep_ids = s.get('separate_sway') and (key=='sway' or s.get('separate_accessories'))
+                    reserved = set(old)
+                    for x in n[key]:
+                        if not x.get('label'): continue
+                        prev = old.get(x.get('id'), {})
+                        row = dict(prev, id=prefix+str(len(rows)+1), label=x['label'], desc=x.get('desc',''))
+                        if keep_ids:
+                            row['id'] = prev.get('id') or next(prefix+str(i) for i in range(1,100) if prefix+str(i) not in reserved)
+                            reserved.add(row['id'])
+                        if key=='sway':
+                            row['part'] = x.get('part') or 'tie'
+                        else:
+                            row['pair'] = bool(x.get('pair'))
+                            row['part'] = prev.get('part') or x.get('part') or 'acc'
+                            if s.get('five_images') and x.get('kind') in ('wings','hat','extra','primary'):
+                                kind=x['kind']
+                                row['part']=kind if kind in ('wings','hat') else 'acc_'+row['id']
+                                row['sheet_right']=kind in ('wings','extra')
+                                row.pop('kind',None)
+                            if x.get('kind')=='kemomimi':
+                                row.update(kind='kemomimi',part='ear')
+                            elif row.get('kind')=='kemomimi':
+                                row.pop('kind'); row['part']='acc'
+                        rows.append(row)
+                    if key=='sway' and len({x['part'] for x in rows})!=len(rows):
+                        raise ValueError('同じ揺れ方の素材は同じレイヤーになるため、1種類にまとめてください。')
+                    s[key]=rows
+                if s.get('five_images'):
+                    s.update(format='v2',h01_back=True,normalize=True)
+                    for a in s['accessories']:
+                        if a['part']=='acc': a['part']='acc_'+a['id']
+                    def shape(cfg):
+                        return [(x['id'],x['part'],bool(x.get('sheet_right'))) for k in ('accessories','sway') for x in cfg.get(k,[])]
+                    if shape(s)!=shape(spec_of(p[2])):
+                        s.pop('legacy_five',None)
+                    s['r00_prompt']=ldfive.reference(s)
                 json.dump(s, open(os.path.join(d, 'spec.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
                 ok, log = run_py(['init', d])
                 return self.send(200 if ok else 500, dict(ok=ok, log=log))
@@ -234,6 +300,12 @@ class H(BaseHTTPRequestHandler):
                 ext, data = decode_data_url(b['image'])
                 g = os.path.join(cdir(p[2]), 'gemini'); os.makedirs(g, exist_ok=True)
                 rid = p[3]; have = raw_files(p[2], rid)
+                s=spec_of(p[2])
+                if rid=='C2' and s.get('five_images'):
+                    from PIL import Image
+                    with Image.open(io.BytesIO(data)) as im:
+                        if abs(im.width/im.height/(.75*max(1,len(ldfive.columns(s))))-1)>.15:
+                            raise ValueError('C2の縦横比が違います。依頼文の列数と画像の向きを確認してください。')
                 if not have: fn = rid + '.' + ext
                 else:                                     # 2枚目からは R06a, R06b … (全部重ねて使う)
                     if len(have) == 1 and os.path.splitext(have[0])[0] == rid:

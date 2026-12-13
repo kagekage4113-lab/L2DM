@@ -1,0 +1,162 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    500.28682170542635,
+    292.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    400.6745124411567,
+    292.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    363.4787610619469,
+    215.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    430.8991354466859,
+    215.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_front_3",
+   "pivot": [
+    497.6418685121107,
+    215.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 2.9
+  }
+ ],
+ "ears": [],
+ "chest": {
+  "L": [
+   389.72,
+   504.6
+  ],
+  "R": [
+   472.28,
+   504.6
+  ],
+  "armL": [
+   314.9,
+   569.1
+  ],
+  "armR": [
+   547.1,
+   569.1
+  ],
+  "note": "推定。Sceneで動かして合わせる"
+ },
+ "canvas": [
+  864,
+  1152
+ ],
+ "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_3",
+   "caster": "hair_front_3",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hat",
+   "caster": "hat",
+   "receiver": "hair_front_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   432.5,
+   559.6
+  ],
+  "neck": [
+   432.5,
+   337.28
+  ],
+  "head": [
+   432.5,
+   320.36
+  ],
+  "face": [
+   432.5,
+   233.0
+  ]
+ },
+ "sway": [
+  {
+   "name": "sway_tie",
+   "anchor": [
+    432.0,
+    366
+   ],
+   "length": 86,
+   "kind": "tie",
+   "amp": 4.0
+  },
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    432.0,
+    566.72
+   ],
+   "length": 356,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ],
+ "elbows": []
+}

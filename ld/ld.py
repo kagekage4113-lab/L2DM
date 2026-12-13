@@ -13,6 +13,7 @@ import numpy as np, cv2
 from PIL import Image
 import ldlib as L
 import ld_requests
+import ldcloth, ldfive
 import ldformat
 import ldshadow
 
@@ -58,6 +59,13 @@ def cmd_status(cdir):
     spec = json.load(open(P(cdir, 'spec.json'), encoding='utf-8')); ok = True
     for rid in requests_of(spec):
         fs = L.raw_files(P(cdir, 'gemini'), rid)
+        if rid=='C2' and spec.get('five_images'):
+            get=lambda r:L.raw_files(P(cdir,'gemini'),r)
+            sheet=ldfive.active_sheet(spec,get)
+            fs=[sheet] if sheet else ldfive.legacy(spec,get)
+        if rid=='C3' and not fs:
+            fs=ld_requests.legacy_cloth(spec,lambda r:L.raw_files(P(cdir,'gemini'),r))
+        if rid=='C1' and fs and ld_requests.previous_body(spec,fs[-1]): fs=[]
         if ld_requests.optional_request(spec, rid):
             print('任意 R04', '登録済み（優先）' if fs else 'H01 の後ろ髪を使用')
             continue
@@ -148,14 +156,44 @@ def refine_braid(ref, part, seed, coarse, front):
 def cmd_build(cdir):
     t0 = time.time()
     spec = json.load(open(P(cdir, 'spec.json'), encoding='utf-8'))
+    get=lambda r:L.raw_files(P(cdir,'gemini'),r)
+    sheet=ldfive.active_sheet(spec,get)
+    if spec.get('five_images'):
+        missing=[rid for rid in requests_of(spec) if rid!='C2' and not get(rid)]
+        if ldfive.columns(spec) and not sheet and not ldfive.legacy(spec,get):missing.append('C2')
+        if missing:raise SystemExit('未登録の素材　'+'、'.join(missing))
+    elif spec.get('format')=='v2' and spec.get('separate_sway'):
+        # 古い一体型C1に別素材を重ねたり、_sheetの古い布を使ったりしない。
+        required = ['C1'] + [s['id'] for s in spec.get('sway', [])]
+        if spec.get('separate_accessories'):
+            required.extend(a['id'] for a in spec.get('accessories', []))
+        if spec.get('cloth_sheet'):
+            grouped={x['id'] for x in ld_requests.cloth_items(spec)}
+            required=[rid for rid in required if rid not in grouped]
+            if grouped and not ld_requests.legacy_cloth(spec,lambda r:L.raw_files(P(cdir,'gemini'),r)):
+                required.append('C3')
+        missing = []
+        for rid in required:
+            files = L.raw_files(P(cdir,'gemini'), rid)
+            if not files or (rid=='C1' and ld_requests.previous_body(spec,files[-1])):
+                missing.append(rid)
+        if missing:
+            raise SystemExit('分離した素材を登録してください（前の出力は保持） ' + '、'.join(missing))
     global STRONG; STRONG = not spec.get('green_in_character', False)   # 緑の髪・服などが無ければ、緑を強めに抑える
     ref = L.Ref(P(cdir, 'source', '立ち絵.png')); H, W = ref.H, ref.W
     log0 = {}; problems0 = []
     dots = ldformat.virtualize(cdir, spec, ref, STRONG, log0, problems0) if spec.get('format') == 'v2' else None
     out = P(cdir, 'out'); os.makedirs(out, exist_ok=True)
     log = dict(log0); problems = list(problems0); parts = {}
+    packed = ({x['id'] for x in ld_requests.cloth_items(spec)}
+              if spec.get('cloth_sheet') and L.raw_files(P(cdir,'gemini'),'C3') else set())
+    if sheet: packed={x['id'] for c in ldfive.columns(spec) for x in c}
     def need(rid, **kw):
-        layer, fs = gather(cdir, rid, W, H, **kw)
+        if rid in packed:
+            fs=[P(cdir,'gemini','_sheet',rid+'.png')]
+            layer=L.key(fs[0],W,H,strong_despill=STRONG)
+        else:
+            layer, fs = gather(cdir, rid, W, H, **kw)
         if layer is None: problems.append(f'{rid}: 画像がありません')
         return layer
     # ---- ベース・髪
@@ -467,8 +505,13 @@ def cmd_build(cdir):
     for s_ in spec.get('sway', []):
         x = need(s_['id'])
         if x is None: continue
+        if not (x[..., 3] > .5).any():
+            raise SystemExit(s_['id'] + ' の布が検出できません。背景色と素材を確認してください。')
         n_ = 'sway_' + s_['part']; parts[n_] = L.align(ref, x, n_, log); sways.append((s_, n_))
         finish_edge(n_)
+    grouped=bool(spec.get('cloth_sheet') and spec.get('separate_sway'))
+    if grouped and 'body' in parts:
+        parts['body']=ldcloth.detach(parts['body'],parts,sways,log,ref)
     if 'sway_skirt' in parts and 'body' in parts:
         sk = parts['sway_skirt']; skb = L.bbox(sk[..., 3], .5)
         slit_hint = any(s.get('slit') for s,n in sways if n == 'sway_skirt')
@@ -479,8 +522,9 @@ def cmd_build(cdir):
         ba = parts['body'][..., 3] > .3; low = ba.copy(); low[:skb[1]] = False
         n_c, lab, st, _ = cv2.connectedComponentsWithStats(low.astype(np.uint8))
         fm = np.zeros_like(ba)
+        legs=ldcloth.leg_labels(st,sk) if grouped else set()
         for i in range(1, n_c):
-            if st[i, 1] + st[i, 3] < H - 2: fm |= lab == i
+            if i not in legs and st[i, 1] + st[i, 3] < H - 2: fm |= lab == i
         # 揺れものの根元で、元の絵では手前に別の物がある所(ブローチ・襟など) → 体のその画素を手前に出す
         from scipy.ndimage import binary_fill_holes as ndi_f
         for s_, n_ in sways:
@@ -502,7 +546,7 @@ def cmd_build(cdir):
             bf = parts['body'].copy(); bf[..., 3] *= front; parts['body_front'] = bf
             parts['body'] = parts['body'].copy(); parts['body'][..., 3] *= ~(front & ~join)
             log['体の手前'] = dict(画素=int(fm.sum()))
-        parts['body'], lg = ldformat.extend_legs(sk, parts['body'], clean=spec.get('shadows', True), ref_alpha=ref.rgba[..., 3]); log['脚'] = lg
+        parts['body'], lg = ldformat.extend_legs(sk, parts['body'], clean=spec.get('shadows', True), ref_alpha=ref.rgba[..., 3], full=grouped); log['脚'] = lg
         # 脚の延長と袖の分離は元のC2の開口を基準にしてから、表と裏を分ける。
         if lining is not None:
             parts['sway_skirt'], parts['skirt_inside'], slit_columns = lining
@@ -705,6 +749,19 @@ def cmd_build(cdir):
         back[..., :3] += weight[..., None] * (front[..., :3] - back[..., :3])
         log['前髪に含まれた後ろ髪'] = dict(切替開始y=round(y0), 切替終了y=round(y1),
                                     後ろに移した画素=int(((w_back > .5) & (back[..., 3] > .5)).sum()))
+    # 翼の除去で肩の高さが変わるとH01の候補も変わる。
+    # 一致の低い後ろ髪が外へ大きく出た場合に限り、背景への張り出しを抑える。
+    pick=log.get('髪の配置の選択',{}).get('後ろ髪',{}).get('採用',{})
+    if (grouped and 'hair_back' in parts and not L.raw_files(P(cdir,'gemini'),'R04')
+            and pick.get('一致',1)<.55 and pick.get('はみ出し',0)>.005*ref.opaque.sum()):
+        back=parts['hair_back']
+        radius=max(1,round(min(W,H)*.002))
+        kernel=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*radius+1,)*2)
+        visible=cv2.morphologyEx(ref.rgba[...,3],cv2.MORPH_CLOSE,kernel)
+        bound=cv2.GaussianBlur(visible,(0,0),max(.6,radius*.45))
+        clipped=np.minimum(back[...,3],bound)
+        log['後ろ髪の背景はみ出し補正']=int(((back[...,3]>.5)&(clipped<=.5)).sum())
+        back[...,3]=clipped
     # 毛束の境目・支点は従来の透明度で測る。縁の減衰率だけを控えて分割後に適用する。
     hair_edges = {}
     for n in parts:
@@ -856,6 +913,10 @@ def cmd_build(cdir):
         if 'mouth_closed' in mouth and 'mouth' not in skip: c = L.over(c, mouth['mouth_closed']) if True else c
         return c
     for a, names in accs:
+        if a['part']=='wings':
+            for n in names: order[n]=ORDER['hair_back']-2
+            log[a['label']+'の描画順']=dict(場所='背中・後ろ髪の奥')
+            continue
         best = None
         for slot in ('acc_top', 'acc_mid', 'acc_under_side', 'acc_back'):
             c = composite({n: ORDER[slot] for n in names})
@@ -942,6 +1003,11 @@ def cmd_build(cdir):
         rig['sway'].append(dict(name=n_, anchor=[(b[0] + b[2]) / 2, s_.get('anchor_y', ay)], length=hgt, kind=s_.get('part'),
                                 amp=s_.get('amp', 2.5 if s_.get('part') == 'skirt' else 4.0)))
     # ---- 確認: 全部重ねて元絵と比べる
+    if grouped:
+        # 分離後の透明域に以前のスカート色が残るとUnityの補間でにじむ。
+        for n in ('body','body_front'):
+            if n in parts:
+                parts[n][parts[n][...,3]<=0,:3]=0
     comp = composite()
     for n, x in parts.items():
         top = np.ones((H, W), bool)
@@ -1025,6 +1091,7 @@ HEAD_GROUPS = {}
 def parent_of(n):
     """Unity でどの支点の子にするか: body / neck / head / face"""
     if n in ('body', 'body_front', 'forearm_L', 'forearm_R', 'skirt_inside', 'collar_back', 'shadow_skirt') or n.startswith('sway_'): return 'body'
+    if n in ('wings','wings_L','wings_R','tails','third_eye','chains','swords'):return 'body'
     if n == 'shadow_chin': return 'face'
     if n == 'neck': return 'neck'
     if n == 'face_base' or n.startswith(('eye_', 'brow_', 'mouth')): return 'face'
