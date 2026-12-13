@@ -1,0 +1,23 @@
+{
+ "name": "Openeko",
+ "display": "オペねこ",
+ "side_hair": true,
+ "human_ears": true,
+ "accessories": [
+  {
+   "id": "A1",
+   "part": "ear",
+   "label": "猫耳",
+   "pair": true,
+   "kind": "kemomimi",
+   "desc": "頭の上に生えている、毛のついた三角の耳。外側の毛・内側の白い毛とピンクの部分・ふちの毛並みを全部含める。根元は髪の中へ続く形で描き足す。"
+  },
+  {
+   "id": "A2",
+   "part": "headset",
+   "label": "ヘッドセット",
+   "pair": false,
+   "desc": "耳の位置にある丸い部分と、そこから上へ伸びるバンドの見えている所、口元へ伸びるマイクのアームとマイクの先。猫耳とは別の物(つなげない)。"
+  }
+ ]
+}
