@@ -473,6 +473,9 @@ def skin_color(ref, box):
     sk = a & (c[..., 0] > .8) & (c[..., 1] > .65) & (c[..., 2] > .55) & (c[..., 0] - c[..., 2] < .35)
     return np.median(c[sk], 0)
 
+# 顔の肌の塊を選ぶ値: 肌の多い順に何個まで見るか、一番多い塊の何割以上の大きさを候補にするか、
+# 目とみなす暗さ(明るさ 0〜1)、乗り換える塊に要る暗い所の割合と、肌の一番多い塊の何倍あれば乗り換えるか
+FACE_PICK = dict(candidates=3, min_share=.25, dark=.35, eye_share=.04, eye_ratio=2.0)
 def face_box_from_skin(ref, body_top):
     rgb = ref.rgb; a = ref.rgba[..., 3]
     skin = (a > .9) & (rgb[..., 0] > .8) & (rgb[..., 1] > .65) & (rgb[..., 2] > .55) & (rgb[..., 0] - rgb[..., 2] < .35)
@@ -483,6 +486,22 @@ def face_box_from_skin(ref, body_top):
     warm = skin & (rgb[..., 0] > rgb[..., 2] + .05)
     counts = np.bincount(lab[warm], minlength=n)
     i = 1 + int(np.argmax(counts[1:] if counts.max() > 0 else st[1:, 4]))
+    # 顔には目がある。肌色に近い帽子・服(パチュリーの帽子など)を顔と取り違えないよう、
+    # 肌の多い大きな塊の中で、外形の内側の暗い所(目)の割合を比べ、肌の一番多い塊よりはっきり多い塊があればそちらを顔にする
+    order = 1 + np.argsort(-(counts[1:] if counts.max() > 0 else st[1:, 4]))
+    big = [int(j) for j in order[:FACE_PICK['candidates']] if st[j, 4] >= FACE_PICK['min_share'] * st[i, 4]]
+    if len(big) > 1:
+        lum = rgb[..., 0] * .299 + rgb[..., 1] * .587 + rgb[..., 2] * .114
+        def eye_share(j):
+            hull = np.zeros(skin.shape, np.uint8)
+            ys_, xs_ = np.nonzero(lab == j)
+            cv2.fillConvexPoly(hull, cv2.convexHull(np.stack([xs_, ys_], 1).astype(np.int32)), 1)
+            hull = cv2.erode(hull, np.ones((7, 7), np.uint8)).astype(bool)
+            return float((hull & (a > .9) & (lum < FACE_PICK['dark'])).sum()) / max(1, int(hull.sum()))
+        sh = {j: eye_share(j) for j in big}
+        j = max(sh, key=sh.get)
+        if j != i and sh[j] >= FACE_PICK['eye_share'] and sh[j] >= FACE_PICK['eye_ratio'] * sh[i]:
+            i = j
     m = lab == i
     ys, xs = np.nonzero(m)
     return (int(np.percentile(xs, 1)), int(ys.min()), int(np.percentile(xs, 99)), int(ys.max())), m
@@ -1500,7 +1519,7 @@ def virtualize(cdir, spec, ref, strong, log, problems):
     c1 = first('C1')
     grouped = spec.get('cloth_sheet') and spec.get('separate_sway')
     sheet = ldfive.active_sheet(spec,lambda rid:L.raw_files(g,rid))
-    if sheet: ldfive.unpack(sheet,spec,ref,out,strong,log)
+    if sheet: ldfive.unpack(sheet,spec,ref,out,strong,log,problems)
     c3 = first('C3') if grouped and not sheet else None
     if c3:
         ldcloth.split(c3,ref,ld_requests.cloth_items(spec),out,strong,log)

@@ -153,6 +153,28 @@ def refine_braid(ref, part, seed, coarse, front):
 
 
 
+def refresh_ref(cdir, spec, strong):
+    """参考絵から作るキャラ(5枚)では、基準の立ち絵 = R00 を緑抜きした物。
+    抜き方を直したときに古い立ち絵で採点し続けないよう、R00 から抜き直して違えば書き換える。"""
+    if not spec.get('five_images'): return None
+    fs = L.raw_files(P(cdir, 'gemini'), 'R00')
+    if not fs: return None
+    W_, H_ = Image.open(fs[-1]).size
+    k = L.key(fs[-1], W_, H_, strong_despill=strong)
+    src = P(cdir, 'source', '立ち絵.png')
+    if os.path.exists(src):
+        old = L.load_rgba(src)
+        same = lambda x: x.shape == old.shape and np.abs(old - x).max() <= 1.5 / 255
+        if same(k): return None
+        # 手で整えた立ち絵は残す。以前の抜き方で R00 から作った物だけを書き換える
+        if not any(same(L.key(fs[-1], W_, H_, strong_despill=st, band=None)) for st in (strong, not strong)):
+            return dict(元=os.path.basename(fs[-1]), 書き換えなかった='立ち絵がR00の緑抜きと違う(手で直した物として残した)')
+        before = int(((old[..., 3] > .5) != (k[..., 3] > .5)).sum())
+    else:
+        before = None
+    L.save_rgba(k, src)
+    return dict(元=os.path.basename(fs[-1]), 不透明の境が変わった画素=before)
+
 def cmd_build(cdir):
     t0 = time.time()
     spec = json.load(open(P(cdir, 'spec.json'), encoding='utf-8'))
@@ -180,8 +202,10 @@ def cmd_build(cdir):
         if missing:
             raise SystemExit('分離した素材を登録してください（前の出力は保持） ' + '、'.join(missing))
     global STRONG; STRONG = not spec.get('green_in_character', False)   # 緑の髪・服などが無ければ、緑を強めに抑える
+    refreshed = refresh_ref(cdir, spec, STRONG)
     ref = L.Ref(P(cdir, 'source', '立ち絵.png')); H, W = ref.H, ref.W
     log0 = {}; problems0 = []
+    if refreshed: log0['立ち絵をR00から抜き直した'] = refreshed
     dots = ldformat.virtualize(cdir, spec, ref, STRONG, log0, problems0) if spec.get('format') == 'v2' else None
     out = P(cdir, 'out'); os.makedirs(out, exist_ok=True)
     log = dict(log0); problems = list(problems0); parts = {}
@@ -365,7 +389,7 @@ def cmd_build(cdir):
     for a in spec.get('accessories', []):
         x = need(a['id'])
         if x is None: continue
-        x = L.align_cover(ref, x, log, a['part']) if (a.get('cover_head') or a['part'] == 'hat') else L.align(ref, x, a['part'], log)
+        x = L.align_cover(ref, x, log, a['part'], near=a['id'] in packed and bool(sheet)) if (a.get('cover_head') or a['part'] == 'hat') else L.align(ref, x, a['part'], log)
         if a.get('pair'):
             l, r = L.split_lr(x, cx); parts[a['part'] + '_L'] = l; parts[a['part'] + '_R'] = r; accs.append((a, [a['part'] + '_L', a['part'] + '_R']))
         else:
@@ -1008,6 +1032,10 @@ def cmd_build(cdir):
         for n in ('body','body_front'):
             if n in parts:
                 parts[n][parts[n][...,3]<=0,:3]=0
+    bad_parts = [n for n, x in parts.items() if not np.isfinite(x).all()]
+    if bad_parts:   # 一つの層の NaN で合成全体が消え、採点が nan になるのを防ぐ
+        problems.append('数値が壊れた層を0で埋めました: ' + '、'.join(bad_parts))
+        for n in bad_parts: parts[n] = np.nan_to_num(parts[n], nan=0.0, posinf=0.0, neginf=0.0)
     comp = composite()
     for n, x in parts.items():
         top = np.ones((H, W), bool)
