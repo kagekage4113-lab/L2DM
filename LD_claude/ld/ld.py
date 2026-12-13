@@ -558,6 +558,10 @@ def cmd_build(cdir):
             cur, tinfo = L.taper_ends(cur, W, iris_x=(ixs_.min(), ixs_.max()) if len(ixs_) else None)                                          # 端で白目が縦に切れないように、細く閉じて延ばす
             if tinfo: log.setdefault('白目の端を延ばした', {})[side] = tinfo
             cur = L.finish_eye_corners(L.smooth_lower(cur))                                                   # 白目の下の線のギザギザ・とんがりをならす
+            if spec.get('lower_from_ref', True):     # 下まぶたの線は、元の絵に描いてあればそれを使う(シートの線は位置や形が元絵と違うことが多い)
+                lo_r, linfo = L.lower_from_ref(ref, cur, ir, up, lc)
+                log.setdefault('下まぶたの線を元絵から', {})[side] = linfo
+                if lo_r is not None: lo = lo_r
             parts['eye_iris_' + side] = ir; parts['eye_lash_' + side] = up
             if lo is not None and lo[..., 3].max() > .2: parts['eye_lower_' + side] = lo
             parts['eye_white_' + side] = L.make_white(up, cur, H, W, ref if spec.get('white_from_ref', True) else None, ir)
@@ -935,8 +939,15 @@ def cmd_build(cdir):
     summary = dict(元絵と同じ色の割合=round(whole, 3), 元絵にあるのに何も無い画素=int(hole.sum()), 元絵の外に出る画素=int(out_side.sum()))
     # ---- 書き出し: 全キャンバスの層・確認画像・Unity 用
     full = P(out, 'layers'); os.makedirs(full, exist_ok=True)
+    # 髪(と前髪の影)の層は毎回書き直す。今回できなかった束の前回の画像が install で紛れ込まないように
+    for folder in (full, P(out, 'unity', 'Parts')):
+        if not os.path.isdir(folder): continue
+        for f in os.listdir(folder):
+            if f.endswith('.png') and f.startswith(('hair_front', 'shadow_hair_front', 'hair_back', 'hair_side')):
+                os.remove(P(folder, f))
     for n, x in {**parts, **mouth}.items(): L.save_rgba(x, P(full, n + '.png'))
     save_checks(out, ref, comp, hole, parts, mouth, eye, order, composite(skip=('mouth',)))
+    L.save_rgba(comp, P(out, 'check_合成.png'))   # 原寸の重ねた結果(比較ツール tools/hair_compare.py が読む)
     export_unity(out, parts, mouth, eye, order, rig, W, H)
     if 'skirt_inside' not in parts:
         for folder in (full, P(out, 'unity', 'Parts')):

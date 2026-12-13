@@ -8,6 +8,7 @@
 import os, numpy as np, cv2
 from PIL import Image
 import ldlib as L
+import hairplace as HP
 from key_unmix import key_unmix
 
 GREEN = np.array([0, 255, 0], np.uint8)
@@ -115,7 +116,7 @@ def _match_hair_lines(target, part, scales, root_limit=None):
 
 
 
-def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=(), body_alpha=None, c2_path=None):
+def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=(), body_alpha=None, c2_path=None, select=True):
     raw = np.array(Image.open(path).convert('RGB')); SH, SW = raw.shape[:2]
     k = L.key(path, SW, SH, strong_despill=strong)
     cells = L.sheet_cells(k)
@@ -193,6 +194,18 @@ def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=()
     hl = {}
     # H01の3・4列目は画面左・右の順。顔中心は前髪の横幅ではなく肌から求める。
     mid = None
+    # 候補を共通の物差しで選ぶ(hairplace.py)。従来の結果は「現行」候補の1つになる
+    sel, sel_log = None, {}
+    if select:
+        try:
+            fbox_, skin_ = face_box_from_skin(ref, body_top)
+            cover = np.zeros((ref.H, ref.W), bool)
+            for f in sorted(os.listdir(outdir)):      # C2 から切り出した飾り(A1〜)。髪の手前に見える物
+                if f.upper().startswith('A') and f.lower().endswith('.png'):
+                    cover |= L.key(os.path.join(outdir, f), ref.W, ref.H, strong_despill=strong)[..., 3] > .25
+            sel = dict(marks=HP.head_marks(ref, fbox_, skin_, body_top), scorer=HP.Scorer(ref, body_alpha, skin_, cover))
+        except ValueError:
+            log['髪の配置の選択'] = '肌から顔を求められないため、従来の照合だけで置いた'
     for slot, ((b, best), (rid, nm)) in enumerate(zip(res, names)):
         x0, y0, x1, y1 = b; x0, y0 = max(x0 - 4, 0), max(y0 - 4, 0); x1, y1 = min(x1 + 4, SW), min(y1 + 4, SH)
         p = k[y0:y1, x0:x1]; T = tmpl(p)
@@ -265,16 +278,42 @@ def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=()
                 result = dict(元の根元y=int(root_y), 元の一致=round(float(mx), 3),
                               再照合=round(float(retry[0]), 3) if retry else None)
                 hl.setdefault('横髪の根元の再照合', {})[nm] = result
-                if retry is None or retry[0] < .35:
+                if (retry is None or retry[0] < .35) and sel is not None:
+                    # 共通の物差しで選び直せる時は、ここでは除外しない。肩より下の置き場所は hairplace の条件で落ち、頭に合う候補があればそれを使う
+                    result['採用'] = False; result['続き'] = '置き場所の選び直しへ'
+                elif retry is None or retry[0] < .35:
                     # R06 は毎回更新し、前回の誤った配置をキャッシュから読み戻さない。
                     canv.setdefault('R06', np.zeros((ref.H, ref.W, 3), np.uint8) + GREEN)
                     result['採用'] = False
                     problems.append(f'H01: {nm}の根元が肩より下にあり、頭からの再照合でも一致が低いため、この束を除外しました。元絵と比較してください')
                     continue
-                mx, Sp, (tx, y) = retry
-                x = start + tx
-                hl.setdefault('部品ごとの倍率', {})[nm] = round(Sp, 3)
-                result['採用'] = True
+                else:
+                    mx, Sp, (tx, y) = retry
+                    x = start + tx
+                    hl.setdefault('部品ごとの倍率', {})[nm] = round(Sp, 3)
+                    result['採用'] = True
+        if sel is not None and rid not in skip:
+            extra = [dict(方法='現行', 照合値=float(mx), 倍率=float(Sp), x=int(x), y=int(y))]
+            sc_ = None
+            if rid == 'R06' and '前髪' in hl:   # 横髪は前髪と同じ倍率前後で描かれる(シートの4つはほぼ同じ縮尺)。かけ離れた倍率の候補は出さない
+                f_ = hl.get('部品ごとの倍率', {}).get('前髪', S)
+                sc_ = np.exp(np.arange(np.log(.75 * f_), np.log(1.35 * f_), HP.SETTINGS['scale_step']))
+            ch = HP.choose(ref, nm, np.ascontiguousarray(p), sel['marks'], sel['scorer'], extra=extra,
+                           body_alpha=body_alpha, full_height=(rid == 'R04'), scales=sc_)
+            sel_log[nm] = HP.record(ch)
+            pick = ch['採用']
+            if pick is not None and rid == 'R06' and pick['一致'] < HP.SETTINGS['side_min_ratio']:
+                problems.append(f'H01: {nm}は元絵とよく合う置き場所がないため、置きませんでした(一番良い候補でも一致 {pick["一致"]:.2f})。シートの横髪が元絵に無い形の可能性があります')
+                canv.setdefault('R06', np.zeros((ref.H, ref.W, 3), np.uint8) + GREEN)
+                continue
+            if pick is None:
+                why = sorted({w for r in ch['退けた'] for w in r.get('退けた理由', [])})
+                problems.append(f'H01: {nm}は頭に合う置き場所の候補がないため、置きませんでした({"・".join(why) or "候補なし"})。元絵と比較してください')
+                if rid == 'R06':
+                    canv.setdefault('R06', np.zeros((ref.H, ref.W, 3), np.uint8) + GREEN)
+                continue
+            Sp, x, y = float(pick['倍率']), int(pick['x']), int(pick['y'])
+            hl.setdefault('部品ごとの倍率', {})[nm] = round(Sp, 3)
         rs = cv2.resize(raw[y0:y1, x0:x1], None, fx=Sp, fy=Sp, interpolation=cv2.INTER_AREA if Sp < 1 else cv2.INTER_LINEAR)
         aa = cv2.resize(p[..., 3], None, fx=Sp, fy=Sp, interpolation=cv2.INTER_AREA)
         if light and False:      # (使わない: ld.py の「髪の色合わせ」で、場所ごとに合わせる) 色を R00 の髪にそろえる(Gemini は、後ろ髪・前髪を R00 や横髪より明るく描くことがある。重ねると色の違いが目立つ)
@@ -286,6 +325,11 @@ def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=()
         c = canv.setdefault(rid, np.zeros((ref.H, ref.W, 3), np.uint8) + GREEN)
         if not _paste_hair(c, rs, aa, x, y):
             problems.append(f'H01: {nm}が画像の範囲外です。配置を確認してください')
+            continue
+        if sel is not None and rid not in skip:      # 頼んだ画像(R04 など)がある部品は選び直していない
+            hl[nm] = dict(一致_共通=pick['一致'], x=int(x), y=int(y))
+            if pick['一致'] < HP.SETTINGS['warn_ratio']:
+                problems.append(f'H01: {nm}の一致(共通の物差し)が低い({pick["一致"]:.2f})。置いた場所を確認してください')
             continue
         hl[nm] = dict(一致=round(mx, 3), x=int(x), y=int(y))
         # 隠れた髪の内側まで比較すると線の相関は低くなる。肩より下で、服を除いた
@@ -306,6 +350,14 @@ def place_hair_sheet(path, ref, outdir, strong, body_top, log, problems, skip=()
     for rid, c in canv.items():
         if rid in skip: continue
         Image.fromarray(c).save(os.path.join(outdir, rid + '.png'))
+    # 今回置かなかった後ろ髪・前髪は、前回の生成物を残さない(再実行で古い配置が紛れ込まないように)
+    for rid in ('R04', 'R05'):
+        stale = os.path.join(outdir, rid + '.png')
+        if rid not in skip and rid not in canv and os.path.isfile(stale):
+            os.remove(stale)
+            hl.setdefault('前回の生成物を消した', []).append(rid)
+    if sel_log:
+        log['髪の配置の選択'] = sel_log
     log['髪シート'] = dict(倍率=round(S, 3), **hl)
     return True
 
@@ -1444,7 +1496,8 @@ def virtualize(cdir, spec, ref, strong, log, problems):
         ba = np.zeros((ref.H, ref.W), np.float32)
     h01 = first('H01')
     have = {r for r in ('R04', 'R05', 'R06') if L.raw_files(g, r)}     # 立ち絵の編集で頼んだ髪(R04 後ろ髪・R05 前髪・R06 横髪)は、シートの方を使わない
-    if h01 and len(have) < 3: place_hair_sheet(h01, ref, out, strong, body_top or ref.H * .45, log, problems, skip=have, body_alpha=ba, c2_path=c2)
+    if h01 and len(have) < 3: place_hair_sheet(h01, ref, out, strong, body_top or ref.H * .45, log, problems, skip=have, body_alpha=ba, c2_path=c2,
+                                           select=spec.get('hair_select', True))
     # 顔の土台・首を R00 から(頼んだ画像があればそちらを使う)
     if not L.raw_files(g, 'R03') or not L.raw_files(g, 'R02'):
         fbox, skin_m = face_box_from_skin(ref, body_top or ref.H * .45)

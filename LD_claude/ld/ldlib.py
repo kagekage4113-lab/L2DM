@@ -276,6 +276,12 @@ def white_from_ref(cur, ref, lash, iris):
     bright |= shade
     reg = np.zeros((H, W), bool); reg[y0:y1, x0:x1] = True
     m = (bright | (iris[..., 3] > .5)) & reg & ~(lash[..., 3] > .5)
+    # 白目は上まぶたの線より下だけ。上まつ毛より上の明るい所(白や灰色の髪、肌のつや)が白目につながらないように
+    upf_ = cur['up'].astype(np.float64); fin_ = np.isfinite(upf_)
+    if fin_.any():   # まつ毛の無い列(目頭・目じりの外)は、いちばん近いまつ毛の端の高さで切る
+        ix_ = np.nonzero(fin_)[0]; upf_ = np.interp(np.arange(W), ix_, upf_[ix_])
+    upc = np.where(np.isfinite(upf_), upf_, -1e9)[None, :]
+    m &= np.arange(H)[:, None] >= upc - 1
     n, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8))
     k = lab[int(round(cur['icy'])), int(round(cur['icx']))]
     if k <= 0: return cur
@@ -416,6 +422,31 @@ def smooth_lower(cur, med=5, sigma=1.2):
     u = up[xa:xb + 1]; seg = np.where(np.isfinite(u), np.maximum(seg, u), seg)
     lo[xa:xb + 1] = seg
     return dict(cur, lo=lo)
+
+def lower_from_ref(ref, curve, iris, lash, line_color, min_px=6):
+    """下まぶた(下まつ毛)の線を、元の絵から取る。白目の下の縁から下 5px の帯で、肌より暗い所を線の色で写す。
+    黒目のふち(黒目の層に付いて動く所)と上まつ毛は除く。見つからなければ None(シートの線を使う)。"""
+    H, W = lash.shape[:2]; lo = curve['lo']; xa, xb = int(curve['xa']), int(curve['xb'])
+    lum = ref.rgb @ np.array([.299, .587, .114], np.float32); a = ref.rgba[..., 3]
+    Y = np.arange(H)[:, None]; X = np.arange(W)[None, :]
+    lov = np.where(np.isfinite(lo), lo, -1e9)[None, :]
+    inx = (X > xa) & (X < xb)
+    band = inx & (Y > lov - 1) & (Y <= lov + 5)
+    skin = inx & (Y >= lov + 8) & (Y <= lov + 14) & (a > .9)
+    if skin.sum() < 10: return None, dict(理由='肌が測れない')
+    skin_l = float(np.median(lum[skin]))
+    line_l = float(np.dot(line_color, [.299, .587, .114]))
+    if skin_l - line_l < .15: return None, dict(理由='線と肌の明るさが近い')
+    irn = cv2.dilate((iris[..., 3] > .3).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    dark = (lum < skin_l - .08) & (a > .5) & band & ~irn & ~(lash[..., 3] > .3)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(dark.astype(np.uint8))
+    dark = np.isin(lab, [i for i in range(1, n) if st[i, 4] >= 2])
+    if dark.sum() < min_px: return None, dict(理由='元絵に線が無い', 画素=int(dark.sum()))
+    al = np.clip((skin_l - lum) / (skin_l - line_l), 0, 1)
+    soft = cv2.dilate(dark.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0     # 線のふちの薄い所も入れる
+    out = np.zeros((H, W, 4), np.float32); out[..., :3] = line_color
+    out[..., 3] = al * soft * band
+    return out, dict(画素=int(dark.sum()), 肌の明るさ=round(skin_l, 3))
 
 def make_white(lash, curve, H, W, ref=None, iris=None):
     """白目を作る: 上下のまぶたの間で、黒目の中心からまつ毛の線を越えずにつながる所。上側にうすい影。"""
@@ -733,6 +764,15 @@ def _match_chamfer(part, s, ref, region):
             if best is None or d < best[0]: best = (d, x, y)
     return best
 
+def _hue_center(h):
+    """色相(0〜255 の輪)の平均の向き"""
+    a = h.astype(np.float64) / 256 * 2 * np.pi
+    return float(np.arctan2(np.sin(a).mean(), np.cos(a).mean()) / (2 * np.pi) * 256 % 256)
+
+def _hue_dist(h, c):
+    d = np.abs(h.astype(np.float32) - c) % 256
+    return np.minimum(d, 256 - d)
+
 def face_sheet(path, ref, face_box, outdir, strong=True):
     """シートを読み取り、outdir に R07/R08/R09/R10 の画像を作る。戻り値: (できたか, 記録, 問題のリスト)"""
     raw = np.array(Image.open(path).convert('RGB'))
@@ -846,21 +886,43 @@ def face_sheet(path, ref, face_box, outdir, strong=True):
         paste('R08', b, s, x, y, width / (part(b).shape[1] * s))
 
     S = (lash['L'][0] + lash['R'][0]) / 2
+    hsv_ = lambda c: cv2.cvtColor((np.clip(c, 0, 1) * 255).astype(np.uint8), cv2.COLOR_RGB2HSV_FULL).astype(np.float32)
+    iris = {}
     for side, b in (('L', cells[0][1]), ('R', cells[0][2])):
         s_, lx, ly, lw, lh = lash[side]
-        x, y = _match_rgb(part(b), S, ref.rgb, (lx - 10, ly - 10, lx + lw + 10, ly + lh + 30))
+        region = (lx - 10, ly - 10, lx + lw + 10, ly + lh + 30)
+        x, y = _match_rgb(part(b), S, ref.rgb, region)
         # 黒目は、まつ毛と同じ倍率とは限らない(Gemini が黒目を小さめ・大きめに描く)。R00 で黒目の色の所を、黒目の形(大きさ込み)で探す
-        p_ = part(b); hsv_ = lambda c: cv2.cvtColor((np.clip(c, 0, 1) * 255).astype(np.uint8), cv2.COLOR_RGB2HSV_FULL).astype(np.float32)
+        p_ = part(b)
         hp = hsv_(p_[..., :3])[(p_[..., 3] > .9)]; hp = hp[hp[:, 1] > 70]
-        si = S
+        iris[side] = dict(b=b, x=x, y=y, s=S, region=region, T=None)
         if len(hp) > 50:
-            Hr = hsv_(ref.rgb); h_lo, h_hi = np.percentile(hp[:, 0], [5, 95])
-            irm = ((Hr[..., 0] >= h_lo - 4) & (Hr[..., 0] <= h_hi + 4) & (Hr[..., 1] > 70)).astype(np.float32)
-            T_ = (p_[..., 3] > .5).astype(np.float32)
-            r = _match_dark(T_, irm, (lx - 10, ly - 10, lx + lw + 10, ly + lh + 30), np.arange(S * .85, S * 1.5, S * .01))
-            if r is not None and r[0] > .5:
-                si, x, y = r[1], r[2], r[3]; log['黒目_' + side + '_色の形'] = dict(一致=round(r[0], 3), 倍率=round(si, 4))
-        paste('R07', b, si, x, y); log['黒目_' + side] = dict(x=int(x), y=int(y))
+            # 色相は輪(赤は 0 と 255 の両端)。シートの黒目の色相の中心からの差で幅を決める(赤い瞳で幅が全部にならないように)
+            Hr = hsv_(ref.rgb); hc = _hue_center(hp[:, 0]); h_w = np.percentile(_hue_dist(hp[:, 0], hc), 90) + 4
+            irm = ((_hue_dist(Hr[..., 0], hc) <= h_w) & (Hr[..., 1] > 70)).astype(np.float32)
+            # 型も「黒目の色の所だけ」にする。元絵の黒目は瞳孔やハイライトが色の幅から抜けて穴あきなので、
+            # 塗りつぶした型を当てると、小さめ(または大きめ)の所で合ってしまう
+            Hp = hsv_(p_[..., :3])
+            T_ = ((_hue_dist(Hp[..., 0], hc) <= h_w) & (Hp[..., 1] > 70) & (p_[..., 3] > .5)).astype(np.float32)
+            if T_.sum() < 50: T_ = (p_[..., 3] > .5).astype(np.float32)
+            iris[side].update(T=T_, irm=irm)
+    # 左右の黒目は同じ倍率にする(まつ毛と同じ扱い)。倍率ごとに左右それぞれの最良の一致を足し、合計が最大の倍率を採る。
+    # 片目だけ見るとまつ毛の影や頬の色に引かれて、片方だけ大きく・小さくなることがある
+    scales = np.arange(S * .85, S * 1.5, S * .01)
+    sides = [sd for sd in ('L', 'R') if iris[sd]['T'] is not None]
+    best = None
+    for sc in scales:
+        rs = {sd: _match_dark(iris[sd]['T'], iris[sd]['irm'], iris[sd]['region'], [sc]) for sd in sides}
+        if not rs or any(r is None for r in rs.values()): continue
+        tot = sum(r[0] for r in rs.values()) / len(rs)
+        if best is None or tot > best[0]: best = (tot, sc, rs)
+    if best is not None and best[0] > .5:
+        for sd, r in best[2].items():
+            iris[sd].update(s=r[1], x=r[2], y=r[3])
+            log['黒目_' + sd + '_色の形'] = dict(一致=round(r[0], 3), 倍率=round(r[1], 4), 左右で同じ倍率=len(sides) == 2)
+    for side in ('L', 'R'):
+        it = iris[side]
+        paste('R07', it['b'], it['s'], it['x'], it['y']); log['黒目_' + side] = dict(x=int(it['x']), y=int(it['y']))
     if abs(log['黒目_L']['y'] - log['黒目_R']['y']) > max_dy:
         problems.append('F01: 左右の瞳の高さが大きくずれています。目と顔の輪郭を確認してください')
     for side, b in (('L', cells[1][0]), ('R', cells[1][3])):          # 眉: まつ毛の上で探す
