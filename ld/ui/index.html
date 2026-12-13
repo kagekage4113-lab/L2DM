@@ -63,6 +63,7 @@ pre{white-space:pre-wrap;background:#1f1d1b;color:#e9e4dc;border-radius:8px;padd
 .qalert{color:#a33c1d}.qpass{color:#276846}
 .quality table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
 .quality td,.quality th{text-align:right;padding:6px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.qlook{color:var(--muted,#777)}.qeyesheet{margin:10px 0}.qeyesheet figcaption{font-size:12px;margin-bottom:4px}
 .quality th:first-child{text-align:left}.qwarn{background:#fff1df;color:#873415}
 .qlimits{display:grid;grid-template-columns:repeat(auto-fit,minmax(242px,1fr));gap:6px 20px;margin:12px 0}
 .qlimits label{display:flex;align-items:center;justify-content:space-between}
@@ -110,16 +111,19 @@ function qualityPanel(){
   const q=DATA.quality, cfg=DATA.qualityConfig;
   const settings=cfg?`<details id="qualitySettings"><summary>判定基準を変更（全キャラ共通）</summary>
   <form id="qualityForm" onsubmit="saveQuality(event)">
-   <p class="muted">一致率は下限、瞳の欠けは上限を設定します。保存すると測定済みの全キャラを再判定します。</p>
-   <div class="qlimits">${Object.entries(cfg.values).map(([k,v])=>`<label>${esc(cfg.labels[k])} <span><input required type="number" min="0" max="100" step="any" name="${esc(k)}" value="${esc(v)}"> %${k==='gaze'?'以下':'以上'}</span></label>`).join('')}</div>
+   <p class="muted">一致率と形（IoU）は下限、欠け・はみ出し・ずれ・色の差は上限を設定します。白目・黒目は画面の左右どちらの目にも同じ基準を使います。保存すると測定済みの全キャラを再判定します。</p>
+   <div class="qlimits">${Object.entries(cfg.values).map(([k,v])=>`<label>${esc(cfg.labels[k])} <span><input required type="number" min="0" max="100" step="any" name="${esc(k)}" value="${esc(v)}"> ${qUnit(k)}${qUpper(k,null)?'以下':'以上'}</span></label>`).join('')}</div>
    <div class="row"><button class="main" type="submit">保存して再判定</button>
    <button type="button" onclick="resetLimits()">初期値を入力</button></div>
   </form></details>`:'<p class="muted">基準を変更するには LD.bat を再起動してください。</p>';
   if(!q || q.error) return `<div class="quality"><b>部位別の一致率</b><p class="muted">${esc(q?.error||'作成後に部位別の判定を表示します。')}</p>${settings}</div>`;
   const warnings=q.warnings.length;
-  const row=r=>`<tr class="${r.status==='要確認'?'qwarn':''}"><th>${esc(r.label)}</th>
+  const key=r=>r.key.split('_')[0];
+  const row=r=>`<tr class="${r.status==='要確認'?'qwarn':(r.status==='要目視'||r.status==='測定不可')?'qlook':''}"><th>${esc(r.label)}</th>
     <td>${esc(r.metric)}${r.tolerance?' ±'+r.tolerance+'px':''}</td>
-    <td><b>${r.score==null?esc(r.reason):r.score+'%'}</b></td><td>${r.limit}%${r.gaze?'以下':'以上'}</td><td>${r.status}</td></tr>`;
+    <td><b>${r.score==null?esc(r.reason||'未測定'):r.score+qUnit(key(r))}</b>${eyeDetail(r)}</td><td>${r.limit}${qUnit(key(r))}${qUpper(key(r),r)?'以下':'以上'}</td><td>${esc(r.status)}</td></tr>`;
+  const notes=Object.entries(q.eye_notes||{}).flatMap(([sd,ns])=>ns.map(n=>`<div class="muted">${sd==='L'?'画面左':'画面右'}の目: ${esc(n)}</div>`)).join('');
+  const unmeasured=(q.unmeasured||[]).length?`<p class="muted">白目・黒目の左右別の判定: 未測定（この結果は判定を入れる前に作られました。作り直すと測ります）</p>`:'';
   return `<div class="quality">
     <div class="row"><b>部位別の一致率</b><span>全体 ${q.rows[0].score??'—'}%</span>
     <b class="${warnings?'qalert':'qpass'}">${warnings?'要確認 '+warnings+'件':'判定対象はすべて基準内'}</b></div>
@@ -129,8 +133,20 @@ function qualityPanel(){
     <div style="overflow:auto"><table><thead><tr><th>部位</th><th>指標</th><th>測定値</th><th>基準</th><th>判定</th></tr></thead>
     <tbody>${q.rows.map(row).join('')}</tbody></table></div>
     ${q.rows.filter(r=>r.gaze?.neutral).map(r=>`<div class="muted">${esc(r.label)}　正面 ${r.gaze.neutral}px　← ${Math.abs(r.gaze.dx[0])}px 移動時 ${r.gaze.visible[0]}px　→ ${r.gaze.dx[1]}px 移動時 ${r.gaze.visible[1]}px</div>`).join('')}
-    <p class="muted">色は合成後の見える範囲、線は元絵と合成の両方から輪郭の位置を照合。衣装・体には腕や脚も含みます。瞳の欠けは正面から左右に最大4px動かしたときの可視面積の最大減少率（Unity用データから推定）です。警告があってもUnityへコピーできます。</p>
+    ${notes}${unmeasured}
+    ${q.eyes_image?`<figure class="qeyesheet"><figcaption>白目・黒目の確認（元絵／元絵から取り出した白目・黒目／合成／白目の差／黒目の差。オレンジ=はみ出し、青=欠け）</figcaption><a href="${fileUrl(CUR,'out',q.eyes_image)}" target="_blank"><img loading="lazy" alt="白目・黒目の確認画像" src="${fileUrl(CUR,'out',q.eyes_image)}?t=${Date.now()}" style="width:100%"></a></figure>`:''}
+    <p class="muted">色は合成後の見える範囲、線は元絵と合成の両方から輪郭の位置を照合。衣装・体には腕や脚も含みます。瞳の欠けは正面から左右に最大4px動かしたときの可視面積の最大減少率（Unity用データから推定）です。白目・黒目は画面の左右別に、元絵と正面の合成（書き出しデータから推定、Unityの撮影ではない）を比べます。はみ出し・欠けは元絵の白目の面積に対する割合で、縁の1pxのずれと黒目の所は数えません。要目視・測定不可は警告に数えません。警告があってもUnityへコピーできます。</p>
     </details>${settings}</div>`;
+}
+function qUnit(k){return (DATA.qualityConfig?.units||{})[k]==='ΔE'?' ΔE':'%'}
+function qUpper(k,r){if(r&&r.upper!=null)return r.upper; if(r&&r.gaze)return true; const u=DATA.qualityConfig?.upper; return u?u.includes(k):k==='gaze'}
+function eyeDetail(r){
+  const d=r.eye; if(!d||r.score==null)return '';
+  const where=w=>{if(!w)return '';const t=Object.values(w).reduce((a,b)=>a+b,0);return Object.entries(w).filter(([,v])=>v&&v>=.25*t).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([k,v])=>k+v+'px').join('・')};
+  const k=r.key.split('_')[0];
+  const t=k==='wover'&&d.over_px?`${d.over_px}px：${where(d.over_where)}`:k==='wmiss'&&d.miss_px?`${d.miss_px}px：${where(d.miss_where)}`:
+    k==='wiou'?`元絵 ${d.src_px}px／合成 ${d.out_px}px`:k==='ishift'&&d.shift_px?`横 ${d.shift_px[0]}px、縦 ${d.shift_px[1]}px`:k==='wcolor'&&d.px?`共通 ${d.px}px`:'';
+  return t?`<div class="muted" style="font-size:12px">${esc(t)}</div>`:'';
 }
 function eyeCompare(q){
   const boxes=Object.values(q.boxes||{});

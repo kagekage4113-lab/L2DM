@@ -79,7 +79,7 @@ def quality_config():
         rules = quality.limits()
     except (OSError,ValueError,TypeError):
         rules = quality.DEFAULTS
-    return dict(values=rules, defaults=quality.DEFAULTS, labels=quality.LABELS)
+    return dict(values=rules, defaults=quality.DEFAULTS, labels=quality.LABELS, upper=sorted(quality.UPPER), units=quality.UNITS)
 
 def save_limits(values):
     rules = quality.validate(values)
