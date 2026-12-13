@@ -5,7 +5,7 @@
   H01 … 髪シート(後ろ髪・前髪・左右の横髪)                    → R04, R05, R06
   首(R02)・顔の土台(R03) … 頼んでいなければ、整えた立ち絵(R00)から作る
 ここから先は、いままでの処理がそのまま使える。"""
-import os, numpy as np, cv2
+import os, shutil, numpy as np, cv2
 from PIL import Image
 import ldlib as L
 import ldcloth, ld_requests, ldfive
@@ -1575,7 +1575,17 @@ def virtualize(cdir, spec, ref, strong, log, problems):
         fbox, skin_m = face_box_from_skin(ref, body_top or ref.H * .45)
         eyes = None
         f01 = first('F01')
-        if f01 and not L.raw_files(g, 'R08'):
+        f17 = first('F17')
+        if f17 and spec.get('face_split') and not L.raw_files(g, 'R08'):
+            # 枠割りの顔シート(ldsplit): 頼む前に決めた枠と戻す位置で、R07〜R10 を作る。前回の顔のデータは使わない
+            import ldsplit
+            rep = ldsplit.unpack_for(cdir, 'face', f17)
+            log['顔シート(枠割り)'] = rep['log']; problems += ['F17: ' + x for x in rep['problems']]
+            rq = ldsplit.paths(cdir, 'face')['out']
+            for rid in ('R07', 'R08', 'R09', 'R10'):
+                src_ = os.path.join(rq, 'requests', rid + '.png')
+                if os.path.exists(src_): shutil.copy(src_, os.path.join(out, rid + '.png'))
+        elif f01 and not L.raw_files(g, 'R08'):
             ok, slog, sp = L.face_sheet(f01, ref, fbox, out, strong); log['顔シート'] = slog; problems += sp
         parts = [os.path.join(out, r + '.png') for r in ('R07', 'R08', 'R09')]
         if all(os.path.exists(p) for p in parts):

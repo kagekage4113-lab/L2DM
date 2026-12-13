@@ -1032,6 +1032,9 @@ def cmd_build(cdir):
         for n in ('body','body_front'):
             if n in parts:
                 parts[n][parts[n][...,3]<=0,:3]=0
+    # ---- 手で直した補正(corrections.json。素材とは別に保存。組み立て直しても残る)
+    import ldfix
+    ldfix.apply(cdir, parts, order, log, problems)
     bad_parts = [n for n, x in parts.items() if not np.isfinite(x).all()]
     if bad_parts:   # 一つの層の NaN で合成全体が消え、採点が nan になるのを防ぐ
         problems.append('数値が壊れた層を0で埋めました: ' + '、'.join(bad_parts))

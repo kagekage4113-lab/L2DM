@@ -14,7 +14,7 @@ CHARS = os.path.join(ROOT, 'chars')
 SETTINGS = os.path.join(HERE, 'ui_settings.json')
 PORT = 8765
 sys.path.insert(0, HERE)
-import ld_requests, ldfive
+import ld_requests, ldfive, ldregions, ldsplit, ldfix
 from pathlib import Path
 import ldquality as quality
 
@@ -197,6 +197,27 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, dict(spec=s, requests=R, needsBuild=bool(pending), quality=quality_data(p[2]), qualityConfig=quality_config(), batch=ld_requests.batch_prompt(s, {r['rid'] for r in R if r['files']}), report=open(rep, encoding='utf-8').read() if os.path.exists(rep) else '',
                                            job=jobs.get(p[2]), checks=[f for f in ('check_全体.png', 'check_口.png', 'check_あご.png')
                                                                         if os.path.exists(os.path.join(d, 'out', f))]))
+            if p == ['tune']:
+                return self.send(200, open(os.path.join(HERE, 'ui', 'tune.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if len(p) == 3 and p[:2] == ['api', 'regions']:      # 範囲(無ければ R00 から推定して作る)
+                d = cdir(p[2]); data = ldregions.load(d) or ldregions.update(d)
+                sheets = {k: dict(made=os.path.exists(ldsplit.paths(d, k)['layout']),
+                                  prompt=open(ldsplit.paths(d, k)['prompt'], encoding='utf-8').read() if os.path.exists(ldsplit.paths(d, k)['prompt']) else '',
+                                  report=json.load(open(os.path.join(ldsplit.paths(d, k)['out'], 'report.json'), encoding='utf-8')) if os.path.exists(os.path.join(ldsplit.paths(d, k)['out'], 'report.json')) else None)
+                          for k in ('face', 'hair', 'c2')}
+                return self.send(200, dict(data=data, sheets=sheets, spec=spec_of(p[2])))
+            if len(p) == 3 and p[:2] == ['api', 'layers']:       # 補正の画面: 補正をかける前の層と描く順、いまの補正
+                d = cdir(p[2]); bd = os.path.join(d, 'out', '補正前'); ld_ = os.path.join(d, 'out', 'layers')
+                oj = os.path.join(bd, 'order.json')
+                orders = json.load(open(oj, encoding='utf-8')) if os.path.exists(oj) else {}
+                fix = ldfix.load(d); L_ = []
+                for n, o in sorted(orders.items(), key=lambda kv: kv[1]):
+                    if n.startswith('mouth_') and n != 'mouth_closed': continue
+                    for f in (os.path.join(bd, n + '.png'), os.path.join(ld_, n + '.png')):
+                        if os.path.exists(f):
+                            L_.append(dict(name=n, order=o, src='/file/' + urllib.parse.quote(p[2]) + '/' + urllib.parse.quote(os.path.relpath(f, d).replace(os.sep, '/')),
+                                           fix=fix['layers'].get(n))); break
+                return self.send(200, dict(layers=L_, fix=fix, built=bool(L_)))
             if len(p) == 3 and p[:2] == ['api', 'job']:
                 return self.send(200, jobs.get(p[2]) or {})
             if len(p) == 5 and p[:2] == ['api', 'preview']:
@@ -206,7 +227,8 @@ class H(BaseHTTPRequestHandler):
                 d = os.path.realpath(cdir(p[1])); f = os.path.realpath(os.path.join(d, *p[2:]))
                 if not f.startswith(d + os.sep) or not os.path.isfile(f): return self.send(404, {'error': 'not found'})
                 ext = f.lower().rsplit('.', 1)[-1]
-                ct = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'md': 'text/plain; charset=utf-8'}.get(ext, 'application/octet-stream')
+                ct = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'md': 'text/plain; charset=utf-8',
+                      'txt': 'text/plain; charset=utf-8', 'json': 'application/json; charset=utf-8'}.get(ext, 'application/octet-stream')
                 return self.send(200, open(f, 'rb').read(), ct)
             self.send(404, {'error': 'not found'})
         except Exception as e:
@@ -217,6 +239,41 @@ class H(BaseHTTPRequestHandler):
         p = [urllib.parse.unquote(x) for x in urllib.parse.urlparse(self.path).path.split('/') if x]
         try:
             b = self.body()
+            if len(p) == 3 and p[:2] == ['api', 'regions']:      # 範囲を保存(手で直した印 edited は画面が付ける)
+                d = cdir(p[2]); data = ldregions.load(d) or ldregions.update(d)
+                regs = []
+                for r in b['regions']:
+                    if not re.match(r'^[A-Za-z0-9_]{1,40}$', str(r.get('id', ''))): raise ValueError('範囲の名前は半角英数字と _ だけ')
+                    box = [int(round(float(v))) for v in r['box']]
+                    if box[2] <= box[0] or box[3] <= box[1]: raise ValueError(f"範囲 {r['id']} の大きさが0です")
+                    regs.append({**{k: r[k] for k in ('id', 'label', 'group', 'note', 'conf', 'ask', 'root', 'tip', 'front', 'edited', 'manual') if k in r}, 'box': box})
+                data['regions'] = regs; ldregions.save(d, data)
+                return self.send(200, dict(ok=True, data=data))
+            if len(p) == 4 and p[:2] == ['api', 'regions'] and p[3] == 'detect':
+                d = cdir(p[2]); data = ldregions.update(d)
+                return self.send(200, dict(ok=True, data=data))
+            if len(p) == 4 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2'):    # ひな形を作る
+                d = cdir(p[2]); paths_, lay = ldsplit.make_for(d, p[3])
+                rel = lambda f: os.path.relpath(f, d).replace(os.sep, '/')
+                return self.send(200, dict(ok=True, sheet=rel(paths_['sheet']), guide=rel(paths_['guide']), prompt=open(paths_['prompt'], encoding='utf-8').read(), cells=len(lay['cells'])))
+            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'unpack':   # 返ってきたシートを戻す
+                d = cdir(p[2]); ext, data = decode_data_url(b['image'])
+                if p[3] == 'face':       # 顔は組み立てが読む F17 として置く(spec の face_split を入れると使う)
+                    g = os.path.join(d, 'gemini'); os.makedirs(g, exist_ok=True)
+                    for f in os.listdir(g):
+                        if f.upper().startswith('F17'): os.remove(os.path.join(g, f))
+                    f = os.path.join(g, 'F17.' + ext)
+                else:
+                    f = os.path.join(d, 'sheets', p[3] + '_返り.' + ext)
+                open(f, 'wb').write(data)
+                rep = ldsplit.unpack_for(d, p[3], f)
+                if p[3] == 'face' and b.get('use_in_build'):
+                    s_ = spec_of(p[2]); s_['face_split'] = True
+                    json.dump(s_, open(os.path.join(d, 'spec.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+                out_ = os.path.relpath(ldsplit.paths(d, p[3])['out'], d).replace(os.sep, '/')
+                return self.send(200, dict(ok=True, problems=rep['problems'], overlay=out_ + '/_重ねた確認.png', log=rep['log']))
+            if len(p) == 3 and p[:2] == ['api', 'fix']:          # 層の補正を保存
+                return self.send(200, dict(ok=True, fix=ldfix.save(cdir(p[2]), b)))
             if p == ['api', 'quality']:
                 return self.send(200, save_limits(b.get('values')))
             if p == ['api', 'new']:                       # {name, display, image}
