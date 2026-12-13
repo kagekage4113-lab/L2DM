@@ -1,0 +1,191 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    487.4788029925187,
+    339.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    378.9556010928962,
+    339.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    326.211247296323,
+    210.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    403.4418291862811,
+    210.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_front_3",
+   "pivot": [
+    451.3054892601432,
+    210.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 2.9
+  },
+  {
+   "name": "hair_front_4",
+   "pivot": [
+    502.9666193181818,
+    210.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 4.15
+  },
+  {
+   "name": "hair_side_L",
+   "pivot": [
+    305.787023977433,
+    293.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 1.3
+  },
+  {
+   "name": "hair_side_R",
+   "pivot": [
+    526.9636118598382,
+    293.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 2.6
+  }
+ ],
+ "ears": [
+  "ear_L",
+  "ear_R"
+ ],
+ "chest": {
+  "L": [
+   322.06617647058823,
+   594.5
+  ],
+  "R": [
+   508.93772893772893,
+   594.4652014652015
+  ],
+  "armL": null,
+  "armR": null,
+  "note": "胸: C2 の目印から。腕は揺らさない(手を別の層にしたため)"
+ },
+ "canvas": [
+  832,
+  1248
+ ],
+ "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_3",
+   "caster": "hair_front_3",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_4",
+   "caster": "hair_front_4",
+   "receiver": "face_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   417.0,
+   857.0
+  ],
+  "neck": [
+   417.0,
+   410.76
+  ],
+  "head": [
+   417.0,
+   384.12
+  ],
+  "face": [
+   417.0,
+   246.0
+  ]
+ },
+ "sway": [
+  {
+   "name": "sway_tie",
+   "anchor": [
+    415.5,
+    434
+   ],
+   "length": 156,
+   "kind": "tie",
+   "amp": 4.0
+  },
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    416.0,
+    864.0
+   ],
+   "length": 350,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ]
+}

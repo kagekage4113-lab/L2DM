@@ -1,0 +1,266 @@
+{
+  "canvasW": 1369,
+  "canvasH": 1149,
+  "items": [
+    {
+      "name": "hair_back",
+      "png": "hair_back",
+      "x": 448,
+      "y": 53,
+      "scale": 1.0,
+      "flip": false,
+      "order": 5,
+      "active": true
+    },
+    {
+      "name": "neck",
+      "png": "neck",
+      "x": 570,
+      "y": 383,
+      "scale": 1.0,
+      "flip": false,
+      "order": 9,
+      "active": true
+    },
+    {
+      "name": "body",
+      "png": "body",
+      "x": 365,
+      "y": 474,
+      "scale": 1.0,
+      "flip": false,
+      "order": 10,
+      "active": true
+    },
+    {
+      "name": "face_base",
+      "png": "face_base",
+      "x": 541,
+      "y": 150,
+      "scale": 1.0,
+      "flip": false,
+      "order": 12,
+      "active": true
+    },
+    {
+      "name": "hair_side_L",
+      "png": "hair_side_L",
+      "x": 448,
+      "y": 67,
+      "scale": 1.0,
+      "flip": false,
+      "order": 18,
+      "active": true
+    },
+    {
+      "name": "hair_side_R",
+      "png": "hair_side_R",
+      "x": 678,
+      "y": 53,
+      "scale": 1.0,
+      "flip": false,
+      "order": 18,
+      "active": true
+    },
+    {
+      "name": "hair_front_L",
+      "png": "hair_front_L",
+      "x": 497,
+      "y": 216,
+      "scale": 1.0,
+      "flip": false,
+      "order": 20,
+      "active": true
+    },
+    {
+      "name": "hair_front_C",
+      "png": "hair_front_C",
+      "x": 602,
+      "y": 216,
+      "scale": 1.0,
+      "flip": false,
+      "order": 20,
+      "active": true
+    },
+    {
+      "name": "hair_front_R",
+      "png": "hair_front_R",
+      "x": 743,
+      "y": 216,
+      "scale": 1.0,
+      "flip": false,
+      "order": 20,
+      "active": true
+    },
+    {
+      "name": "hair_front_base",
+      "png": "hair_front_base",
+      "x": 500,
+      "y": 67,
+      "scale": 1.0,
+      "flip": false,
+      "order": 21,
+      "active": true
+    },
+    {
+      "name": "headset",
+      "png": "headset",
+      "x": 512,
+      "y": 64,
+      "scale": 1.0,
+      "flip": false,
+      "order": 19,
+      "active": true
+    },
+    {
+      "name": "ear_L",
+      "png": "ear_L",
+      "x": 468,
+      "y": 2,
+      "scale": 1.0,
+      "flip": false,
+      "order": 30,
+      "active": true
+    },
+    {
+      "name": "ear_R",
+      "png": "ear_R",
+      "x": 757,
+      "y": 1,
+      "scale": 1.0,
+      "flip": false,
+      "order": 30,
+      "active": true
+    },
+    {
+      "name": "mouth",
+      "png": "mouth_closed",
+      "x": 652,
+      "y": 404,
+      "scale": 1.0,
+      "flip": false,
+      "order": 14,
+      "active": true
+    },
+    {
+      "name": "eye_white_L",
+      "png": "eye_white_L",
+      "x": 543,
+      "y": 291,
+      "scale": 1.0,
+      "flip": false,
+      "order": 13,
+      "active": true
+    },
+    {
+      "name": "eye_iris_L",
+      "png": "eye_iris_L",
+      "x": 543,
+      "y": 291,
+      "scale": 1.0,
+      "flip": false,
+      "order": 14,
+      "active": true
+    },
+    {
+      "name": "eye_lash_L",
+      "png": "eye_lash_L",
+      "x": 543,
+      "y": 291,
+      "scale": 1.0,
+      "flip": false,
+      "order": 16,
+      "active": true
+    },
+    {
+      "name": "eye_lower_L",
+      "png": "eye_lower_L",
+      "x": 543,
+      "y": 291,
+      "scale": 1.0,
+      "flip": false,
+      "order": 15,
+      "active": true
+    },
+    {
+      "name": "eye_crease_L",
+      "png": "eye_crease_L",
+      "x": 543,
+      "y": 291,
+      "scale": 1.0,
+      "flip": false,
+      "order": 15,
+      "active": true
+    },
+    {
+      "name": "eye_white_R",
+      "png": "eye_white_R",
+      "x": 713,
+      "y": 288,
+      "scale": 1.0,
+      "flip": false,
+      "order": 13,
+      "active": true
+    },
+    {
+      "name": "eye_iris_R",
+      "png": "eye_iris_R",
+      "x": 713,
+      "y": 288,
+      "scale": 1.0,
+      "flip": false,
+      "order": 14,
+      "active": true
+    },
+    {
+      "name": "eye_lash_R",
+      "png": "eye_lash_R",
+      "x": 713,
+      "y": 288,
+      "scale": 1.0,
+      "flip": false,
+      "order": 16,
+      "active": true
+    },
+    {
+      "name": "eye_lower_R",
+      "png": "eye_lower_R",
+      "x": 713,
+      "y": 288,
+      "scale": 1.0,
+      "flip": false,
+      "order": 15,
+      "active": true
+    },
+    {
+      "name": "eye_crease_R",
+      "png": "eye_crease_R",
+      "x": 713,
+      "y": 288,
+      "scale": 1.0,
+      "flip": false,
+      "order": 15,
+      "active": true
+    },
+    {
+      "name": "brow_L",
+      "png": "brow_L",
+      "x": 559,
+      "y": 250,
+      "scale": 1.0,
+      "flip": false,
+      "order": 17,
+      "active": true
+    },
+    {
+      "name": "brow_R",
+      "png": "brow_R",
+      "x": 710,
+      "y": 249,
+      "scale": 1.0,
+      "flip": false,
+      "order": 17,
+      "active": true
+    }
+  ]
+}

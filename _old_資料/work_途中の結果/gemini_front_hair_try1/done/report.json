@@ -1,0 +1,17 @@
+{
+ "seam_blend_px": 6730,
+ "model_match_in_visible": 0.8275,
+ "generated_foreground_covers_visible": 0.9433,
+ "visible_px": 40712,
+ "completion_px": 34497,
+ "alignment_shift_dx_dy_scale": [
+  -2.8216004371643066,
+  20.305444717407227,
+  0.9628816843032837
+ ],
+ "notes": [
+  "大きさを 1088x913 から合わせた",
+  "ECC相関 0.821",
+  "元絵の見える部分のうち、生成の前景と重ならず外した画素: 1497"
+ ]
+}

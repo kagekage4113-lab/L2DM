@@ -1,0 +1,47 @@
+{
+ "canvas": [
+  1369,
+  1149
+ ],
+ "frame_origin_xy": [
+  585,
+  75
+ ],
+ "frame_size": [
+  190,
+  247
+ ],
+ "split": {
+  "l0": 0.3,
+  "l1": 0.455,
+  "r0": 0.57,
+  "r1": 0.73,
+  "base_b0": 0.46,
+  "base_b1": 0.7,
+  "band_start": 0.5
+ },
+ "pivot_candidates_root_xy": {
+  "L": [
+   628.225,
+   205.91
+  ],
+  "C": [
+   682.85,
+   205.91
+  ],
+  "R": [
+   734.15,
+   205.91
+  ]
+ },
+ "pivot_note": "暫定。ML2Dは Set Hair Tip Pivots で毛先寄りに直した。値は未突合",
+ "draw_order_bottom_to_top": [
+  "forehead_underlay_full",
+  "rest_without_front_hair_full",
+  "hair_front_base_full",
+  "hair_front_L_full",
+  "hair_front_C_full",
+  "hair_front_R_full"
+ ],
+ "front_hair_visible_px": 39504
+}

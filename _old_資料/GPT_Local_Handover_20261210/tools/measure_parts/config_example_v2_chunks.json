@@ -1,0 +1,12 @@
+{ "reference": "../../ML2D_system/sample_openeko/Parts/bustup_reference.png",
+  "roi": [580, 70, 780, 340],
+  "layers": [
+    {"file": "../../prototype_bang/v2_chunks/forehead_underlay_full.png"},
+    {"file": "../../prototype_bang/v2_chunks/rest_without_front_hair_full.png"},
+    {"file": "../../prototype_bang/v2_chunks/hair_front_base_full.png"},
+    {"file": "../../prototype_bang/v2_chunks/hair_front_L_full.png", "group": "L"},
+    {"file": "../../prototype_bang/v2_chunks/hair_front_C_full.png", "group": "C"},
+    {"file": "../../prototype_bang/v2_chunks/hair_front_R_full.png", "group": "R"} ],
+  "groups": { "L": {"pivot": [628.2, 205.9]}, "C": {"pivot": [682.9, 205.9]}, "R": {"pivot": [734.2, 205.9]} },
+  "poses": { "C右10": {"C": [10,0,0]}, "C回転6": {"C": [0,0,6]}, "全部ゆれ": {"L": [0,0,-6], "C": [0,0,6], "R": [0,0,-6]} },
+  "out": "result_example" }

@@ -1,0 +1,42 @@
+{
+ "canvas": [
+  1369,
+  1149
+ ],
+ "crop_origin_xy": [
+  642,
+  108
+ ],
+ "crop_size": [
+  60,
+  209
+ ],
+ "tip_xy": [
+  700.0,
+  316.0
+ ],
+ "centroid_xy": [
+  668.3076171875,
+  189.6554718017578
+ ],
+ "pivot_candidate_xy": [
+  668.3076171875,
+  170.7
+ ],
+ "pivot_note": "暫定: 束の上から30%の高さ。ML2Dは毛先寄りの支点を採用していたが値は未突合。要確認",
+ "back_rule": "束の同じ行で、最も近い束の外の画素が肌なら肌の下地、髪なら髪の下地",
+ "skin_px": 129,
+ "hair_px": 6213,
+ "movement_assumed_px": {
+  "dx": 12,
+  "dy": 8
+ },
+ "draw_order_bottom_to_top": [
+  "forehead_underlay_full",
+  "hair_underlay_full",
+  "rest_without_lock_full",
+  "bang_center_full"
+ ],
+ "pixels_visible": 5422,
+ "pixels_ambiguous": 1777
+}

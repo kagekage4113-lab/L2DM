@@ -1,0 +1,174 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    464.26930628272254,
+    285.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    359.93541518807666,
+    285.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    370.06109725685786,
+    188.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    491.46469833119386,
+    188.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_side_L",
+   "pivot": [
+    359.8433333333333,
+    254.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 1.3
+  },
+  {
+   "name": "hair_side_R",
+   "pivot": [
+    501.4357142857143,
+    255.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 2.6
+  }
+ ],
+ "ears": [],
+ "chest": {
+  "L": [
+   363.8627450980392,
+   464.70588235294116
+  ],
+  "R": [
+   499.40384615384613,
+   464.7307692307692
+  ],
+  "armL": [
+   301.0,
+   472
+  ],
+  "armR": [
+   561.0,
+   472
+  ],
+  "note": "腕の目印は上腕。前腕は肘支点で回転。"
+ },
+ "canvas": [
+  864,
+  1152
+ ],
+ "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hat",
+   "caster": "hat",
+   "receiver": "hair_front_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   433.5,
+   645.4
+  ],
+  "neck": [
+   433.5,
+   337.48
+  ],
+  "head": [
+   433.5,
+   318.76
+  ],
+  "face": [
+   433.5,
+   222.0
+  ]
+ },
+ "sway": [
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    425.0,
+    655.88
+   ],
+   "length": 524,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ],
+ "elbows": [
+  {
+   "name": "forearm_L",
+   "pivot": [
+    298,
+    574
+   ],
+   "side": 1
+  },
+  {
+   "name": "forearm_R",
+   "pivot": [
+    564,
+    574
+   ],
+   "side": -1
+  }
+ ]
+}

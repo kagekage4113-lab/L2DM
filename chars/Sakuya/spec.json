@@ -1,0 +1,39 @@
+{
+ "format": "v2",
+ "normalize": true,
+ "face_sheet": true,
+ "side_hair": true,
+ "human_ears": true,
+ "front_includes_back": true,
+ "jaw_line_scale": 0.70,
+ "chest_mark": true,
+ "hair_shadow": 0.22,
+ "green_in_character": true,
+ "name": "Sakuya",
+ "display": "十六夜咲夜",
+ "r00_prompt": "東方Projectの二次創作として、十六夜咲夜(いざよい さくや)の立ち絵を描いてください。\n特徴: 銀髪のボブ。顔の両側の横髪を、緑のリボンで結んだ細い三つ編みにしている。頭にメイドのホワイトブリム(白いフリルのカチューシャ)。青いメイド服(半袖)、首元に緑のリボンタイ。青いスカートの上に、白いフリルのエプロン。",
+ "accessories": [
+  {
+   "id": "A1",
+   "part": "acc",
+   "label": "ホワイトブリム",
+   "pair": false,
+   "desc": "頭の上のメイドのホワイトブリム(白いフリルのカチューシャ)。髪の下に入っていく所は、少しだけ延ばす。"
+  }
+ ],
+ "sway": [
+  {
+   "id": "S1",
+   "part": "tie",
+   "label": "リボンタイ",
+   "desc": "首元の緑のリボンタイ。"
+  },
+  {
+   "id": "S2",
+   "part": "skirt",
+   "label": "スカートとエプロン",
+   "desc": "青いスカートと、その上の白いフリルのエプロン(1つの物として)。上端は、上着の下に隠れる分だけ少し延ばす。"
+  }
+ ],
+ "hair_note": "両側の三つ編みと、それを結んでいる緑のリボンは、横髪に含める(横髪と一緒に描く)。ホワイトブリムは描かない。"
+}

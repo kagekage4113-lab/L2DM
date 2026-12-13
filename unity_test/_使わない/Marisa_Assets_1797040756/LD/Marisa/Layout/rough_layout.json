@@ -1,0 +1,398 @@
+{
+ "canvasW": 864,
+ "canvasH": 1152,
+ "items": [
+  {
+   "name": "eye_white_L",
+   "png": "eye_white_L",
+   "x": 346,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 130,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_iris_L",
+   "png": "eye_iris_L",
+   "x": 346,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 140,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lash_L",
+   "png": "eye_lash_L",
+   "x": 346,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 160,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lower_L",
+   "png": "eye_lower_L",
+   "x": 346,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 150,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_crease_L",
+   "png": "eye_crease_L",
+   "x": 346,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 150,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_white_R",
+   "png": "eye_white_R",
+   "x": 451,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 130,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_iris_R",
+   "png": "eye_iris_R",
+   "x": 451,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 140,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lash_R",
+   "png": "eye_lash_R",
+   "x": 451,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 160,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lower_R",
+   "png": "eye_lower_R",
+   "x": 451,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 150,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_crease_R",
+   "png": "eye_crease_R",
+   "x": 451,
+   "y": 333,
+   "scale": 1.0,
+   "flip": false,
+   "order": 150,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "brow_L",
+   "png": "brow_L",
+   "x": 361,
+   "y": 303,
+   "scale": 1.0,
+   "flip": false,
+   "order": 170,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "brow_R",
+   "png": "brow_R",
+   "x": 456,
+   "y": 303,
+   "scale": 1.0,
+   "flip": false,
+   "order": 170,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "mouth",
+   "png": "mouth_closed",
+   "x": 409,
+   "y": 409,
+   "scale": 1.0,
+   "flip": false,
+   "order": 140,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "body",
+   "png": "body",
+   "x": 182,
+   "y": 450,
+   "scale": 1.0,
+   "flip": false,
+   "order": 100,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "neck",
+   "png": "neck",
+   "x": 391,
+   "y": 376,
+   "scale": 1.0,
+   "flip": false,
+   "order": 90,
+   "active": true,
+   "parent": "neck"
+  },
+  {
+   "name": "face_base",
+   "png": "face_base",
+   "x": 336,
+   "y": 224,
+   "scale": 1.0,
+   "flip": false,
+   "order": 120,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "hair_side_L",
+   "png": "hair_side_L",
+   "x": 223,
+   "y": 336,
+   "scale": 1.0,
+   "flip": false,
+   "order": 180,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_side_R",
+   "png": "hair_side_R",
+   "x": 460,
+   "y": 216,
+   "scale": 1.0,
+   "flip": false,
+   "order": 180,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hat",
+   "png": "hat",
+   "x": 167,
+   "y": 53,
+   "scale": 1.0,
+   "flip": false,
+   "order": 300,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "collar_back",
+   "png": "collar_back",
+   "x": 394,
+   "y": 444,
+   "scale": 1.0,
+   "flip": false,
+   "order": 70,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_tie",
+   "png": "sway_tie",
+   "x": 371,
+   "y": 499,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_skirt",
+   "png": "sway_skirt",
+   "x": 214,
+   "y": 732,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "body_front",
+   "png": "body_front",
+   "x": 183,
+   "y": 734,
+   "scale": 1.0,
+   "flip": false,
+   "order": 120,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "hair_front_base",
+   "png": "hair_front_base",
+   "x": 281,
+   "y": 220,
+   "scale": 1.0,
+   "flip": false,
+   "order": 210,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_front_1",
+   "png": "hair_front_1",
+   "x": 281,
+   "y": 310,
+   "scale": 1.0,
+   "flip": false,
+   "order": 220,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_front_2",
+   "png": "hair_front_2",
+   "x": 386,
+   "y": 310,
+   "scale": 1.0,
+   "flip": false,
+   "order": 220,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_front_3",
+   "png": "hair_front_3",
+   "x": 451,
+   "y": 310,
+   "scale": 1.0,
+   "flip": false,
+   "order": 220,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_back_L",
+   "png": "hair_back_L",
+   "x": 237,
+   "y": 617,
+   "scale": 1.0,
+   "flip": false,
+   "order": 55,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_back_R",
+   "png": "hair_back_R",
+   "x": 390,
+   "y": 611,
+   "scale": 1.0,
+   "flip": false,
+   "order": 55,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "shadow_skirt",
+   "png": "shadow_skirt",
+   "x": 211,
+   "y": 1044,
+   "scale": 1.0,
+   "flip": false,
+   "order": 105,
+   "active": false,
+   "parent": "body"
+  },
+  {
+   "name": "shadow_chin",
+   "png": "shadow_chin",
+   "x": 332,
+   "y": 370,
+   "scale": 1.0,
+   "flip": false,
+   "order": 95,
+   "active": false,
+   "parent": "face"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "png": "shadow_hair_front_1",
+   "x": 280,
+   "y": 311,
+   "scale": 1.0,
+   "flip": false,
+   "order": 125,
+   "active": false,
+   "parent": "head"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "png": "shadow_hair_front_2",
+   "x": 385,
+   "y": 313,
+   "scale": 1.0,
+   "flip": false,
+   "order": 125,
+   "active": false,
+   "parent": "head"
+  },
+  {
+   "name": "shadow_hair_front_3",
+   "png": "shadow_hair_front_3",
+   "x": 449,
+   "y": 311,
+   "scale": 1.0,
+   "flip": false,
+   "order": 125,
+   "active": false,
+   "parent": "head"
+  }
+ ],
+ "pivots": {
+  "body": [
+   433.0,
+   774.2
+  ],
+  "neck": [
+   433.0,
+   470.92
+  ],
+  "head": [
+   433.0,
+   450.04
+  ],
+  "face": [
+   433.0,
+   342.0
+  ]
+ }
+}

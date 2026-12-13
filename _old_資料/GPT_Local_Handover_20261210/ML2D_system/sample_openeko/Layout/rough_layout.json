@@ -1,0 +1,186 @@
+{
+  "canvasW": 1369,
+  "canvasH": 1149,
+  "items": [
+    {
+      "name": "hair_back",
+      "png": "hair_back",
+      "x": 432,
+      "y": 40,
+      "scale": 1.2,
+      "flip": false,
+      "order": 5,
+      "active": false
+    },
+    {
+      "name": "body",
+      "png": "body",
+      "x": 344,
+      "y": 476,
+      "scale": 1.81,
+      "flip": false,
+      "order": 10,
+      "active": true
+    },
+    {
+      "name": "neck",
+      "png": "neck",
+      "x": 565,
+      "y": 462,
+      "scale": 0.85,
+      "flip": false,
+      "order": 9,
+      "active": true
+    },
+    {
+      "name": "face_base",
+      "png": "face_base",
+      "x": 554,
+      "y": 235,
+      "scale": 0.8,
+      "flip": false,
+      "order": 12,
+      "active": true
+    },
+    {
+      "name": "eye_L",
+      "png": "eye_open_a",
+      "x": 560.4,
+      "y": 302,
+      "scale": 0.48,
+      "flip": false,
+      "order": 13,
+      "active": true
+    },
+    {
+      "name": "eye_R",
+      "png": "eye_open_b",
+      "x": 724.3,
+      "y": 301,
+      "scale": 0.48,
+      "flip": true,
+      "order": 13,
+      "active": true
+    },
+    {
+      "name": "brow_L",
+      "png": "brow_normal_a",
+      "x": 567,
+      "y": 258,
+      "scale": 0.65,
+      "flip": false,
+      "order": 14,
+      "active": true
+    },
+    {
+      "name": "brow_R",
+      "png": "brow_normal_b",
+      "x": 717,
+      "y": 258,
+      "scale": 0.65,
+      "flip": false,
+      "order": 14,
+      "active": true
+    },
+    {
+      "name": "mouth",
+      "png": "mouth_closed",
+      "x": 654,
+      "y": 404,
+      "scale": 0.38,
+      "flip": false,
+      "order": 14,
+      "active": true
+    },
+    {
+      "name": "hair_front",
+      "png": "hair_front",
+      "x": 436,
+      "y": 50,
+      "scale": 1.2,
+      "flip": false,
+      "order": 20,
+      "active": false
+    },
+    {
+      "name": "ear_L",
+      "png": "ear_L",
+      "x": 464,
+      "y": 6,
+      "scale": 0.88,
+      "flip": false,
+      "order": 30,
+      "active": true
+    },
+    {
+      "name": "ear_R",
+      "png": "ear_R",
+      "x": 749,
+      "y": 6,
+      "scale": 0.84,
+      "flip": false,
+      "order": 30,
+      "active": true
+    },
+    {
+      "name": "headset",
+      "png": "headset",
+      "x": 515,
+      "y": 585,
+      "scale": 0.95,
+      "flip": false,
+      "order": 31,
+      "active": false
+    },
+    {
+      "name": "hair_back_new",
+      "png": "hair_back2",
+      "x": 434,
+      "y": 55,
+      "scale": 0.8,
+      "flip": false,
+      "order": 5,
+      "active": true
+    },
+    {
+      "name": "hair_side_L",
+      "png": "hair_side_L",
+      "x": 460,
+      "y": 330,
+      "scale": 0.65,
+      "flip": false,
+      "order": 18,
+      "active": true
+    },
+    {
+      "name": "hair_side_R",
+      "png": "hair_side_R",
+      "x": 766,
+      "y": 330,
+      "scale": 0.65,
+      "flip": false,
+      "order": 18,
+      "active": true
+    },
+    {
+      "name": "hair_front_new",
+      "png": "hair_front2",
+      "x": 465,
+      "y": 60,
+      "scale": 0.8,
+      "flip": false,
+      "order": 20,
+      "active": true
+    },
+    {
+      "name": "collar_back",
+      "png": "collar_back",
+      "x": 344,
+      "y": 476,
+      "scale": 1.81,
+      "flip": false,
+      "order": 8,
+      "active": true
+    }
+  ]
+}

@@ -1,0 +1,154 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    761.0387355298308,
+    405.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    576.8150092649784,
+    405.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    550.823723228995,
+    218.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    672.6422823701536,
+    218.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_front_3",
+   "pivot": [
+    805.123683005039,
+    218.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 2.9
+  },
+  {
+   "name": "hair_side_L",
+   "pivot": [
+    512.9808219178083,
+    339.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 1.3
+  },
+  {
+   "name": "hair_side_R",
+   "pivot": [
+    854.0519262981575,
+    339.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 2.6
+  }
+ ],
+ "ears": [
+  "ear_L",
+  "ear_R"
+ ],
+ "chest": {
+  "L": [
+   602.74,
+   695.2
+  ],
+  "R": [
+   766.26,
+   695.2
+  ],
+  "armL": [
+   454.55,
+   822.95
+  ],
+  "armR": [
+   914.45,
+   822.95
+  ],
+  "note": "推定。Sceneで動かして合わせる"
+ },
+ "canvas": [
+  1369,
+  1149
+ ],
+ "shadows": [
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_3",
+   "caster": "hair_front_3",
+   "receiver": "face_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   684.0,
+   658.44
+  ],
+  "neck": [
+   684.0,
+   496.44
+  ],
+  "head": [
+   684.0,
+   467.28
+  ],
+  "face": [
+   684.0,
+   316.0
+  ]
+ },
+ "sway": [],
+ "elbows": []
+}

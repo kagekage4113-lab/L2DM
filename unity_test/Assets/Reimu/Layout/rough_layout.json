@@ -1,0 +1,296 @@
+{
+  "canvasW": 1369,
+  "canvasH": 1149,
+  "items": [
+    {
+      "name": "hair_back",
+      "png": "hair_back",
+      "x": 402.0,
+      "y": 31.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 1,
+      "active": true
+    },
+    {
+      "name": "ribbon",
+      "png": "ribbon",
+      "x": 314.0,
+      "y": -2.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 2,
+      "active": true
+    },
+    {
+      "name": "neck",
+      "png": "neck",
+      "x": 616.0,
+      "y": 442.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 3,
+      "active": true
+    },
+    {
+      "name": "body",
+      "png": "body",
+      "x": 269.0,
+      "y": 520.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 4,
+      "active": true
+    },
+    {
+      "name": "face_base",
+      "png": "face_base",
+      "x": 534.0,
+      "y": 191.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 6,
+      "active": true
+    },
+    {
+      "name": "eye_L",
+      "png": "eye_L",
+      "x": 554.6,
+      "y": 302.6,
+      "scale": 0.17,
+      "flip": false,
+      "order": 7,
+      "active": true
+    },
+    {
+      "name": "eye_R",
+      "png": "eye_R",
+      "x": 716.6,
+      "y": 301.6,
+      "scale": 0.17,
+      "flip": false,
+      "order": 7,
+      "active": true
+    },
+    {
+      "name": "brow_L",
+      "png": "brow_L",
+      "x": 560.5,
+      "y": 275.6,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": true
+    },
+    {
+      "name": "brow_R",
+      "png": "brow_R",
+      "x": 723.5,
+      "y": 273.7,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": true
+    },
+    {
+      "name": "mouth",
+      "png": "mouth",
+      "x": 658.7,
+      "y": 426.8,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": true
+    },
+    {
+      "name": "brow_sad_L",
+      "png": "brow_sad_L",
+      "x": 560.5,
+      "y": 273.1,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "brow_sad_R",
+      "png": "brow_sad_R",
+      "x": 723.5,
+      "y": 273.5,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "brow_joy_L",
+      "png": "brow_joy_L",
+      "x": 560.5,
+      "y": 275.8,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "brow_joy_R",
+      "png": "brow_joy_R",
+      "x": 723.5,
+      "y": 274.1,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "brow_angry_L",
+      "png": "brow_angry_L",
+      "x": 560.5,
+      "y": 272.9,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "brow_angry_R",
+      "png": "brow_angry_R",
+      "x": 723.5,
+      "y": 273.1,
+      "scale": 0.19,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_a",
+      "png": "mouth_a",
+      "x": 664.2,
+      "y": 425.3,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_i",
+      "png": "mouth_i",
+      "x": 653.6,
+      "y": 425.3,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_u",
+      "png": "mouth_u",
+      "x": 674.5,
+      "y": 425.3,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_e",
+      "png": "mouth_e",
+      "x": 657.4,
+      "y": 425.3,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_o",
+      "png": "mouth_o",
+      "x": 671.0,
+      "y": 425.3,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_smile",
+      "png": "mouth_smile",
+      "x": 651.9,
+      "y": 419.2,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_frown",
+      "png": "mouth_frown",
+      "x": 658.7,
+      "y": 427.1,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "mouth_flat",
+      "png": "mouth_flat",
+      "x": 659.1,
+      "y": 429.2,
+      "scale": 0.17,
+      "flip": false,
+      "order": 8,
+      "active": false
+    },
+    {
+      "name": "hair_side_L",
+      "png": "hair_side_L",
+      "x": 496.0,
+      "y": 74.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 19,
+      "active": true
+    },
+    {
+      "name": "hair_side_R",
+      "png": "hair_side_R",
+      "x": 682.0,
+      "y": 74.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 19,
+      "active": true
+    },
+    {
+      "name": "hair_front",
+      "png": "hair_front",
+      "x": 552.0,
+      "y": 80.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 19,
+      "active": true
+    },
+    {
+      "name": "hair_tube_L",
+      "png": "hair_tube_L",
+      "x": 502.0,
+      "y": 363.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 20,
+      "active": true
+    },
+    {
+      "name": "hair_tube_R",
+      "png": "hair_tube_R",
+      "x": 790.0,
+      "y": 364.0,
+      "scale": 1.0,
+      "flip": false,
+      "order": 21,
+      "active": true
+    }
+  ]
+}

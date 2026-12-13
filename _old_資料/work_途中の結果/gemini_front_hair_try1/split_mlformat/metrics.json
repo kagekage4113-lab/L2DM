@@ -1,0 +1,45 @@
+{
+ "roi_opaque_px": 148500,
+ "rest": {
+  "diff_gt8": 18687,
+  "diff_gt24": 8506,
+  "holes": 0,
+  "skin_where_hair_was": 12
+ },
+ "C右10": {
+  "diff_gt8": 22522,
+  "diff_gt24": 10983,
+  "holes": 0,
+  "skin_where_hair_was": 416
+ },
+ "C左10": {
+  "diff_gt8": 22545,
+  "diff_gt24": 11025,
+  "holes": 0,
+  "skin_where_hair_was": 405
+ },
+ "C回転+6": {
+  "diff_gt8": 21005,
+  "diff_gt24": 9791,
+  "holes": 0,
+  "skin_where_hair_was": 317
+ },
+ "C回転-6": {
+  "diff_gt8": 20971,
+  "diff_gt24": 9676,
+  "holes": 0,
+  "skin_where_hair_was": 356
+ },
+ "全部ゆれ": {
+  "diff_gt8": 24885,
+  "diff_gt24": 11615,
+  "holes": 0,
+  "skin_where_hair_was": 327
+ },
+ "全部ゆれ逆": {
+  "diff_gt8": 24512,
+  "diff_gt24": 10968,
+  "holes": 0,
+  "skin_where_hair_was": 366
+ }
+}

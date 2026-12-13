@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+/ld/ui_settings.json
+
+# Unity and IDE
+/unity_test/Library/
+/unity_test/Temp/
+/unity_test/Logs/
+/unity_test/obj/
+/unity_test/UserSettings/
+/unity_test/*.sln
+/unity_test/*.csproj
+.vs/
+
+# Local files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+.env
+.env.*

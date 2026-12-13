@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>LD — 一枚絵から動く立ち絵</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#23211f;--sub:#76716b;--line:#e3dfd8;--acc:#d2553f;--ok:#2f8f5b;--sel:#fff4ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:"BIZ UDPGothic","Yu Gothic UI","Meiryo",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;letter-spacing:.05em}
+header .sub{color:var(--sub);font-size:12px}
+.wrap{display:grid;grid-template-columns:220px 1fr;min-height:calc(100vh - 53px)}
+nav{border-right:1px solid var(--line);padding:14px;background:#fbfaf8}
+nav .c{padding:8px 10px;border-radius:8px;cursor:pointer;margin-bottom:4px}
+nav .c:hover{background:#efece6}
+nav .c.on{background:var(--ink);color:#fff}
+nav .c small{display:block;opacity:.7;font-size:11px}
+main{padding:20px 28px 80px;max-width:1300px}
+h2{font-size:15px;margin:28px 0 10px;display:flex;align-items:center;gap:10px}
+h2 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px}
+button,.btn{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--ink);text-decoration:none;display:inline-block}
+button:hover,.btn:hover{border-color:#bdb6ab}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+input[type=text],textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%;background:#fff}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--sub);font-size:12px}
+.prog{height:8px;background:#ece8e1;border-radius:4px;overflow:hidden;width:220px}
+.prog i{display:block;height:100%;background:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;cursor:pointer;position:relative}
+.card.sel{border-color:var(--acc);background:var(--sel)}
+.card.done{border-color:#bfe0cc}
+.card.done.sel{border-color:var(--acc)}
+.card .t{font-weight:bold;font-size:15px}
+.card .t .rid{font-family:Consolas,monospace;font-size:12px;background:#efece6;border-radius:4px;padding:1px 5px;margin-right:6px}
+.card .badge{position:absolute;top:10px;right:12px;font-size:12px}
+.badge.ok{color:var(--ok)} .badge.no{color:#b9b2a8}
+.drop{border:2px dashed #d6d0c6;border-radius:8px;padding:10px;text-align:center;color:var(--sub);font-size:12px}
+.card.sel .drop{border-color:var(--acc);color:var(--acc)}
+.card.drag .drop{background:#ffe9dc}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}
+.thumb{position:relative;width:132px}
+.thumb img{width:132px;height:132px;object-fit:contain;background:#ddd;border-radius:6px;display:block}
+.thumb .x{position:absolute;top:3px;right:3px;padding:0 7px;border-radius:12px;font-size:12px;background:rgba(255,255,255,.9)}
+.thumb .fn{font-size:11px;color:var(--sub);text-align:center}
+.chk{margin:0;padding-left:18px;font-size:12px;color:var(--sub)}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+pre{white-space:pre-wrap;background:#1f1d1b;color:#e9e4dc;border-radius:8px;padding:12px;font-size:12px;max-height:360px;overflow:auto}
+.checks img{max-width:100%;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;background:#fff}
+.acc{display:grid;grid-template-columns:140px 70px 110px 1fr 30px;gap:6px;align-items:center;margin-bottom:6px}
+.big{max-width:100%;max-height:85vh}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:30;cursor:zoom-out}
+.modal.on{display:grid}
+.how{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
+.how b{color:var(--acc)}
+.empty{padding:60px;text-align:center;color:var(--sub)}
+.quality{margin-top:14px;border-top:1px solid var(--line);padding-top:13px;font-variant-numeric:tabular-nums}
+.quality details{margin-top:12px}.quality summary{font-weight:600;cursor:pointer}
+.qalert{color:#a33c1d}.qpass{color:#276846}
+.quality table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+.quality td,.quality th{text-align:right;padding:6px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.quality th:first-child{text-align:left}.qwarn{background:#fff1df;color:#873415}
+.qlimits{display:grid;grid-template-columns:repeat(auto-fit,minmax(242px,1fr));gap:6px 20px;margin:12px 0}
+.qlimits label{display:flex;align-items:center;justify-content:space-between}
+.qlimits input{width:74px;border-radius:6px;border:1px solid var(--line);padding:5px;font:inherit;text-align:right}
+.qeyes{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:960px}
+.qeyes figure{margin:5px 0;min-width:0}.qeyes figcaption{color:var(--sub);font-size:12px;margin-bottom:4px}
+.qeyes figure div{position:relative;overflow:hidden;border-radius:6px;background:#EEE}
+.qeyes img{position:absolute;max-width:none;height:auto;display:block}
+
+
+</style>
+</head>
+<body>
+<header>
+  <h1>LD</h1><span class="sub">一枚絵から、動く立ち絵</span>
+  <span style="flex:1"></span>
+  <span id="hdr" class="row"></span>
+</header>
+<div class="wrap">
+<nav>
+  <div id="chars"></div>
+  <button style="width:100%;margin-top:10px" onclick="showNew()">＋ 新しいキャラ</button>
+</nav>
+<main id="main"><div class="empty">左からキャラを選ぶか、新しく作ってください。</div></main>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal" onclick="this.classList.remove('on')"><img class="big" id="modalimg"></div>
+<input type="file" id="filepick" accept="image/png,image/jpeg,image/webp" multiple style="display:none">
+
+<script>
+let CUR=null, DATA=null, SEL=null, POLL=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2200)}
+async function api(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-LD':'1'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({error:'応答が読めません'}));
+  if(!r.ok||j.error) throw new Error(j.error||j.log||('エラー '+r.status));
+  return j;
+}
+const fileUrl=(...p)=>'/file/'+p.map(encodeURIComponent).join('/');
+const readAsDataURL=f=>new Promise((ok,ng)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ng;r.readAsDataURL(f)});
+
+function qualityPanel(){
+  const q=DATA.quality, cfg=DATA.qualityConfig;
+  const settings=cfg?`<details id="qualitySettings"><summary>判定基準を変更（全キャラ共通）</summary>
+  <form id="qualityForm" onsubmit="saveQuality(event)">
+   <p class="muted">一致率は下限、瞳の欠けは上限を設定します。保存すると測定済みの全キャラを再判定します。</p>
+   <div class="qlimits">${Object.entries(cfg.values).map(([k,v])=>`<label>${esc(cfg.labels[k])} <span><input required type="number" min="0" max="100" step="any" name="${esc(k)}" value="${esc(v)}"> %${k==='gaze'?'以下':'以上'}</span></label>`).join('')}</div>
+   <div class="row"><button class="main" type="submit">保存して再判定</button>
+   <button type="button" onclick="resetLimits()">初期値を入力</button></div>
+  </form></details>`:'<p class="muted">基準を変更するには LD.bat を再起動してください。</p>';
+  if(!q || q.error) return `<div class="quality"><b>部位別の一致率</b><p class="muted">${esc(q?.error||'作成後に部位別の判定を表示します。')}</p>${settings}</div>`;
+  const warnings=q.warnings.length;
+  const row=r=>`<tr class="${r.status==='要確認'?'qwarn':''}"><th>${esc(r.label)}</th>
+    <td>${esc(r.metric)}${r.tolerance?' ±'+r.tolerance+'px':''}</td>
+    <td><b>${r.score==null?esc(r.reason):r.score+'%'}</b></td><td>${r.limit}%${r.gaze?'以下':'以上'}</td><td>${r.status}</td></tr>`;
+  return `<div class="quality">
+    <div class="row"><b>部位別の一致率</b><span>全体 ${q.rows[0].score??'—'}%</span>
+    <b class="${warnings?'qalert':'qpass'}">${warnings?'要確認 '+warnings+'件':'判定対象はすべて基準内'}</b></div>
+    ${warnings?`<p class="qalert">${q.warnings.map(esc).join('、')}</p>`:''}
+    ${eyeCompare(q)}
+    <details ${warnings?'open':''}><summary>測定値と判定</summary>
+    <div style="overflow:auto"><table><thead><tr><th>部位</th><th>指標</th><th>測定値</th><th>基準</th><th>判定</th></tr></thead>
+    <tbody>${q.rows.map(row).join('')}</tbody></table></div>
+    ${q.rows.filter(r=>r.gaze?.neutral).map(r=>`<div class="muted">${esc(r.label)}　正面 ${r.gaze.neutral}px　← ${Math.abs(r.gaze.dx[0])}px 移動時 ${r.gaze.visible[0]}px　→ ${r.gaze.dx[1]}px 移動時 ${r.gaze.visible[1]}px</div>`).join('')}
+    <p class="muted">色は合成後の見える範囲、線は元絵と合成の両方から輪郭の位置を照合。衣装・体には腕や脚も含みます。瞳の欠けは正面から左右に最大4px動かしたときの可視面積の最大減少率（Unity用データから推定）です。警告があってもUnityへコピーできます。</p>
+    </details>${settings}</div>`;
+}
+function eyeCompare(q){
+  const boxes=Object.values(q.boxes||{});
+  if(!boxes.length)return '';
+  const [w,h]=q.canvas;
+  const left=Math.max(0,Math.min(...boxes.map(b=>b[0]))-4), top=Math.max(0,Math.min(...boxes.map(b=>b[1]))-2);
+  const width=Math.min(w,Math.max(...boxes.map(b=>b[0]+b[2]))+4)-left;
+  const height=Math.min(h,Math.max(...boxes.map(b=>b[1]+b[3]))+2)-top;
+  return `<div class="qeyes">${[['元絵','source','立ち絵.png'],['LD 合成','out','check_合成.png']].map(([title,dir,file])=>`<figure><figcaption>${title}</figcaption><div style="aspect-ratio:${width}/${height}"><img loading="lazy" alt="${title}の目元" src="${fileUrl(CUR,dir,file)}?t=${Date.now()}" style="width:${100*w/width}%;left:-${100*left/width}%;top:-${100*top/height}%"></div></figure>`).join('')}</div>`;
+}
+function resetLimits(){
+  for(const [key,val] of Object.entries(DATA.qualityConfig.defaults))$('#qualityForm').elements.namedItem(key).value=val;
+}
+async function saveQuality(e){
+  e.preventDefault();
+  const form=e.target, char=CUR, btn=form.querySelector('[type=submit]');
+  const values=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,Number(v)]));
+  btn.disabled=true;
+  try{
+    const result=await api('/api/quality',{values});
+    const next=await api('/api/char/'+encodeURIComponent(char));
+    if(CUR===char && form.isConnected){
+      DATA=next; $('#qualityPanel').innerHTML=qualityPanel();
+      $('#qualitySettings').open=true;
+      const rep=$('#reportText'); if(rep)rep.textContent=DATA.report;
+    }
+    await loadChars();
+    toast(`保存しました。${result.updated}体を再判定${result.skipped.length?'。未更新 '+result.skipped.join('、'):''}`);
+  }catch(err){toast(err.message)}finally{btn.disabled=false}
+}
+
+
+async function loadChars(){
+  const j=await api('/api/chars');
+  $('#chars').innerHTML=j.chars.map(c=>`<div class="c ${c.name===CUR?'on':''}" onclick="openChar('${c.name}')">${esc(c.display)}<small>${c.name}・${c.have}/${c.need}${c.built?'・作成済み':''}${c.review?'・要確認 '+c.review+'件':''}</small></div>`).join('')||'<div class="muted">まだありません</div>';
+  return j;
+}
+
+// ------------------------------------------------ 新しいキャラ
+function showNew(){
+  CUR=null; loadChars(); $('#hdr').innerHTML='';
+  $('#main').innerHTML=`<h2><span class="n">＋</span>新しいキャラ</h2>
+  <div class="panel" style="max-width:640px">
+    <p class="muted">背景が透明な PNG の立ち絵を1枚。ここから依頼文と「緑背景の立ち絵」を作ります。</p>
+    <div class="row" style="margin-bottom:8px"><label style="width:150px">フォルダ名(半角英数)</label><input type="text" id="nName" placeholder="例: Openeko" style="flex:1"></div>
+    <div class="row" style="margin-bottom:8px"><label style="width:150px">表示名</label><input type="text" id="nDisp" placeholder="例: オペねこ" style="flex:1"></div>
+    <div class="drop" id="nDrop" style="padding:24px;cursor:pointer">ここに立ち絵の PNG をドロップ(クリックで選ぶ)</div>
+    <img id="nPrev" style="max-height:260px;display:none;margin:10px auto">
+    <div style="margin-top:12px"><button class="main" id="nGo" disabled onclick="createChar()">作る</button></div>
+  </div>`;
+  const d=$('#nDrop');
+  d.onclick=()=>pick(f=>setNewImg(f[0]));
+  d.ondragover=e=>{e.preventDefault()}; d.ondrop=e=>{e.preventDefault();setNewImg(e.dataTransfer.files[0])};
+}
+let NEWIMG=null;
+async function setNewImg(f){ if(!f)return; NEWIMG=await readAsDataURL(f); const p=$('#nPrev'); p.src=NEWIMG; p.style.display='block'; $('#nGo').disabled=false; }
+async function createChar(){
+  const name=$('#nName').value.trim(); if(!name) return toast('フォルダ名を入れてください');
+  $('#nGo').disabled=true; $('#nGo').textContent='作っています…';
+  try{ await api('/api/new',{name,display:$('#nDisp').value.trim(),image:NEWIMG}); toast('作りました'); openChar(name,true); }
+  catch(e){ toast(e.message); $('#nGo').disabled=false; $('#nGo').textContent='作る'; }
+}
+function pick(cb){const fp=$('#filepick');fp.value='';fp.onchange=()=>cb([...fp.files]);fp.click()}
+
+// ------------------------------------------------ キャラの画面
+async function charInfo(name){
+  const data=await api('/api/char/'+encodeURIComponent(name));
+  if(!data.qualityConfig&&data.report?.includes('<!-- LD-quality -->')){
+    data.quality=await api(fileUrl(name,'out','quality.json')).catch(()=>null);
+  }
+  return data;
+}
+async function openChar(name,openSettings){
+  CUR=name; await loadChars();
+  DATA=await charInfo(name);
+  render(openSettings);
+  if(DATA.job&&DATA.job.running) pollJob();
+}
+function nextMissing(){const r=DATA.requests.find(r=>!r.optional&&!r.files.length);return r?r.rid:null}
+function render(openSettings){
+  const R=DATA.requests.filter(r=>!r.optional), optional=DATA.requests.filter(r=>r.optional), have=R.filter(r=>r.files.length).length, s=DATA.spec;
+  if(!SEL||!DATA.requests.find(r=>r.rid===SEL)) SEL=nextMissing()||R[0].rid;
+  $('#hdr').innerHTML=`<span class="muted">${esc(s.display)}</span><span class="prog"><i style="width:${have/R.length*100}%"></i></span><b>${have}/${R.length}</b>`;
+  $('#main').innerHTML=`
+  <h2><span class="n">1</span>設定 <button onclick="$('#setp').hidden=!$('#setp').hidden">開く・閉じる</button></h2>
+  <div class="panel" id="setp" ${openSettings?'':'hidden'}>
+    <div class="row" style="margin-bottom:8px"><label style="width:110px">表示名</label><input type="text" id="sDisp" value="${esc(s.display)}" style="max-width:260px"></div>
+    <div class="row" style="margin-bottom:8px">
+      <label><input type="checkbox" id="sSide" ${s.side_hair!==false?'checked':''}> 横髪がある</label>
+      <label><input type="checkbox" id="sEars" ${s.human_ears!==false?'checked':''}> 人の耳が見えている</label>
+      <label><input type="checkbox" id="sGreen" ${s.green_in_character?'checked':''}> 髪や服に緑色がある</label>
+      <label><input type="checkbox" id="sV2" ${s.format==='v2'?'checked':''}> まとめて頼む形(枚数が少ない)</label>
+      <label><input type="checkbox" id="sH01" ${s.h01_back?'checked':''}> H01の後ろ髪を使う（v2・R04は任意）</label>
+      <label><input type="checkbox" id="sNorm" ${s.normalize?'checked':''}> 最初に立ち絵を整える(R00)</label>
+    </div>
+    <div class="muted" style="margin:10px 0 6px">頭の飾り・動物の耳(1つずつ別の依頼になります)</div>
+    <div class="acc muted"><span>名前</span><span>左右1組</span><span>種類</span><span>どんな物か(Gemini に渡す説明)</span><span></span></div>
+    <div id="accs">${(s.accessories||[]).map(accRow).join('')}</div>
+    <button onclick="$('#accs').insertAdjacentHTML('beforeend',accRow({}))">＋ 飾りを足す</button>
+    <div class="muted" style="margin:14px 0 6px">揺れもの(体から別にして揺らす物。まとめて頼む形のとき)</div>
+    <div id="sways">${(s.sway||[]).map(swayRow).join('')}</div>
+    <button onclick="$('#sways').insertAdjacentHTML('beforeend',swayRow({}))">＋ 揺れものを足す</button>
+    <div style="margin-top:12px"><button class="main" onclick="saveSpec()">保存して依頼文を作り直す</button></div>
+  </div>
+
+  <h2><span class="n">2</span>パーツを集める <span class="muted" style="font-weight:normal">${have}/${R.length} 枚</span></h2>
+  <div class="panel" style="margin-bottom:12px">
+    ${s.reference_r00&&!R.some(r=>r.rid==='R00'&&r.files.length)?`<p>${esc(s.reference_r00)} R00を登録すると、残りの部品の一括依頼文が表示されます。</p>`:''}
+    ${DATA.batch?`<div class="row" style="margin-bottom:12px"><button class="main" onclick="copyBatch()">未登録の${R.length-have}枚の依頼文をまとめてコピー</button>
+        <span>${R.some(r=>r.rid==='R00'&&!r.files.length)?'画像の添付は不要です。R00から順に各カードに登録してください。':'立ち絵を添付してください。'}　後ろ髪はH01を使います。登録済みのR04があれば優先します。</span></div>`:''}
+    ${DATA.batch?'<div class="muted" style="margin:10px 0">個別に依頼する場合</div>':''}
+    <div class="how">
+      <b>①</b><span>カードを選んで「文をコピー」→ Gemini の<b>新しいチャット</b>に貼る</span>
+      <b>②</b><span>「立ち絵をコピー」→ 同じ入力欄に Ctrl+V(画像を添付)して送る</span>
+      <b>③</b><span>出てきた画像を右クリック →「画像をコピー」→ この画面に戻って <b>Ctrl+V</b>(保存したファイルをカードにドロップしても可)</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini を開く ↗</a>
+      <img src="${fileUrl(CUR,'依頼','立ち絵_緑背景.png')}" draggable="true" title="Gemini へドラッグしても添付できます" style="height:54px;border-radius:6px;border:1px solid var(--line)">
+      <span class="muted">左右が別々に出てきた時などは、同じカードに2枚目も入れてください(全部重ねて使います)。だめな画像は × で外せます。</span>
+    </div>
+  </div>
+  <div class="grid" id="cards">${R.map(card).join('')}</div>
+
+  ${optional.map(r=>`<details ${r.files.length||SEL===r.rid?'open':''}><summary>任意　後ろ髪を差し替える（R04）${r.files.length?'・登録済みのR04を優先':'・H01が合わないときだけ'}</summary>${card(r)}</details>`).join('')}
+  <h2><span class="n">3</span>作る</h2>
+  <div class="panel">
+    <div class="row"><button class="main" id="bBuild" onclick="build()" ${have<R.length?'':''}>作る(30秒ほど)</button>
+    <span class="muted" id="jobmsg">${s.format==='v2'&&have<R.length?'未登録の画像があります。立ち絵を最初に登録してください。':have<R.length?'足りない画像があっても作れます(その部分は無しになります)。R03 顔の土台は必須です。':''}</span></div>
+    <div id="joblog"></div>
+    <div id="qualityPanel">${qualityPanel()}</div>
+    <div class="checks" style="margin-top:12px">${DATA.checks.map(f=>`<img src="${fileUrl(CUR,'out',f)}?t=${Date.now()}" onclick="zoom(this.src)" style="cursor:zoom-in">`).join('')}</div>
+    ${DATA.report?`<details><summary>レポート(report.md)</summary><pre id="reportText">${esc(DATA.report)}</pre></details>`:''}
+  </div>
+
+  <h2><span class="n">4</span>Unity に入れる</h2>
+  <div class="panel">
+    <div class="row"><label>Unity プロジェクトのフォルダ</label><input type="text" id="proj" style="flex:1;min-width:300px"></div>
+    <div class="row" style="margin-top:8px"><button class="main" onclick="install()" ${DATA.report?'':'disabled'}>Assets/LD/${esc(s.name)}/ にコピー</button>
+    <span class="muted">Unity の対象シーンで「LD &gt; 1〜11 一括セットアップ」。新規は先に「0 シーンを作る」。</span></div>
+  </div>`;
+  api('/api/chars').then(j=>{ if($('#proj')) $('#proj').value=j.settings.unity_project||'' });
+  bindCards();
+}
+function swayRow(w){
+  return `<div class="acc"><input type="text" class="wL" value="${esc(w.label||'')}" placeholder="例: スカート">
+   <span></span>
+   <select class="wK"><option value="tie" ${w.part==='tie'?'selected':''}>ネクタイ・リボン型(先がよく揺れる)</option><option value="skirt" ${w.part==='skirt'?'selected':''}>スカート型(裾が揺れる)</option></select>
+   <input type="text" class="wD" value="${esc(w.desc||'')}" placeholder="例: 黒いネクタイ。上端は胸の飾りの下で切る">
+   <button onclick="this.parentNode.remove()">×</button></div>`;
+}
+function accRow(a){
+  return `<div class="acc"><input type="text" class="aL" value="${esc(a.label||'')}" placeholder="例: 猫耳">
+   <label style="text-align:center"><input type="checkbox" class="aP" ${a.pair?'checked':''}></label>
+   <select class="aK"><option value="">ふつうの飾り</option><option value="kemomimi" ${a.kind==='kemomimi'?'selected':''}>動物の耳(動く)</option></select>
+   <input type="text" class="aD" value="${esc(a.desc||'')}" placeholder="例: 頭の上の三角の耳。内側のピンクも含める">
+   <button onclick="this.parentNode.remove()">×</button></div>`;
+}
+async function saveSpec(){
+  const acc=[...document.querySelectorAll('#accs .acc')].map(r=>({label:r.querySelector('.aL').value.trim(),pair:r.querySelector('.aP').checked,
+     kind:r.querySelector('.aK').value,part:r.querySelector('.aK').value==='kemomimi'?'ear':'acc',desc:r.querySelector('.aD').value.trim()}));
+  try{ await api('/api/spec/'+CUR,{spec:{display:$('#sDisp').value.trim(),side_hair:$('#sSide').checked,human_ears:$('#sEars').checked,green_in_character:$('#sGreen').checked,format:$('#sV2').checked?'v2':'',normalize:$('#sNorm').checked,h01_back:$('#sH01').checked,accessories:acc,sway:[...document.querySelectorAll('#sways .acc')].map(r=>({label:r.querySelector('.wL').value.trim(),part:r.querySelector('.wK').value,desc:r.querySelector('.wD').value.trim()}))}});
+       toast('保存しました。依頼文を作り直しました'); openChar(CUR); }catch(e){toast(e.message)}
+}
+function card(r){
+  return `<div class="card ${r.rid===SEL?'sel':''} ${r.files.length?'done':''}" data-rid="${r.rid}">
+   <span class="badge ${r.files.length?'ok':'no'}">${r.files.length?'✓ '+r.files.length+'枚':'まだ'}</span>
+   <div class="t"><span class="rid">${r.rid}</span>${esc(r.title)}</div>
+   <div class="muted">${esc(r.purpose)}</div>
+   <div class="row"><button onclick="copyText('${r.rid}',event)">文をコピー</button><button onclick="copyImg(event)">立ち絵をコピー</button>
+     <details style="flex:1" onclick="event.stopPropagation()"><summary class="muted">文を見る</summary><pre style="max-height:200px">${esc(r.text)}</pre></details></div>
+   ${r.files.length?`<div class="thumbs">${r.files.map(f=>`<div class="thumb"><img loading="lazy" src="/api/preview/${CUR}/${r.rid}/${encodeURIComponent(f)}" onclick="zoom(this.src,event)" title="緑を抜いて、元絵(グレー)に重ねたもの"><button class="x" onclick="removeFile('${esc(f)}',event)">×</button><div class="fn">${esc(f)}</div></div>`).join('')}</div>`:''}
+   <div class="drop">${r.rid===SEL?'ここに Ctrl+V で貼る / ドロップ':'クリックで選ぶ'}</div>
+   ${r.check&&r.check.length?`<ul class="chk">${r.check.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
+  </div>`;
+}
+function bindCards(){
+  document.querySelectorAll('.card').forEach(c=>{
+    c.onclick=()=>{SEL=c.dataset.rid;document.querySelectorAll('.card').forEach(x=>{x.classList.toggle('sel',x===c);x.querySelector('.drop').textContent=x===c?'ここに Ctrl+V で貼る / ドロップ':'クリックで選ぶ'})};
+    c.ondragover=e=>{e.preventDefault();c.classList.add('drag')};
+    c.ondragleave=()=>c.classList.remove('drag');
+    c.ondrop=e=>{e.preventDefault();c.classList.remove('drag');SEL=c.dataset.rid;uploadFiles(c.dataset.rid,[...e.dataTransfer.files])};
+    c.querySelector('.drop').ondblclick=e=>{e.stopPropagation();pick(f=>uploadFiles(c.dataset.rid,f))};
+  });
+}
+async function uploadFiles(rid,files){
+  files=files.filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));
+  if(!files.length) return toast('PNG / JPEG / WebP の画像を入れてください');
+  for(const f of files){ try{ await api(`/api/upload/${CUR}/${rid}`,{image:await readAsDataURL(f)}) }catch(e){ return toast(e.message) } }
+  toast(`${rid} に入れました`);
+  const wasMissing=!DATA.requests.find(r=>r.rid===rid).files.length;
+  DATA=await charInfo(CUR);
+  if(wasMissing){ const n=nextMissing(); if(n) SEL=n; }
+  const y=window.scrollY; render(); window.scrollTo(0,y); loadChars();
+}
+async function removeFile(f,e){ e.stopPropagation(); try{ await api(`/api/remove/${CUR}/${encodeURIComponent(f)}`,{}); toast('外しました(gemini/_使わない/ に移動)'); DATA=await charInfo(CUR); const y=window.scrollY; render(); window.scrollTo(0,y); loadChars(); }catch(err){toast(err.message)} }
+document.addEventListener('paste',e=>{
+  if(!CUR||!SEL||(e.target.matches&&e.target.matches('input,textarea'))) return;
+  const fs=[...e.clipboardData.items].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
+  if(!fs.length) return toast('クリップボードに画像がありません(Gemini の画像を右クリック →「画像をコピー」)');
+  e.preventDefault(); uploadFiles(SEL,fs);
+});
+async function copyBatch(){
+  try{ await navigator.clipboard.writeText(DATA.batch); toast('未登録分の依頼文をコピーしました') }
+  catch(err){ toast('コピーできませんでした '+err.message) }
+}
+async function copyText(rid,e){ e.stopPropagation(); const r=DATA.requests.find(r=>r.rid===rid);
+  try{ await navigator.clipboard.writeText(r.text); toast(`${rid} の文をコピーしました`) }catch(err){ toast('コピーできませんでした: '+err.message) } }
+async function copyImg(e){ e.stopPropagation();
+  try{ const blob=fetch(fileUrl(CUR,'依頼','立ち絵_緑背景.png')).then(r=>r.blob());
+       await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); toast('緑背景の立ち絵をコピーしました') }
+  catch(err){ toast('画像のコピーができないブラウザです。上の小さい立ち絵を Gemini へドラッグしてください') } }
+function zoom(src,e){ if(e)e.stopPropagation(); $('#modalimg').src=src; $('#modal').classList.add('on') }
+
+// ------------------------------------------------ 作る / Unity
+async function build(){
+  try{ const j=await api('/api/build/'+CUR,{}); if(!j.started) toast('もう作っています'); pollJob(); }catch(e){toast(e.message)}
+}
+function pollJob(){
+  clearInterval(POLL); const t0=Date.now(); $('#bBuild').disabled=true;
+  POLL=setInterval(async()=>{
+    const j=await api('/api/job/'+CUR).catch(()=>null); if(!j) return;
+    if(j.running){ $('#jobmsg').textContent=`作っています… ${Math.round((Date.now()-t0)/1000)} 秒`; return; }
+    clearInterval(POLL);
+    if(j.ok){ toast(`できました(${j.sec} 秒)`); DATA=await charInfo(CUR); render(); loadChars(); $('#jobmsg').textContent=`できました(${j.sec} 秒)。下の確認画像を見てください。`; }
+    else { $('#bBuild').disabled=false; $('#jobmsg').textContent='止まりました。下のログを見てください。'; $('#joblog').innerHTML=`<pre>${esc(j.log)}</pre>`; }
+  },1000);
+}
+async function install(){
+  try{ const j=await api('/api/install/'+CUR,{project:$('#proj').value.trim()}); toast('Unity にコピーしました'); $('#joblog').innerHTML=`<pre>${esc(j.log)}</pre>`; }catch(e){toast(e.message)}
+}
+loadChars().then(j=>{ if(j.chars.length===1) openChar(j.chars[0].name) });
+</script>
+</body>
+</html>

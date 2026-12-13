@@ -1,0 +1,84 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    441.63831018518516,
+    126.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    429.35137385512076,
+    76.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  }
+ ],
+ "ears": [],
+ "chest": {
+  "L": [
+   409.56,
+   342.8
+  ],
+  "R": [
+   452.44,
+   342.8
+  ],
+  "armL": [
+   370.7,
+   376.3
+  ],
+  "armR": [
+   491.3,
+   376.3
+  ],
+  "note": "推定。Sceneで動かして合わせる"
+ },
+ "canvas": [
+  864,
+  1152
+ ],
+ "shadows": [
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   413.0,
+   208.68
+  ],
+  "neck": [
+   413.0,
+   157.18
+  ],
+  "head": [
+   413.0,
+   147.91
+  ],
+  "face": [
+   413.0,
+   102.5
+  ]
+ },
+ "sway": [],
+ "elbows": []
+}

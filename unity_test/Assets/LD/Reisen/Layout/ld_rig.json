@@ -1,0 +1,164 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    509.9375,
+    435.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    390.0658773527626,
+    435.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    429.07679324894514,
+    332.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_side_L",
+   "pivot": [
+    345.5,
+    396.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 1.3
+  },
+  {
+   "name": "hair_side_R",
+   "pivot": [
+    514.6376021798366,
+    396.0
+   ],
+   "amb": 2.0,
+   "grav": 0.45,
+   "inertia": 0.05,
+   "phase": 2.6
+  }
+ ],
+ "ears": [
+  "ear_L",
+  "ear_R"
+ ],
+ "chest": {
+  "L": [
+   351.9117647058824,
+   656.9632352941177
+  ],
+  "R": [
+   511.0827067669173,
+   656.9097744360902
+  ],
+  "armL": [
+   309.0,
+   661
+  ],
+  "armR": [
+   553.0,
+   661
+  ],
+  "note": "腕の目印は上腕。前腕は肘支点で回転。"
+ },
+ "canvas": [
+  864,
+  1152
+ ],
+ "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   432.5,
+   834.8
+  ],
+  "neck": [
+   432.5,
+   496.06
+  ],
+  "head": [
+   432.5,
+   473.47
+  ],
+  "face": [
+   432.5,
+   356.5
+  ]
+ },
+ "sway": [
+  {
+   "name": "sway_tie",
+   "anchor": [
+    431.5,
+    522
+   ],
+   "length": 280,
+   "kind": "tie",
+   "amp": 4.0
+  },
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    432.0,
+    840.56
+   ],
+   "length": 288,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ],
+ "elbows": [
+  {
+   "name": "forearm_L",
+   "pivot": [
+    284,
+    783
+   ],
+   "side": 1
+  },
+  {
+   "name": "forearm_R",
+   "pivot": [
+    578,
+    783
+   ],
+   "side": -1
+  }
+ ]
+}

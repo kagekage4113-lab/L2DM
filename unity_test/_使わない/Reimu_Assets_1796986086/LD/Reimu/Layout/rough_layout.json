@@ -1,0 +1,321 @@
+{
+ "canvasW": 864,
+ "canvasH": 1152,
+ "items": [
+  {
+   "name": "eye_white_L",
+   "png": "eye_white_L",
+   "x": 341,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 13,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_iris_L",
+   "png": "eye_iris_L",
+   "x": 341,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 14,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lash_L",
+   "png": "eye_lash_L",
+   "x": 341,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 16,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lower_L",
+   "png": "eye_lower_L",
+   "x": 341,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 15,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_white_R",
+   "png": "eye_white_R",
+   "x": 449,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 13,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_iris_R",
+   "png": "eye_iris_R",
+   "x": 449,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 14,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lash_R",
+   "png": "eye_lash_R",
+   "x": 449,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 16,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_lower_R",
+   "png": "eye_lower_R",
+   "x": 449,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 15,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "eye_crease_R",
+   "png": "eye_crease_R",
+   "x": 449,
+   "y": 285,
+   "scale": 1.0,
+   "flip": false,
+   "order": 15,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "brow_L",
+   "png": "brow_L",
+   "x": 359,
+   "y": 255,
+   "scale": 1.0,
+   "flip": false,
+   "order": 17,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "brow_R",
+   "png": "brow_R",
+   "x": 453,
+   "y": 255,
+   "scale": 1.0,
+   "flip": false,
+   "order": 17,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "mouth",
+   "png": "mouth_closed",
+   "x": 409,
+   "y": 369,
+   "scale": 1.0,
+   "flip": false,
+   "order": 14,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "body",
+   "png": "body",
+   "x": 154,
+   "y": 418,
+   "scale": 1.0,
+   "flip": false,
+   "order": 10,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "neck",
+   "png": "neck",
+   "x": 394,
+   "y": 338,
+   "scale": 1.0,
+   "flip": false,
+   "order": 9,
+   "active": true,
+   "parent": "neck"
+  },
+  {
+   "name": "face_base",
+   "png": "face_base",
+   "x": 335,
+   "y": 135,
+   "scale": 1.0,
+   "flip": false,
+   "order": 12,
+   "active": true,
+   "parent": "face"
+  },
+  {
+   "name": "hair_back",
+   "png": "hair_back",
+   "x": 269,
+   "y": 132,
+   "scale": 1.0,
+   "flip": false,
+   "order": 5,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_side_L",
+   "png": "hair_side_L",
+   "x": 296,
+   "y": 132,
+   "scale": 1.0,
+   "flip": false,
+   "order": 18,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_side_R",
+   "png": "hair_side_R",
+   "x": 434,
+   "y": 132,
+   "scale": 1.0,
+   "flip": false,
+   "order": 18,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "acc",
+   "png": "acc",
+   "x": 222,
+   "y": 76,
+   "scale": 1.0,
+   "flip": false,
+   "order": 19,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "collar_back",
+   "png": "collar_back",
+   "x": 391,
+   "y": 413,
+   "scale": 1.0,
+   "flip": false,
+   "order": 7,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_tie",
+   "png": "sway_tie",
+   "x": 380,
+   "y": 489,
+   "scale": 1.0,
+   "flip": false,
+   "order": 11,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_skirt",
+   "png": "sway_skirt",
+   "x": 199,
+   "y": 741,
+   "scale": 1.0,
+   "flip": false,
+   "order": 11,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "skirt_inside",
+   "png": "skirt_inside",
+   "x": 206,
+   "y": 748,
+   "scale": 1.0,
+   "flip": false,
+   "order": 8,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "body_front",
+   "png": "body_front",
+   "x": 155,
+   "y": 490,
+   "scale": 1.0,
+   "flip": false,
+   "order": 12,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "hair_front_base",
+   "png": "hair_front_base",
+   "x": 296,
+   "y": 133,
+   "scale": 1.0,
+   "flip": false,
+   "order": 21,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_front_1",
+   "png": "hair_front_1",
+   "x": 296,
+   "y": 238,
+   "scale": 1.0,
+   "flip": false,
+   "order": 22,
+   "active": true,
+   "parent": "head"
+  },
+  {
+   "name": "hair_front_2",
+   "png": "hair_front_2",
+   "x": 396,
+   "y": 238,
+   "scale": 1.0,
+   "flip": false,
+   "order": 22,
+   "active": true,
+   "parent": "head"
+  }
+ ],
+ "pivots": {
+  "body": [
+   434.0,
+   780.9
+  ],
+  "neck": [
+   434.0,
+   437.04
+  ],
+  "head": [
+   434.0,
+   411.48
+  ],
+  "face": [
+   434.0,
+   279.0
+  ]
+ }
+}
