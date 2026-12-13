@@ -1,5 +1,6 @@
 // つまんで揺らすテスト: Play 中に、マウスの左ボタンで髪・スカート・ネクタイ・胸をつまんで、ドラッグして離すと揺れる。
-// 揺れの強さや戻り方を、自分の手で確かめるための道具。Avatar_LD に付ける(LD メニュー「9 つまんで揺らす」)。
+// 揺れの強さや戻り方を、自分の手で確かめるための道具。
+// 網目の布(LDMeshCloth)は、押したところのいちばん近い点をつまんで、ドラッグで持ち上げる・引っぱる(離すと戻る)。Avatar_LD に付ける(LD メニュー「9 つまんで揺らす」)。
 using UnityEngine;
 
 namespace Openeko
@@ -11,12 +12,15 @@ namespace Openeko
         [LDLabel("揺れもの(スカート・ネクタイ)の強さ")] public float swayGain = 400f;
         [LDLabel("胸の強さ")] public float chestGain = 12f;
         [LDLabel("つまめる範囲の広さ(絵の単位。1=100px)。近いほど強く、遠いほど弱く揺れる")] public float reach = 0.5f;
+        [LDLabel("網目の布(スカートなど)をつまんで持ち上げる")] public bool pinchCloth = true;
+        [LDLabel("網目の布をつまめる距離(絵の単位。1=100px)")] public float pinchReach = 0.3f;
         [LDLabel("ポインターを出す")] public bool showPointer = true;
         [LDLabel("ポインターの色")] public Color pointerColor = new Color(1f, 0.35f, 0.3f, 0.9f);
 
         Camera cam; Vector3 last; bool dragging;
         OpenekoHair[] hairs;
         OpenekoCloth[] clothes;
+        LDMeshCloth[] meshCloths; LDMeshCloth held;
         LDSwayBend[] sways; OpenekoMotion motion; OpenekoSoftBody soft; LineRenderer ring;
 
         void Start()
@@ -24,6 +28,7 @@ namespace Openeko
             cam = Camera.main;
             hairs = GetComponentsInChildren<OpenekoHair>(true);
             clothes = GetComponentsInChildren<OpenekoCloth>(true);
+            meshCloths = GetComponentsInChildren<LDMeshCloth>(true);
             sways = GetComponentsInChildren<LDSwayBend>(true);
             motion = GetComponent<OpenekoMotion>();
             soft = GetComponentInChildren<OpenekoSoftBody>(true);
@@ -52,8 +57,9 @@ namespace Openeko
             if (cam == null) cam = Camera.main;
             if (!on || cam == null) { if (ring) ring.enabled = false; return; }
             var p = Mouse();
-            if (Input.GetMouseButtonDown(0)) { dragging = true; last = p; }
-            if (Input.GetMouseButtonUp(0)) dragging = false;
+            if (Input.GetMouseButtonDown(0)) { dragging = true; last = p; held = pinchCloth ? GrabCloth(p) : null; }
+            if (Input.GetMouseButtonUp(0)) { dragging = false; if (held) held.Release(); held = null; }
+            if (held && dragging) held.MoveGrab(p);
             if (ring)
             {
                 ring.enabled = showPointer; ring.startColor = ring.endColor = dragging ? pointerColor : new Color(pointerColor.r, pointerColor.g, pointerColor.b, 0.35f);
@@ -75,8 +81,27 @@ namespace Openeko
             return Vector2.ClampMagnitude((Vector2)delta * (weight * gain), length * 6f);
         }
 
+        // いちばん近い網目の布をつまむ(近さが同じなら手前に描く方)
+        LDMeshCloth GrabCloth(Vector3 p)
+        {
+            LDMeshCloth best = null; float bd = float.PositiveInfinity; int bo = int.MinValue;
+            foreach (var c in meshCloths)
+            {
+                if (!c || !c.enabled || !c.IsRunning) continue;
+                var r = c.GetComponent<SpriteRenderer>();
+                if (!r || !r.enabled) continue;
+                float d = c.DistanceTo(p);
+                if (d > pinchReach) continue;
+                int order = r.sortingOrder;
+                if (d < bd - 1e-4f || (Mathf.Abs(d - bd) <= 1e-4f && order > bo)) { best = c; bd = d; bo = order; }
+            }
+            if (best && best.Grab(p, pinchReach)) return best;
+            return null;
+        }
+
         void Drag(Vector3 p, Vector3 d, float dt)
         {
+            if (held) return;    // 布をつまんでいる間は、ほかの揺れものを揺らさない
             foreach (var hair in hairs)
                 if (hair && hair.IsRunning)
                     hair.Poke(Impulse(hair, p, d, reach, hairGain / 12f, hair.LengthWorld));

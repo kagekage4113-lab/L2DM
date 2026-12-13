@@ -54,6 +54,13 @@ public static class LDMeshClothSetup
             var sr = part.GetComponent<SpriteRenderer>();
             if (!sr) { log.Add(kv.Key + ": 絵(SpriteRenderer)がありません"); continue; }
             if (part.GetComponent<OpenekoHair>()) { log.Add(kv.Key + ": 髪として動いている部品なので入れませんでした"); continue; }
+            // 「LD > 8 揺れもの」と同じく、Assets/LD/ の部品の絵は透明度を読めるようにする(絵が同じかの確認と、かたまりの見分けに使う)
+            if (sr.sprite && sr.sprite.texture && !sr.sprite.texture.isReadable)
+            {
+                string path = AssetDatabase.GetAssetPath(sr.sprite);
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer && path.StartsWith("Assets/LD/")) { importer.isReadable = true; importer.SaveAndReimport(); }
+            }
             string reason, note = null;
             var d = LDMeshClothData.Parse(kv.Value, out reason);
             if (d != null) reason = d.Check(sr.sprite, out note);

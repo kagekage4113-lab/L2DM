@@ -1,0 +1,5 @@
+namespace Openeko { using UnityEngine;
+  public class OpenekoMotion : MonoBehaviour { public HairItem[] hair; }
+  public class HairItem { public Transform pivot; public float angle; }
+  public class OpenekoSoftBody : MonoBehaviour { public Transform chestL, chestR; public float radius; public void Bounce(float f){} }
+}

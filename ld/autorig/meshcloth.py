@@ -1,0 +1,405 @@
+"""つまめる布(網目の布)。Unity の LDMeshCloth.cs と同じ計算を Python に写したもの(確かめる用)。
+
+今の OpenekoCloth は、網の点がそれぞれ「元の形へ戻るばね(行き過ぎて戻る)」で引かれ、つまむと全体に速さを
+足すだけなので、触るとプリンのように全体がぷるんと揺れる。ここでは次のようにする:
+
+  1) 絵の上の四角い網(透明なマスは使わない)の点どうしを、縦横・ななめ・1 つとばしでつなぐ。
+     つなぎは「元の長さより伸びない」だけを守る(縮むのは自由 = 布はたるむ・寄る)。
+     縮みを許すので、どこから動かしても元の形へまっすぐ戻れる(途中で折れたまま固まる形が無い)。
+  2) 点を動かすのは、重さ・体の動きの反動・指 と、元の形へ戻る「行き過ぎないばね」(臨界より強く止める)。
+  3) 腰(肩)の固定線より上は体と一緒に動く。固定線の下は、少しの幅でなじませる。
+  4) 固定点からの「引きひも」: 自由な点は、同じ絵のかたまりの固定点から、元の距離より遠くへは垂れない。
+  5) つまむ: いちばん近い点を指に合わせ、まわりの点(指の腹の広さ。絵の幅に対する割合)も距離に応じて
+     指について来る。裾をつまんで上げると、裾が弧を描いて持ち上がり、上の布は寄ってたるむ。
+  6) 透明なすき間をはさんだ別の絵のかたまり(左右に分かれたケープなど)どうしはつながない。
+  7) 描く順番: 元より上へ持ち上がった三角形ほど手前に描く(めくれた裾が上に来る)。
+
+キャラ名や部品名では分けない。固定線と中心の x は、形の解析(skirt.py / shoulder.py)の結果を JSON で渡す。
+座標は部品のローカル(Unity と同じ、上が +Y。100px = 1)。つなぎの直し方は、左右の順番で結果が変わらない
+ように、すべてのつなぎを同時に直して平均する(Jacobi)。
+"""
+import math
+
+import numpy as np
+
+VERSION = 1
+
+
+class Settings:
+    """Inspector で触れる値(LDMeshCloth.cs と同じ名前・同じ初期値)。"""
+
+    def __init__(self):
+        self.gravity = 25.0           # 重さ(下へ引く強さ。ローカル単位/秒²。100px = 1)
+        self.motion_gain = 1.0        # 体の動きの伝わり方(1 = 物理どおり。0 = 体にぴったりついて行く)
+        self.air_drag = 2.5           # 空気の抵抗(1 秒あたり。大きいほど、ふわっと・すぐ止まる)
+        self.wind = 2.0               # 風の強さ(横へ押す強さ。ローカル単位/秒²。0 = 風なし)
+        self.wind_speed = 1.0         # 風の移り変わりの速さ(1 = ふつう)
+        self.wind_wave = 1.5          # 風の波の細かさ(絵の幅にいくつ波があるか。大きいほど裾が細かく波打つ)
+        self.stretch = 1.0            # 縦横の伸びにくさ(1 = 伸びない)
+        self.shear = 0.5              # ななめの伸びにくさ
+        self.bend = 0.08              # 1 つとばしの伸びにくさ(折れ目の付きにくさ)
+        self.tether = 1.0             # 固定点からの引きひも(1 = 元の距離より遠くへは垂れない。0 = 使わない)
+        self.restore_seconds = 1.0    # 元の形へ戻る速さ(秒。0 = 戻さない)
+        self.restore_damping = 1.2    # 元の形へ戻るときの止まり方(1 以上 = 行き過ぎない。プリンのように揺れない)
+        self.grab_radius = 0.2        # つまんだ時に一緒について来る範囲(絵の幅に対する割合。指の腹の広さ)
+        self.pin_fade = 0.06          # 固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)
+        self.settle_seconds = 2.0     # 作った直後に、重さで落ち着かせる時間(秒)。落ち着いた形を「描いた形」として見せる
+        self.substeps = 10            # 1 フレームを何回に分けて計算するか
+        self.iterations = 6           # つなぎを直すくり返し回数
+        self.relax = 1.5              # 直しの強め(1〜1.9。大きいほど早く伸びが消える)
+        self.max_speed = 40.0         # 点の速さの上限(ローカル単位/秒。暴れ防止)
+        self.quiet_speed = 0.05       # この速さ(ローカル単位/秒)より遅い状態が続いたら「止まった」とみなす
+        self.quiet_seconds = 0.3      # 止まったとみなすまでの時間(秒)
+        self.snap_seconds = 0.4       # 止まった後、描いた形へすべるように戻る速さ(秒。計算の小さな行き詰まりを残さない)
+        self.alpha_threshold = 0.1    # 不透明とみなす境目
+        self.min_part_share = 0.02    # これより小さい絵のかたまり(全体の画素に対する割合)は、かたまりとして数えない
+
+
+def label_parts(mask, min_share=0.02):
+    """絵のかたまり(上下左右でつながった不透明な画素)に番号をつける。小さすぎるかたまりは -1。
+    Unity でも同じ手順(上の行から、左から順に、4 方向の塗りつぶし)。mask は上が行 0。"""
+    H, W = mask.shape
+    lab = np.full((H, W), -1, np.int32)
+    sizes = []
+    for y0 in range(H):
+        for x0 in np.flatnonzero(mask[y0] & (lab[y0] < 0)):
+            if lab[y0, x0] >= 0:
+                continue
+            k = len(sizes); n = 0
+            stack = [(y0, int(x0))]; lab[y0, x0] = k
+            while stack:
+                y, x = stack.pop(); n += 1
+                for yy, xx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                    if 0 <= yy < H and 0 <= xx < W and mask[yy, xx] and lab[yy, xx] < 0:
+                        lab[yy, xx] = k; stack.append((yy, xx))
+            sizes.append(n)
+    total = max(1, sum(sizes))
+    small = [k for k, n in enumerate(sizes) if n < min_share * total]
+    if small:
+        lab[np.isin(lab, small)] = -1
+    return lab
+
+
+def _smoothstep(e0, e1, x):
+    t = min(1.0, max(0.0, (x - e0) / max(1e-9, e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
+class MeshCloth:
+    def __init__(self, sm, center_x_img, fixed_lines, settings=None):
+        """sm: unity_port.SpriteMesh(上が根元、四角い網)。center_x_img: 体の中心の x(画像 px。今は図と記録だけに使う)。
+        fixed_lines: 固定線のリスト。各線は (K, 2) の画像 px(左上原点・下が +Y)。線より上は固定。
+        空なら sm.along(根元からの割合)が 0.06 以下を固定にする。"""
+        self.s = s = settings or Settings()
+        self.sm = sm
+        W, H = sm.w, sm.h
+        C, R = sm.cols, sm.rows
+        n = (C + 1) * (R + 1)
+        self.n = n
+        self.center_x_img = float(center_x_img)
+        # 点の画像 px(左上原点)
+        self.img = np.zeros((n, 2))
+        for j in range(R + 1):
+            for i in range(C + 1):
+                self.img[sm.index(i, j)] = (W * i / C, H - H * j / R)
+        # 描くマス(三角形)と、使う点。マスは三角形 2 枚ずつ(最初の頂点 = マスの左下)
+        self.tris = np.asarray(sm.tris, int).reshape(-1, 3)
+        active = np.zeros(n, bool)
+        active[self.tris.ravel()] = True
+        self.active = active
+        cells = []
+        for t in range(0, len(self.tris), 2):
+            a = int(self.tris[t, 0])
+            cells.append((a % (C + 1), a // (C + 1)))
+        self.cells = cells
+        rest = np.asarray(sm.rest, float)[:, :2].copy()
+        self.rest = rest
+        # 固定の重み(1 = 固定、0 = 自由)
+        fade = max(1e-6, s.pin_fade * H)
+        pin = np.zeros(n)
+        lines = []
+        for L in fixed_lines or []:
+            L = np.asarray(L, float)
+            lines.append(L[np.argsort(L[:, 0], kind='stable')])
+        if lines:
+            for v in range(n):
+                x, y = self.img[v]
+                best = None
+                for L in lines:
+                    if x < L[0, 0] - 1e-6 or x > L[-1, 0] + 1e-6:
+                        continue
+                    d = y - float(np.interp(x, L[:, 0], L[:, 1]))
+                    best = d if best is None else min(best, d)
+                if best is None:
+                    continue
+                pin[v] = 1.0 if best <= 0 else 1.0 - _smoothstep(0.0, fade, best)
+        else:
+            for v in range(n):
+                t = sm.along[v]
+                pin[v] = 1.0 if t <= 0.06 else 1.0 - _smoothstep(0.06, 0.21, t)
+        pin[~active] = 1.0                                     # 描かない点は体と一緒に動く
+        self.pin = pin
+        self.inv = 1.0 - pin
+        # 絵のかたまりの番号(点ごと): 点のまわり(マス 1 つ分)でいちばん近い不透明な画素のかたまり
+        thr = max(1, min(254, int(round(s.alpha_threshold * 255))))
+        lab = label_parts(np.asarray(sm.pix, np.uint8)[::-1] >= thr, s.min_part_share)
+        rx, ry = W / C, H / R
+        vlab = np.full(n, -1)
+        for v in np.flatnonzero(active):
+            x, y = self.img[v]
+            xa, xb = max(0, int(x - rx)), min(W, int(x + rx) + 1)
+            ya, yb = max(0, int(y - ry)), min(H, int(y + ry) + 1)
+            win = lab[ya:yb, xa:xb]
+            ys, xs = np.nonzero(win >= 0)
+            if ys.size:
+                d = (xs + xa + 0.5 - x) ** 2 + (ys + ya + 0.5 - y) ** 2
+                k = int(np.argmin(d))
+                vlab[v] = win[ys[k], xs[k]]
+        self.vlab = vlab
+        # つなぎ(a < b、kind 0 = 縦横、1 = ななめ、2 = 1 つとばし)。別のかたまりどうしはつながない
+        cellset = set(cells)
+        keys = set()
+
+        def add(a, b, k):
+            if vlab[a] >= 0 and vlab[b] >= 0 and vlab[a] != vlab[b]:
+                return
+            keys.add((min(a, b), max(a, b), k))
+        for (i, j) in cells:
+            a, b, c, d = sm.index(i, j), sm.index(i + 1, j), sm.index(i, j + 1), sm.index(i + 1, j + 1)
+            add(a, b, 0); add(c, d, 0); add(a, c, 0); add(b, d, 0)
+            add(a, d, 1); add(b, c, 1)
+        for (i, j) in cells:
+            if (i + 1, j) in cellset:
+                add(sm.index(i, j), sm.index(i + 2, j), 2); add(sm.index(i, j + 1), sm.index(i + 2, j + 1), 2)
+            if (i, j + 1) in cellset:
+                add(sm.index(i, j), sm.index(i, j + 2), 2); add(sm.index(i + 1, j), sm.index(i + 1, j + 2), 2)
+        links = sorted(keys)
+        self.links = np.array([(a, b) for a, b, _ in links], int).reshape(-1, 2)
+        self.kind = np.array([k for _, _, k in links], int)
+        self.rest_len = np.linalg.norm(rest[self.links[:, 1]] - rest[self.links[:, 0]], axis=1)
+        # 引きひも: 自由な点ごとに、同じかたまりの固定点のうち、同じ列(無ければいちばん近い)の点へ。
+        # 同じ距離の点が複数あれば全部へ(左右反転しても同じになるように)
+        fixed_idx = np.flatnonzero(active & (pin >= 1.0))
+        tv, tt, tl = [], [], []
+        for v in range(n):
+            if not active[v] or pin[v] >= 1.0 or fixed_idx.size == 0:
+                continue
+            pool = fixed_idx
+            if vlab[v] >= 0:
+                same = pool[vlab[pool] == vlab[v]]
+                if same.size:
+                    pool = same
+            col = pool[(pool % (C + 1)) == (v % (C + 1))]
+            cand = col if col.size else pool
+            d = np.linalg.norm(rest[cand] - rest[v], axis=1)
+            for k in np.flatnonzero(d <= d.min() + 1e-9):
+                tv.append(v); tt.append(int(cand[k])); tl.append(float(d[k]))
+        self.tether_v = np.array(tv, int); self.tether_t = np.array(tt, int); self.tether_len = np.array(tl)
+        self.length_local = max(1e-4, float(rest[active, 1].max() - rest[active, 1].min())) if active.any() else 1e-4
+        # 状態
+        self.grab = -1; self.grab_xy = None; self.grab_w = None
+        self.quiet_time = 0.0
+        self.time = 0.0
+        self.xn = self.img[:, 0] / max(1.0, W)                  # 横の位置(0〜1。風の波に使う)
+        self.home = rest.copy()
+        self.p = rest.copy(); self.q = rest.copy()
+        self._settling = True
+        for _ in range(int(round(max(0.0, s.settle_seconds) * 60))):
+            self.step(1 / 60)
+        self._settling = False
+        self.home = self.p.copy()
+        self.reset()
+
+    # ---- 見せる位置: 描いた形 + (今 − 落ち着いた形)。止まっていれば描いた形のまま
+    def shown(self):
+        return self.rest + (self.p - self.home)
+
+    def reset(self):
+        self.p = self.home.copy(); self.q = self.home.copy()
+        self.grab = -1; self.grab_xy = None; self.quiet_time = 0.0
+
+    # ---- つまむ
+    def grab_nearest(self, xy_local, reach):
+        d = np.linalg.norm(self.shown() - np.asarray(xy_local, float), axis=1)
+        d[self.inv <= 1e-6] = np.inf
+        v = int(np.argmin(d))
+        if not np.isfinite(d[v]) or d[v] > reach:
+            return -1
+        self.grab = v
+        Rg = max(1e-6, self.s.grab_radius * self.sm.w / self.sm.ppu)
+        t = np.clip(np.linalg.norm(self.rest - self.rest[v], axis=1) / Rg, 0.0, 1.0)
+        w = (1.0 - t * t * (3 - 2 * t)) * self.inv
+        w[v] = 1.0
+        self.grab_w = w
+        self.grab_base = self.p.copy()
+        self.grab_start = self.p[v].copy()
+        self.move_grab(self.shown()[v])
+        return v
+
+    def move_grab(self, xy_local):
+        """指の位置(見えている位置で)。"""
+        if self.grab >= 0:
+            self.grab_xy = np.asarray(xy_local, float) - (self.rest[self.grab] - self.home[self.grab])
+            self.quiet_time = 0.0
+
+    def release(self):
+        self.grab = -1; self.grab_xy = None
+
+    def _hold(self):
+        if self.grab < 0:
+            return
+        tgt = self.grab_base + (self.grab_xy - self.grab_start)
+        self.p += (tgt - self.p) * self.grab_w[:, None]
+        self.p[self.grab] = self.grab_xy
+
+    # ---- つなぎを直す(Jacobi。伸びた時だけ。平均の数え方は伸び縮みで変えない)
+    def _project(self):
+        s = self.s
+        p = self.p
+        a, b = self.links[:, 0], self.links[:, 1]
+        wa, wb = self.inv[a], self.inv[b]
+        k = np.where(self.kind == 0, s.stretch, np.where(self.kind == 1, s.shear, s.bend))
+        d = p[b] - p[a]
+        L = np.linalg.norm(d, axis=1)
+        ws = wa + wb
+        use = (L > 1e-9) & (ws > 0) & (k > 0)
+        on = use & (L > self.rest_len)
+        c = np.zeros_like(L)
+        c[on] = (L[on] - self.rest_len[on]) / L[on] * k[on] / ws[on]
+        corr = d * c[:, None]
+        acc = np.zeros_like(p); cnt = np.zeros(len(p))
+        np.add.at(acc, a, corr * wa[:, None]); np.add.at(acc, b, -corr * wb[:, None])
+        np.add.at(cnt, a, (use & (wa > 0)).astype(float)); np.add.at(cnt, b, (use & (wb > 0)).astype(float))
+        m = cnt > 0
+        p[m] += acc[m] / cnt[m, None] * s.relax
+        if s.tether > 0 and self.tether_v.size:
+            v, t = self.tether_v, self.tether_t
+            d = p[v] - p[t]
+            L = np.linalg.norm(d, axis=1)
+            lim = self.tether_len * (2.0 - s.tether) if s.tether < 1 else self.tether_len
+            over = L > lim
+            corr = np.zeros((len(v), 2))
+            corr[over] = -d[over] * ((L[over] - lim[over]) / L[over])[:, None]
+            acc = np.zeros_like(p); cnt = np.zeros(len(p))
+            np.add.at(acc, v, corr); np.add.at(cnt, v, 1.0)
+            m = cnt > 0
+            p[m] += acc[m] / cnt[m, None]
+        self._hold()
+
+    def step(self, dt, delta=None, gravity_dir=(0.0, -1.0)):
+        """dt 秒すすめる。delta: 前のフレームのローカル → 今のローカル(2x3。体が動いた分、点を世界に残す)。
+        gravity_dir: 世界の下向きを、今のローカルで表した単位ベクトル。"""
+        s = self.s
+        if dt <= 0:
+            return
+        if dt > 0.1:
+            dt = 0.1
+        inv = self.inv
+        if delta is not None:
+            M = np.asarray(delta, float)
+            for arr in (self.p, self.q):
+                moved = arr @ M[:, :2].T + M[:, 2]
+                arr += (moved - arr) * (s.motion_gain * inv)[:, None]
+        windy = s.wind > 0 and not self._settling
+        if windy:
+            self.time += dt
+        if not windy and not self._settling and delta is None and self.grab < 0 and self.quiet_time >= s.quiet_seconds and s.snap_seconds > 0:
+            # 止まっている: 落ち着いた形へ、揺らさずにすべらせる(つなぎの計算はしない。落ち着いた形はつなぎを満たしている)
+            self.p += (self.home - self.p) * (1.0 - math.exp(-dt / s.snap_seconds))
+            self.q = self.p.copy()
+            return
+        S = max(1, int(s.substeps)); h = dt / S
+        gd = np.array(gravity_dir, float)
+        g = gd * s.gravity
+        if windy:
+            # 風: 重さと直角(横)に押す。ゆっくり左右に変わる強さ + 横に流れる細かい波
+            t = self.time * s.wind_speed
+            base = 0.6 * math.sin(2 * math.pi * 0.21 * t) + 0.4 * math.sin(2 * math.pi * 0.53 * t + 1.1)
+            wave = 0.5 * np.sin(2 * math.pi * (1.3 * t - s.wind_wave * self.xn))
+            side = np.array([-gd[1], gd[0]])
+            g = g[None, :] + (s.wind * (base + wave))[:, None] * side[None, :]
+        keep = math.exp(-s.air_drag * h)
+        om = (1.0 / s.restore_seconds) if (s.restore_seconds > 0 and not self._settling) else 0.0
+        vk = 1.0 / (1.0 + 2.0 * s.restore_damping * om * h)
+        vmax = s.max_speed * h
+        pin = self.pin
+        for _ in range(S):
+            v = (self.p - self.q) * keep
+            if om > 0:
+                v = v * vk - (self.p - self.home) * (om * om * h * h)
+            sp = np.linalg.norm(v, axis=1)
+            big = sp > vmax
+            v[big] *= (vmax / sp[big])[:, None]
+            self.q = self.p.copy()
+            self.p = self.p + (v + g * h * h) * inv[:, None]
+            self._hold()
+            for _ in range(max(1, int(s.iterations))):
+                self._project()
+            self.p += (self.rest - self.p) * pin[:, None]
+            self.q += (self.rest - self.q) * pin[:, None]
+        sp = float(np.abs(self.p - self.q).max()) / h
+        moving = windy or delta is not None or self.grab >= 0 or sp > s.quiet_speed
+        self.quiet_time = 0.0 if moving else self.quiet_time + dt
+
+    def draw_order(self):
+        """描く順番: 元より上へ持ち上がった三角形ほど手前(後に描く)。同じなら元の順番。"""
+        up = np.maximum(0.0, self.shown()[:, 1] - self.rest[:, 1])
+        k = up[self.tris].mean(1)
+        return self.tris[np.argsort(k, kind='stable')]
+
+    def stretch_max(self, kinds=(0,)):
+        """縦横のつなぎの、いちばん伸びた割合(縮みは数えない)。"""
+        m = np.isin(self.kind, kinds)
+        L = np.linalg.norm(self.p[self.links[m, 1]] - self.p[self.links[m, 0]], axis=1)
+        return float(np.max(L / np.maximum(1e-9, self.rest_len[m]) - 1).clip(0)) if m.any() else 0.0
+
+
+# ---------------------------------------------------------------- 確認図(絵を網の形に貼って描く)
+def render(cloth, rgba, pts=None, margin=None, scale=1.0, mesh=False, order=None):
+    """rgba: 部品の絵(H, W, 4 uint8)。pts: 点の位置(ローカル。省略時は今の見せる位置)。
+    order の順に、元の絵の三角形を今の三角形へ貼る。裏返った三角形(布の裏が見えている所)は少し暗くする。"""
+    from PIL import Image, ImageDraw
+    sm = cloth.sm
+    H, W = sm.h, sm.w
+    m = int(margin if margin is not None else 0.5 * max(W, H))
+    P = cloth.shown() if pts is None else pts
+    src = Image.fromarray(np.asarray(rgba, np.uint8), 'RGBA')
+    out = Image.new('RGBA', (W + 2 * m, H + 2 * m), (0, 0, 0, 0))
+    x = P[:, 0] * sm.ppu * (-1 if sm.flip_x else 1) + sm.pivot[0]
+    y = H - (P[:, 1] * sm.ppu * (-1 if sm.flip_y else 1) + sm.pivot[1])
+    dst = np.stack([x, y], -1) + m
+    srcp = cloth.img
+    tris = order if order is not None else (cloth.draw_order() if pts is None else cloth.tris)
+    for t in tris:
+        S = srcp[t]; D = dst[t]
+        A = np.c_[D, np.ones(3)]
+        try:
+            M = np.linalg.solve(A, S)            # 出力の点 → 元の絵の点
+        except np.linalg.LinAlgError:
+            continue
+        x0, y0 = np.floor(D.min(0)).astype(int) - 1
+        x1, y1 = np.ceil(D.max(0)).astype(int) + 1
+        x0 = max(0, x0); y0 = max(0, y0); x1 = min(out.width, x1); y1 = min(out.height, y1)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        a, d_ = M[0]; b, e = M[1]; c, f = M[2]
+        c2 = a * x0 + b * y0 + c; f2 = d_ * x0 + e * y0 + f
+        patch = src.transform((x1 - x0, y1 - y0), Image.AFFINE, (a, b, c2, d_, e, f2), resample=Image.BILINEAR)
+        mask = Image.new('L', (x1 - x0, y1 - y0), 0)
+        ImageDraw.Draw(mask).polygon([tuple(q - (x0, y0)) for q in D], fill=255)
+        pa = np.asarray(patch).copy()
+        cs = (S[1, 0] - S[0, 0]) * (S[2, 1] - S[0, 1]) - (S[1, 1] - S[0, 1]) * (S[2, 0] - S[0, 0])
+        cd = (D[1, 0] - D[0, 0]) * (D[2, 1] - D[0, 1]) - (D[1, 1] - D[0, 1]) * (D[2, 0] - D[0, 0])
+        if cs * cd < 0:
+            pa[..., :3] = (pa[..., :3].astype(np.float32) * 0.6).astype(np.uint8)
+        pa[..., 3] = (pa[..., 3].astype(np.uint16) * np.asarray(mask) // 255).astype(np.uint8)
+        out.alpha_composite(Image.fromarray(pa, 'RGBA'), (x0, y0))
+    if mesh:
+        dr = ImageDraw.Draw(out)
+        for a_, b_ in cloth.links[cloth.kind == 0]:
+            dr.line([tuple(dst[a_]), tuple(dst[b_])], fill=(80, 200, 255, 160), width=1)
+        for v in np.flatnonzero(cloth.active & (cloth.pin >= 1)):
+            xx, yy = dst[v]; dr.ellipse([xx - 2, yy - 2, xx + 2, yy + 2], fill=(255, 210, 0, 255))
+    if scale != 1.0:
+        out = out.resize((int(out.width * scale), int(out.height * scale)), Image.BILINEAR)
+    return out, m

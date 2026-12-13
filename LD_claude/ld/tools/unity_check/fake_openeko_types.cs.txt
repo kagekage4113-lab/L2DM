@@ -3,4 +3,3 @@ namespace Openeko { using UnityEngine;
   public class HairItem { public Transform pivot; public float angle; }
   public class OpenekoSoftBody : MonoBehaviour { public Transform chestL, chestR; public float radius; public void Bounce(float f){} }
 }
-namespace UnityEngine.SceneManagement { public struct Scene { public string path, name; } }

@@ -11,6 +11,7 @@ namespace Openeko
         SpriteRenderer target;
         OpenekoHair hair;
         OpenekoCloth cloth;
+        LDMeshCloth meshCloth;
         SwaySpriteMesh mesh;
 
         void OnEnable()
@@ -19,6 +20,7 @@ namespace Openeko
             if (!source) return;
             hair = source.GetComponent<OpenekoHair>();
             cloth = source.GetComponent<OpenekoCloth>();
+            meshCloth = source.GetComponent<LDMeshCloth>();
         }
 
         void OnDisable() => Release();
@@ -33,7 +35,8 @@ namespace Openeko
         {
             SwaySpriteMesh driver = null;
             if (hair && hair.IsRunning) driver = hair.MeshInfo;
-            if (cloth && cloth.IsRunning) driver = cloth.MeshInfo;
+            if (cloth && cloth.enabled && cloth.IsRunning) driver = cloth.MeshInfo;
+            if (meshCloth && meshCloth.enabled && meshCloth.IsRunning) driver = meshCloth.MeshInfo;
             if (!source || driver == null || !target.sprite)
             {
                 Release();
