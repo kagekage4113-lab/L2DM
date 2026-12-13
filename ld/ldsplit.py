@@ -12,9 +12,11 @@
 前回の組み立て結果は使わない。キャラ専用の処理も持たない(範囲と、部品の性質 = 元絵に見えるか だけで動く)。
 
     python ldsplit.py make   <キャラ> face|hair|c2     … ひな形とレイアウト(sheets/<種類>.png / .json / 依頼文)を作る
-    python ldsplit.py unpack <キャラ> face|hair|c2 <返ってきたシート>   … 部品を R00 の位置に戻して split/<種類>/ に書く
+    python ldsplit.py inspect <キャラ> face|hair|c2 <返ってきたシート>  … 検査だけ(split/<種類>/候補/<id>/ に書く。他は変えない)
+    python ldsplit.py adopt   <キャラ> face|hair|c2 <候補id>           … 検査に通った候補を採用する(組み立てが使う)
+    python ldsplit.py unadopt <キャラ> face|hair|c2                    … 採用をやめる
 """
-import os, sys, json, math
+import os, sys, json, math, time, shutil, tempfile, secrets
 import numpy as np, cv2
 from PIL import Image
 
@@ -56,6 +58,12 @@ FACE17 = [
     ('mouth_smile', 'mouth', False, '同じ中心で、にっこり開いた口に描き替える'),
 ]
 FACE17_ROWS = [6, 4, 2, 5]
+OPTIONAL = {'fold_L', 'fold_R'}     # 元の絵に無いことがある枠(空でも採用を止めない)
+VERSION = dict(face='F17-v1', hair='H01-v1', c2='C2-v1')    # シートの版(枠の並びと部品IDの組)。並びを変えたら上げる
+# 採用を止める条件の目安
+ADOPT = dict(aspect=.03,          # 縦横比の違い(これを超えたら止める)
+             same_corr=.95,       # 枠の中身がひな形とこれ以上似ていて
+             same_green=.02)      # 緑の広さもほとんど変わっていなければ「未編集」
 
 HAIR_ASK = dict(hair_front='前髪だけを残す。おでこ・眉・目・飾りは緑にする。前髪の下に隠れた毛は描かない',
                 hair_side_L='画面左の横髪だけを残す。顔・服・前髪は緑にする。肩や腕で隠れた毛先を描き足す',
@@ -74,7 +82,7 @@ def cells_for(kind, regions, spec=None):
             b = list(R[rid]['box'])
             if cid.startswith('fold'):            # 二重: 目の上半分の少し上
                 h = b[3] - b[1]; b = [b[0], b[1] - int(.25 * h), b[2], b[1] + int(.55 * h)]
-            out.append(dict(id=cid, label=cid, src=b, visible=vis, ask=ask, region=rid))
+            out.append(dict(id=cid, label=cid, src=b, visible=vis, ask=ask, region=rid, optional=cid in OPTIONAL))
         return out, FACE17_ROWS
     if kind == 'hair':
         hs = [r for r in regions if r.get('group') == 'hair']
@@ -130,7 +138,7 @@ def make(ref, cells, rows=None, size=None):
         clip[int(s * y0 + oy):int(math.ceil(s * y1 + oy)), int(s * x0 + ox):int(math.ceil(s * x1 + ox))] = True
         a = warp[..., 3:4] * clip[..., None]
         sheet = (sheet * (1 - a) + np.clip(warp[..., :3], 0, 1) * 255 * a).astype(np.uint8)
-        lay['cells'].append(dict(id=c['id'], label=c.get('label'), visible=c.get('visible', True), ask=c.get('ask'),
+        lay['cells'].append(dict(id=c['id'], part=c['id'], required=not c.get('optional'), label=c.get('label'), visible=c.get('visible', True), ask=c.get('ask'),
                                  region=c.get('region'), frame=[int(v) for v in inner], scale=float(s), offset=[float(ox), float(oy)],
                                  src=[int(v) for v in c['src']], expect_alpha=float(a.sum()),
                                  **{k: c[k] for k in ('root', 'tip', 'front') if c.get(k) is not None}))
@@ -166,13 +174,12 @@ def prompt(lay, kind, display=''):
 
 # ---------------------------------------------------------------- 返ってきたシートを戻す
 def _key(img_rgb):
-    """緑を抜く(LD の通常の抜き方)。img_rgb: uint8"""
-    tmp = os.path.join(os.environ.get('TMPDIR', '/tmp'), f'_ldsplit_{os.getpid()}.png')
-    Image.fromarray(img_rgb).save(tmp)
-    try:
+    """緑を抜く(LD の通常の抜き方)。img_rgb: uint8
+    一時ファイルは、呼ぶたびに別の一時フォルダー(OS の既定の場所)に作り、終わったら(失敗しても)消す。"""
+    with tempfile.TemporaryDirectory(prefix='ldsplit_') as d:
+        tmp = os.path.join(d, 'sheet.png')
+        Image.fromarray(img_rgb).save(tmp)
         return L.key(tmp, img_rgb.shape[1], img_rgb.shape[0], strong_despill=True)
-    finally:
-        os.remove(tmp)
 
 
 def _refine(ref, layer, frame_w, scale):
@@ -211,15 +218,45 @@ def _refine(ref, layer, frame_w, scale):
     return L.apply_similarity(layer, s_, dx, dy, (x0 + x1) / 2, (y0 + y1) / 2), rec
 
 
-def unpack(sheet_path, lay, ref, refine=True):
-    """戻り値: (層の辞書 id→RGBA(R00 の大きさ), 記録, 問題のリスト)"""
+def _same_as_template(raw, tmpl, frame):
+    """枠の中が、ひな形から描き替えられていないか。戻り値: (未編集か, 似ている度合い, 緑の広さの変化)"""
+    x0, y0, x1, y1 = frame
+    a = raw[y0:y1, x0:x1].astype(np.float32); t = tmpl[y0:y1, x0:x1].astype(np.float32)
+    g = lambda im: ((im[..., 1] > 200) & (im[..., 0] < 90) & (im[..., 2] < 90)).mean()
+    dg = float(g(a) - g(t))
+    av, tv = a.reshape(-1) - a.mean(), t.reshape(-1) - t.mean()
+    den = float(np.sqrt((av * av).sum() * (tv * tv).sum()))
+    corr = float((av * tv).sum() / den) if den > 0 else 1.0
+    return corr > ADOPT['same_corr'] and abs(dg) < ADOPT['same_green'], round(corr, 3), round(dg, 3)
+
+
+def unpack(sheet_path, lay, ref, refine=True, template=None):
+    """戻り値: (層の辞書 id→RGBA(R00 の大きさ), 記録, 問題のリスト, 採用を止める理由のリスト)
+    template: ひな形の画像(uint8 RGB)。渡すと、描き替えられていない枠を見つける。"""
     W, H = lay['size']
     raw = np.array(Image.open(sheet_path).convert('RGB'))
-    log = dict(返ってきた大きさ=list(raw.shape[1::-1])); problems = []
+    log = dict(返ってきた大きさ=list(raw.shape[1::-1])); problems = []; blocks = []
     if raw.shape[1] != W or raw.shape[0] != H:
         ra, la = raw.shape[1] / raw.shape[0], W / H
-        if abs(ra / la - 1) > .03: problems.append(f'シートの縦横比が違います({raw.shape[1]}×{raw.shape[0]})。ひな形と同じ大きさで頼み直してください')
+        if abs(ra / la - 1) > ADOPT['aspect']:
+            m = f'縦横比が違います(返り {raw.shape[1]}×{raw.shape[0]}、ひな形 {W}×{H})。別の形式のシートか、ひな形と違う大きさで返っています'
+            problems.append(m); blocks.append(m)
         raw = cv2.resize(raw, (W, H), interpolation=cv2.INTER_AREA)
+    # 描き替えられていない枠(ひな形がそのまま返った、など)
+    same = []
+    if template is not None and template.shape[:2] == raw.shape[:2]:
+        for c in lay['cells']:
+            u, corr, dg = _same_as_template(raw, template, c['frame'])
+            if u: same.append(c['id'])
+        log['未編集の枠'] = same
+        if same and len(same) == len(lay['cells']):
+            m = 'ひな形がほとんどそのまま返っています(どの枠も描き替えられていません)'
+            problems.append(m); blocks.append(m)
+        elif same:
+            req = [i for i in same if next(c for c in lay['cells'] if c['id'] == i).get('required', True)]
+            m = '未編集: 枠「' + '、'.join(same) + '」がひな形のままです'
+            problems.append(m)
+            if req: blocks.append('未編集の必須の枠: ' + '、'.join(req))
     k = _key(raw); A = k[..., 3]
     # 枠越え: どの枠にも入らない所(すき間)の絵
     inside = np.zeros((H, W), bool)
@@ -242,7 +279,11 @@ def unpack(sheet_path, lay, ref, refine=True):
         sub = np.zeros_like(k); sub[y0:y1, x0:x1] = k[y0:y1, x0:x1]
         a = sub[..., 3]; mass = float(a.sum()); rec = dict(絵の量=round(mass / max(1., c['expect_alpha']), 3))
         if mass < CHECK['empty'] * max(1., c['expect_alpha']):
-            problems.append(f"欠品: 枠「{c['id']}」が空です"); cells_log[c['id']] = rec; continue
+            if c.get('required', True):
+                m = f"欠品: 必須の枠「{c['id']}」が空です"; problems.append(m); blocks.append(m)
+            else:
+                problems.append(f"空の任意枠: 枠「{c['id']}」は空でした(元の絵に無ければ問題ありません)")
+            cells_log[c['id']] = rec; continue
         # 枠の縁に絵が触れている = 切れているかも
         edge = np.zeros((H, W), bool); edge[y0:y1, x0:x1] = True
         edge[y0 + 2:y1 - 2, x0 + 2:x1 - 2] = False
@@ -262,10 +303,13 @@ def unpack(sheet_path, lay, ref, refine=True):
             mv = r.get('移動', [0, 0])
             if r.get('微調整') == '動かした' and math.hypot(*mv) > CHECK['move'] * max(c['src'][2] - c['src'][0], c['src'][3] - c['src'][1]):
                 problems.append(f"ずれ: 枠「{c['id']}」は元絵の位置から大きく動かしました({mv[0]},{mv[1]}px)。重ねて確認してください")
-        layers[c['id']] = np.clip(lay_, 0, 1)
+        lay_ = np.clip(np.nan_to_num(lay_), 0, 1)
+        if L.bbox(lay_[..., 3], .1) is None and c.get('required', True):
+            m = f"戻せません: 枠「{c['id']}」を元絵の位置へ戻すと何も残りません"; problems.append(m); blocks.append(m)
+        layers[c['id']] = lay_
         cells_log[c['id']] = rec
     log['枠ごと'] = cells_log
-    return layers, log, problems
+    return layers, log, problems, blocks
 
 
 def overlay(ref, layers, path, alpha=.55):
@@ -320,40 +364,133 @@ def paths(cdir, kind):
 
 
 def make_for(cdir, kind):
-    data = ldregions.load(cdir) or ldregions.update(cdir)
+    data = ldregions.current(cdir)
     ref = L.Ref(os.path.join(cdir, data['ref']['file']))
     spec = json.load(open(os.path.join(cdir, 'spec.json'), encoding='utf-8')) if os.path.exists(os.path.join(cdir, 'spec.json')) else {}
     cells, rows = cells_for(kind, data['regions'], spec)
     sheet, lay = make(ref, cells, rows)
-    lay.update(kind=kind, ref_sha1=data['ref']['sha1'], ref_file=data['ref']['file'])
+    lay.update(kind=kind, version=VERSION[kind], ref_sha1=data['ref']['sha1'], ref_file=data['ref']['file'])
     p = paths(cdir, kind)
     Image.fromarray(sheet).save(p['sheet']); Image.fromarray(guide(sheet, lay)).save(p['guide'])
-    json.dump(lay, open(p['layout'], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    _write_json(p['layout'], lay)
     open(p['prompt'], 'w', encoding='utf-8').write(prompt(lay, kind, spec.get('display', '')))
     return p, lay
 
 
-def unpack_for(cdir, kind, sheet_path, refine=True):
-    p = paths(cdir, kind)
-    lay = json.load(open(p['layout'], encoding='utf-8'))
-    ref = L.Ref(os.path.join(cdir, lay['ref_file']))
-    problems = []
-    if ldregions.sha1(os.path.join(cdir, lay['ref_file'])) != lay.get('ref_sha1'):
-        problems.append('立ち絵がひな形を作った時から変わっています。ひな形を作り直してください')
-    layers, log, pr = unpack(sheet_path, lay, ref, refine)
-    problems += pr
-    os.makedirs(p['out'], exist_ok=True)
-    for n, x in layers.items(): L.save_rgba(x, os.path.join(p['out'], n + '.png'))
-    overlay(ref, layers, os.path.join(p['out'], '_重ねた確認.png'))
-    if kind == 'face': log['書き出し'] = face_to_requests(layers, ref, os.path.join(p['out'], 'requests'))
-    rep = dict(problems=problems, log=log)
-    json.dump(rep, open(os.path.join(p['out'], 'report.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+# ---------------------------------------------------------------- 検査(候補)と採用を分ける
+#  split/<種類>/候補/<id>/  … 返り・その時のレイアウトとひな形・戻した層・検査結果。検査だけでは他の何も変えない
+#  split/<種類>/採用.json   … 採用した候補の id。組み立てはここが指す候補だけを使う(ひな形を作り直しても変わらない)
+def _cand_root(cdir, kind): return os.path.join(cdir, 'split', kind, '候補')
+def _adopt_file(cdir, kind): return os.path.join(cdir, 'split', kind, '採用.json')
+
+
+def _write_json(path, data):
+    """書きかけが残らないように、一時ファイルに書いてから置き換える"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + f'.{os.getpid()}.{secrets.token_hex(3)}.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f: json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def candidates(cdir, kind):
+    r = _cand_root(cdir, kind)
+    out = []
+    for cid in sorted(os.listdir(r), reverse=True) if os.path.isdir(r) else []:
+        f = os.path.join(r, cid, 'report.json')
+        if os.path.exists(f): out.append(json.load(open(f, encoding='utf-8')))
+    return out
+
+
+def adopted(cdir, kind):
+    """採用中の候補の検査結果(無ければ None)。立ち絵が変わっていたら 'R00が違う' を付ける"""
+    f = _adopt_file(cdir, kind)
+    if not os.path.exists(f): return None
+    a = json.load(open(f, encoding='utf-8'))
+    d = os.path.join(_cand_root(cdir, kind), a['id'])
+    if not os.path.exists(os.path.join(d, 'report.json')): return None
+    rep = json.load(open(os.path.join(d, 'report.json'), encoding='utf-8'))
+    rep['dir'] = d; rep['採用した時刻'] = a.get('at')
+    lay = json.load(open(os.path.join(d, 'layout.json'), encoding='utf-8'))
+    rep['R00が違う'] = ldregions.sha1(os.path.join(cdir, lay['ref_file'])) != lay.get('ref_sha1')
     return rep
+
+
+def inspect(cdir, kind, sheet_path, refine=True):
+    """返ってきたシートを検査する。候補フォルダーの中だけに書く(gemini/・spec.json・採用中の候補には触らない)。"""
+    p = paths(cdir, kind)
+    if not os.path.exists(p['layout']): raise ValueError('ひな形がまだありません。先にひな形を作ってください')
+    cid = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
+    d = os.path.join(_cand_root(cdir, kind), cid); os.makedirs(os.path.join(d, 'layers'))
+    ext = os.path.splitext(sheet_path)[1].lower() or '.png'
+    shutil.copyfile(sheet_path, os.path.join(d, '返り' + ext))
+    shutil.copyfile(p['layout'], os.path.join(d, 'layout.json'))
+    if os.path.exists(p['sheet']): shutil.copyfile(p['sheet'], os.path.join(d, 'ひな形.png'))
+    lay = json.load(open(os.path.join(d, 'layout.json'), encoding='utf-8'))
+    rep = dict(id=cid, kind=kind, version=lay.get('version', VERSION.get(kind)), problems=[], blocks=[], log={})
+    try:
+        ref_file = os.path.join(cdir, lay['ref_file'])
+        if ldregions.sha1(ref_file) != lay.get('ref_sha1'):
+            m = '立ち絵(R00)がひな形を作った時と違います。ひな形を作り直してください'; rep['problems'].append(m); rep['blocks'].append(m)
+        ref = L.Ref(ref_file)
+        tmpl = np.array(Image.open(os.path.join(d, 'ひな形.png')).convert('RGB')) if os.path.exists(os.path.join(d, 'ひな形.png')) else None
+        layers, log, pr, bl = unpack(os.path.join(d, '返り' + ext), lay, ref, refine, tmpl)
+        rep['problems'] += pr; rep['blocks'] += bl; rep['log'] = log
+        parts = {}
+        for n, x in layers.items():
+            L.save_rgba(x, os.path.join(d, 'layers', n + '.png'))
+            b = L.bbox(x[..., 3], .1)
+            cell = next(c for c in lay['cells'] if c['id'] == n)
+            parts[n] = dict(file='layers/' + n + '.png', box=[int(v) for v in b] if b else None, required=cell.get('required', True))
+        _write_json(os.path.join(d, 'parts.json'), dict(version=rep['version'], kind=kind, ref_sha1=lay.get('ref_sha1'), ref_size=lay['ref'], parts=parts,
+                                                       note='部品IDごとの、R00 と同じ大きさの透明PNG。組み立てへの共通の入力'))
+        overlay(ref, layers, os.path.join(d, '_重ねた確認.png'))
+        if kind == 'face': rep['log']['書き出し'] = face_to_requests(layers, ref, os.path.join(d, 'requests'))
+    except Exception as e:      # 壊れたPNG・戻せない など。候補フォルダーの外は何も変えていない
+        m = f'戻せませんでした: {type(e).__name__}: {e}'; rep['problems'].append(m); rep['blocks'].append(m)
+    rep['採用できる'] = not rep['blocks']
+    _write_json(os.path.join(d, 'report.json'), rep)
+    return rep
+
+
+def adopt(cdir, kind, cid):
+    """候補を採用する(明示した時だけ)。顔は spec.json の face_split も入れる。"""
+    if not re_ok(cid): raise ValueError('候補の名前が正しくありません')
+    d = os.path.join(_cand_root(cdir, kind), cid)
+    rep = json.load(open(os.path.join(d, 'report.json'), encoding='utf-8'))
+    if not rep.get('採用できる'): raise ValueError('この候補は検査で止まっています: ' + ' / '.join(rep.get('blocks', [])))
+    lay = json.load(open(os.path.join(d, 'layout.json'), encoding='utf-8'))
+    if ldregions.sha1(os.path.join(cdir, lay['ref_file'])) != lay.get('ref_sha1'):
+        raise ValueError('立ち絵(R00)がこの候補を作った時と違うので採用できません')
+    old = json.load(open(_adopt_file(cdir, kind), encoding='utf-8')) if os.path.exists(_adopt_file(cdir, kind)) else None
+    _write_json(_adopt_file(cdir, kind), dict(id=cid, at=time.strftime('%Y-%m-%d %H:%M:%S'), version=rep.get('version'),
+                                               前回=old and old.get('id')))
+    if kind == 'face': _set_spec(cdir, face_split=True)
+    return adopted(cdir, kind)
+
+
+def unadopt(cdir, kind):
+    """採用をやめる(候補は消さない)。顔は spec.json の face_split を外し、元の F01 の道に戻す。"""
+    f = _adopt_file(cdir, kind)
+    if os.path.exists(f): os.replace(f, f[:-5] + '_やめた.json')
+    if kind == 'face': _set_spec(cdir, face_split=False)
+
+
+def _set_spec(cdir, **kw):
+    sp = os.path.join(cdir, 'spec.json')
+    s = json.load(open(sp, encoding='utf-8')) if os.path.exists(sp) else {}
+    s.update(kw); _write_json(sp, s)
+
+
+def re_ok(cid): return bool(cid) and all(ch.isdigit() or ch in '-abcdef' for ch in cid) and len(cid) < 40
 
 
 if __name__ == '__main__':
     cmd, cdir, kind = sys.argv[1:4]
     if cmd == 'make':
         p, lay = make_for(cdir, kind); print(json.dumps(p, ensure_ascii=False, indent=1))
-    elif cmd == 'unpack':
-        rep = unpack_for(cdir, kind, sys.argv[4]); print(json.dumps(rep['problems'], ensure_ascii=False, indent=1))
+    elif cmd == 'inspect':
+        rep = inspect(cdir, kind, sys.argv[4]); print(json.dumps(dict(id=rep['id'], 採用できる=rep['採用できる'], blocks=rep['blocks'], problems=rep['problems']), ensure_ascii=False, indent=1))
+    elif cmd == 'adopt':
+        print(json.dumps(adopt(cdir, kind, sys.argv[4])['id'], ensure_ascii=False))
+    elif cmd == 'unadopt':
+        unadopt(cdir, kind); print('採用をやめました')

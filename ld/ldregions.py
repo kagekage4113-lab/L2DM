@@ -31,7 +31,16 @@ DETECT = dict(
     eye_white=1.0,         # 目の組の点数で、白目がある事の重み
     face_candidates=10,
     mirror_min=.45,        # 左右反転で反対の目を探す時の、相関の下限
-    mirror_w=2.0,          # 目の組の点数で、左右の目が鏡に映したように似ている事の重み    # 顔の候補にする肌の塊の数(大きい順)
+    mirror_w=2.0,          # 目の組の点数で、左右の目が鏡に映したように似ている事の重み
+    eye_pad_x=.22,         # 目の範囲の横の余白(目頭・目尻が切れないように。目の幅に対する割合)
+    grow_dark=.42,         # 範囲の縁にかかる線を追って広げる時の「線」の明るさの上限
+    mid_gap=.05,           # 両目の真ん中から、目の範囲を離しておく幅(両目の間隔に対する割合)
+    grow_max_x=.25,        # 目頭・目尻の線を追って横に広げる上限(片側、余白を足した幅に対する割合)
+    eye_pad_top=.45,       # 目の範囲の上の余白(まつ毛の跳ね。目の芯の高さに対する割合)
+    eye_pad_bottom=.3,     # 目の範囲の下の余白(下まつ毛)
+    grow_margin=.06,       # 線を追い終えた後に足す余白
+    eye_w_min=.42,         # 片目の幅 / 両目の中心の間隔 がこれより小さければ広げて「確認」にする
+    eye_w_set=.55,         # 広げる時の幅(両目の中心の間隔に対する割合)
 )
 
 LABELS = dict(face='顔', eyeL='目(画面左)', eyeR='目(画面右)', browL='眉(画面左)', browR='眉(画面右)', mouth='口',
@@ -42,6 +51,13 @@ GROUP = dict(face='face', eyeL='face', eyeR='face', browL='face', browR='face', 
 
 def ref_path(cdir):
     p = os.path.join(cdir, 'source', '立ち絵.png')
+    sp = os.path.join(cdir, 'spec.json')
+    spec = json.load(open(sp, encoding='utf-8')) if os.path.exists(sp) else {}
+    if spec.get('five_images'):
+        # 組み立てと同じ立ち絵を使う(組み立ては R00 から抜き直して書き換えることがある。
+        # 古い立ち絵でひな形を作ると、組み立てのたびに「R00 が違う」で採用が外れる)
+        import ld
+        ld.refresh_ref(cdir, spec, not spec.get('green_in_character', False))
     if os.path.exists(p): return p
     fs = L.raw_files(os.path.join(cdir, 'gemini'), 'R00')
     if not fs: raise FileNotFoundError('立ち絵(source/立ち絵.png か gemini/R00)がありません')
@@ -70,6 +86,18 @@ def _iou(a, b):
 def _pad(b, f, W, H, minpx=4):
     x0, y0, x1, y1 = b; px = max(minpx, f * (x1 - x0)); py = max(minpx, f * (y1 - y0))
     return [int(max(0, x0 - px)), int(max(0, y0 - py)), int(min(W, x1 + px)), int(min(H, y1 + py))]
+
+
+def _grow_x(b, dark, W, band, maxx, step=2):
+    """目頭・目尻: 範囲の左右の縁に線(dark)がかかっている間、横へ広げる。線を見るのは目の高さの帯(band=(y0,y1))だけ
+    (上は前髪の線が必ずかかるので追わない)。戻り値: (箱, 上限まで広げても縁にかかっている側)"""
+    x0, y0, x1, y1 = [int(v) for v in b]; w = x1 - x0; by0, by1 = [int(v) for v in band]
+    lo, hi = max(0, x0 - maxx * w), min(W, x1 + maxx * w)
+    hit = lambda x: int(dark[by0:by1, x].sum()) > 1
+    while x0 - step >= lo and hit(x0): x0 -= step
+    while x1 + step <= hi and hit(x1 - 1): x1 += step
+    still = [k for k, x in (('左', x0), ('右', x1 - 1)) if hit(x)]
+    return [x0, y0, x1, y1], still
 
 
 def _skin(ref):
@@ -195,29 +223,56 @@ def detect(ref, body_top=None, log=None):
         fbox, skin = ldformat.face_box_from_skin(ref, body_top or H * .45)
     fx0, fy0, fx1, fy1 = fbox; fw = fx1 - fx0; fh = fy1 - fy0; cx = (fx0 + fx1) / 2
     out = [dict(id='face', box=_pad(list(fbox), .04, W, H), conf=1.0 if eyes else .3, note='目の組がある肌の塊' if eyes else '肌の一番大きな塊(目が見つからない)')]
+    dark = (lum < DETECT['grow_dark']) & (a > .5)
+    core = {}       # 余白を足す前の目の芯(眉の位置はこちらから測る。余白込みの高さで測ると前髪や帽子まで上がる)
     if eyes:
+        dist = abs((p['box'][0] + p['box'][2]) / 2 - (q['box'][0] + q['box'][2]) / 2)
         for sd, c in (('L', p), ('R', q)):
-            out.append(dict(id='eye' + sd, box=_pad(c['box'], DETECT['pad'], W, H), conf=round(min(1., float(score) / 3.5), 2), note='肌の中の' + c['src'] + '(左右の組)'))
+            b = list(c['box']); check = []
+            ew_ = b[2] - b[0]
+            if ew_ < DETECT['eye_w_min'] * dist:     # 片目だけ細く取れている(まつ毛や髪で途切れた)
+                ex_ = (b[0] + b[2]) / 2; half = DETECT['eye_w_set'] * dist / 2
+                b = [int(ex_ - half), b[1], int(ex_ + half), b[3]]
+                check.append(f'目の幅が両目の間隔に比べて狭かったので広げました({ew_}px→{b[2] - b[0]}px)')
+            ew_, eh_ = b[2] - b[0], b[3] - b[1]; ecy = (b[1] + b[3]) / 2; core[sd] = list(b)
+            b = [b[0] - DETECT['eye_pad_x'] * ew_, b[1] - DETECT['eye_pad_top'] * eh_, b[2] + DETECT['eye_pad_x'] * ew_, b[3] + DETECT['eye_pad_bottom'] * eh_]
+            b, still = _grow_x(b, dark, W, (ecy - .45 * eh_, ecy + .45 * eh_), DETECT['grow_max_x'])
+            mid = ((p['box'][0] + p['box'][2]) / 2 + (q['box'][0] + q['box'][2]) / 2) / 2      # 両目の真ん中を越えない(目頭側で前髪の線を追いすぎない)
+            gap = DETECT['mid_gap'] * dist
+            if sd == 'L' and b[2] > mid - gap: b[2] = int(mid - gap); still = [x for x in still if x != '右']
+            if sd == 'R' and b[0] < mid + gap: b[0] = int(mid + gap); still = [x for x in still if x != '左']
+            if still: check.append('目頭か目尻の線が範囲の' + '・'.join(still) + 'の縁で切れています')
+            b = _pad(b, DETECT['grow_margin'], W, H)
+            out.append(dict(id='eye' + sd, box=b, conf=round(min(1., float(score) / 3.5), 2), check=check, note='肌の中の' + c['src'] + '(左右の組)'))
     else:
         # 見つからない絵(目が肌と同じ明るさなど)では、顔の割合から置く(信頼度 0)
         ey = fy0 + .48 * fh; ew = .28 * fw
         for sd, ex in (('L', cx - .22 * fw), ('R', cx + .22 * fw)):
+            core[sd] = [int(ex - ew / 2), int(ey - .3 * ew), int(ex + ew / 2), int(ey + .3 * ew)]
             out.append(dict(id='eye' + sd, box=[int(ex - ew / 2), int(ey - .5 * ew), int(ex + ew / 2), int(ey + .5 * ew)], conf=0.0, note='見つからず、顔の割合から置いた。直してください'))
     eb = {r['id']: r['box'] for r in out if r['id'] in ('eyeL', 'eyeR')}
     # ---- 眉: 各目の上で、細く横長の暗い所。無ければ目の上に置く(前髪で隠れた眉)
     used = {id(c) for c in eyes} if eyes else set()
     for sd in ('L', 'R'):
-        b = eb['eye' + sd]; ew = b[2] - b[0]; eh = b[3] - b[1]
+        b = core[sd]; ew = b[2] - b[0]; eh = b[3] - b[1]
         zone = (b[0] - .2 * ew, b[1] - DETECT['brow_up'] * eh, b[2] + .2 * ew, b[1] + .15 * eh)
         pick = None
         for c in cands:
             if id(c) in used or any(_iou(c['box'], u['box']) > .3 for u in (eyes or ())): continue
-            if zone[0] <= c['cx'] <= zone[2] and zone[1] <= c['cy'] <= zone[3] and c['box'][2] - c['box'][0] > 1.5 * (c['box'][3] - c['box'][1]):
+            cw_ = c['box'][2] - c['box'][0]
+            crosses = c['box'][0] < cx < c['box'][2]          # 顔の真ん中をまたぐ横長の穴は眉ではない(前髪のすき間など)
+            if zone[0] <= c['cx'] <= zone[2] and zone[1] <= c['cy'] <= zone[3] and cw_ > 1.5 * (c['box'][3] - c['box'][1]) and not crosses and cw_ < 1.6 * ew:
                 if pick is None or c['area'] > pick['area']: pick = c
         if pick:
-            out.append(dict(id='brow' + sd, box=_pad(pick['box'], DETECT['pad'], W, H), conf=.7, note='目の上の横長の穴')); used.add(id(pick))
+            bb = _pad(pick['box'], DETECT['pad'], W, H)
+            bb = [min(bb[0], int(b[0] + .05 * ew)), bb[1], max(bb[2], int(b[2] - .05 * ew)), bb[3]]     # 眉は目とほぼ同じ幅はある
+            bb = _pad(bb, DETECT['grow_margin'], W, H)
+            if sd == 'L': bb[2] = min(bb[2], int(cx - 2))
+            else: bb[0] = max(bb[0], int(cx + 2))
+            out.append(dict(id='brow' + sd, box=bb, conf=.7, note='目の上の横長の穴', check=[])); used.add(id(pick))
         else:
-            out.append(dict(id='brow' + sd, box=[int(b[0]), int(b[1] - .55 * eh), int(b[2]), int(b[1] - .05 * eh)], conf=0.2, note='見えないので目の上に置いた(前髪の下)'))
+            out.append(dict(id='brow' + sd, box=_pad([b[0] - .1 * ew, b[1] - 1.0 * eh, b[2] + .1 * ew, b[1] - .05 * eh], 0, W, H), conf=0.2, note='見えないので目の上に置いた(前髪の下)',
+                            check=['眉が見えないので目の上に仮に置きました。位置を確かめてください']))
     # ---- 口: 目より下、顔の中央の穴。無ければ口の線を探す
     ey_ = max(eb['eyeL'][3], eb['eyeR'][3]); mw = .3 * fw
     pick = None
@@ -276,6 +331,13 @@ def detect(ref, body_top=None, log=None):
 def load(cdir):
     p = os.path.join(cdir, 'regions.json')
     return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else None
+
+
+def current(cdir):
+    """今の立ち絵に合った範囲。無いか、立ち絵が変わっていれば推定し直す(手で直した範囲は、同じ立ち絵の間だけ残る)"""
+    data = load(cdir)
+    if data is None or data.get('ref', {}).get('sha1') != sha1(ref_path(cdir)): data = update(cdir)
+    return data
 
 
 def save(cdir, data):

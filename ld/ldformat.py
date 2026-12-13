@@ -1575,17 +1575,26 @@ def virtualize(cdir, spec, ref, strong, log, problems):
         fbox, skin_m = face_box_from_skin(ref, body_top or ref.H * .45)
         eyes = None
         f01 = first('F01')
-        f17 = first('F17')
-        if f17 and spec.get('face_split') and not L.raw_files(g, 'R08'):
-            # 枠割りの顔シート(ldsplit): 頼む前に決めた枠と戻す位置で、R07〜R10 を作る。前回の顔のデータは使わない
+        ad = None
+        if spec.get('face_split') and not L.raw_files(g, 'R08'):
+            # 枠割りの顔シート(ldsplit): 画面で「採用」した候補だけを使う。検査しただけの返りや、作り直したひな形には左右されない
             import ldsplit
-            rep = ldsplit.unpack_for(cdir, 'face', f17)
-            log['顔シート(枠割り)'] = rep['log']; problems += ['F17: ' + x for x in rep['problems']]
-            rq = ldsplit.paths(cdir, 'face')['out']
+            ad = ldsplit.adopted(cdir, 'face')
+            if ad is None:
+                problems.append('顔17枠: 採用した返りがありません。範囲と補正の画面で採用するまで、従来の F01 を使います')
+            elif ad['R00が違う']:
+                problems.append('顔17枠: 採用した返りは今の立ち絵(R00)と違う絵で作られています。従来の F01 を使います'); ad = None
+            elif not all(os.path.exists(os.path.join(ad['dir'], 'requests', r + '.png')) for r in ('R07', 'R08', 'R09', 'R10')):
+                problems.append('顔17枠: 採用した返りに R07〜R10 のどれかがありません。従来の F01 を使います'); ad = None
+        if ad is not None:
+            for rid in ('R07', 'R08', 'R09', 'R10'):     # 前回の R07〜R10 が残らないよう、採用品で上書きする
+                shutil.copy(os.path.join(ad['dir'], 'requests', rid + '.png'), os.path.join(out, rid + '.png'))
+            log['顔シート(枠割り)'] = dict(採用した候補=ad['id'], 版=ad.get('version'), 採用した時刻=ad.get('採用した時刻'))
+        elif not L.raw_files(g, 'R08'):
+            # 採用をやめた後や F01 が読めなかった時に、前の組み立ての R07〜R10 が残って使われないようにする
             for rid in ('R07', 'R08', 'R09', 'R10'):
-                src_ = os.path.join(rq, 'requests', rid + '.png')
-                if os.path.exists(src_): shutil.copy(src_, os.path.join(out, rid + '.png'))
-        elif f01 and not L.raw_files(g, 'R08'):
+                if os.path.exists(os.path.join(out, rid + '.png')): os.remove(os.path.join(out, rid + '.png'))
+        if ad is None and f01 and not L.raw_files(g, 'R08'):
             ok, slog, sp = L.face_sheet(f01, ref, fbox, out, strong); log['顔シート'] = slog; problems += sp
         parts = [os.path.join(out, r + '.png') for r in ('R07', 'R08', 'R09')]
         if all(os.path.exists(p) for p in parts):

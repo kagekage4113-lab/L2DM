@@ -53,6 +53,7 @@ img.res{max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top
  <div class="two">
   <div>
    <div class="row" style="margin-bottom:8px">
+    <button id="zAll">全体</button><button id="zFace">顔に寄る</button><button id="zIn">＋</button><button id="zOut">－</button>
     <span class="muted">枠をドラッグで動かし、右下の角で大きさを変えます。動かした枠は「手で直した」として、推定し直しても残ります。</span>
    </div>
    <div class="stage"><canvas id="rc"></canvas></div>
@@ -73,7 +74,7 @@ img.res{max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top
    </div>
    <div class="panel" id="sheetPanel">
     <b>枠割りシート</b>
-    <div class="muted" style="margin:4px 0 8px">ひな形を作る → Geminiに「ひな形」と「依頼文」を渡す → 返ってきた絵をここに入れると、元の位置へ戻して確認します。</div>
+    <div class="muted" style="margin:4px 0 8px">ひな形を作る → Geminiに「ひな形」と「依頼文」を渡す → 返ってきた絵をここに入れると、元の位置へ戻して検査します(まだ何も置き換えません) → 問題が無ければ「採用する」を押した時だけ組み立てに使います。</div>
     <div class="row" id="kinds"></div>
     <div id="sheetBody" style="margin-top:8px"></div>
    </div>
@@ -114,7 +115,7 @@ async function api(path,body){
 const COL={face:'#d2553f',hair:'#2f6fd2',c2:'#a03aa0',other:'#2f8f5b'};
 const KIND_NAME={face:'顔(17枠)',hair:'髪(H01)',c2:'C2(部品)'};
 let C='', R=null, ref=null, sel=-1, view=1, dirtyR=false;
-let LAY=[], FIX={}, lsel=-1, imgs={}, bbox={}, dirtyF=false;
+let LAY=[], FIX={}, lsel=-1, imgs={}, bbox={}, dirtyF=false, NOTE='';
 
 function enc(p){return p.split('/').map(encodeURIComponent).join('/')}
 function loadImg(src){return new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=src})}
@@ -142,25 +143,31 @@ function drawR(){
   rx.clearRect(0,0,rc.width,rc.height); rx.drawImage(ref,0,0,rc.width,rc.height);
   R.regions.forEach((r,i)=>{
     const [x0,y0,x1,y1]=r.box.map(v=>v*view), c=COL[r.group]||'#333';
-    rx.lineWidth=i===sel?3:1.5; rx.strokeStyle=c; rx.setLineDash(r.conf!==undefined&&r.conf<.5&&!r.edited?[5,4]:[]);
+    rx.lineWidth=i===sel?3:1.5; rx.strokeStyle=c; rx.setLineDash(needCheck(r)?[5,4]:[]);
     rx.strokeRect(x0,y0,x1-x0,y1-y0); rx.setLineDash([]);
-    rx.fillStyle=c; rx.font='12px sans-serif'; rx.fillText(r.label||r.id,x0+2,Math.max(11,y0-3));
+    if(i===sel||x1-x0>70){ const t=(r.label||r.id)+(needCheck(r)?' ⚠':''); rx.font='12px sans-serif'; const tw=rx.measureText(t).width;
+      const ty=i===sel?Math.max(13,y0-3):y0+13; rx.fillStyle='rgba(255,255,255,.85)'; rx.fillRect(x0+1,ty-11,tw+4,14); rx.fillStyle=c; rx.fillText(t,x0+3,ty) }
     if(i===sel){ rx.fillRect(x1-6,y1-6,10,10) }
   });
-  $('#regInfo').textContent=`${R.regions.length}個の範囲。点線は自信の低い推定(確かめてください)。`+(R['前の立ち絵から変わった']?' 立ち絵が前回から変わっています。':'');
+  $('#regInfo').textContent=`${R.regions.length}個の範囲。点線と「確認して」は、確かめてほしい推定です(%は成功率ではないので出していません)。`+(R['前の立ち絵から変わった']?' 立ち絵が前回から変わっています。':'');
 }
 function listR(){
-  $('#regList').innerHTML=R.regions.map((r,i)=>`<div class="it ${i===sel?'sel':''} ${(r.conf??1)<.5&&!r.edited?'low':''}" data-i="${i}">
+  $('#regList').innerHTML=R.regions.map((r,i)=>`<div class="it ${i===sel?'sel':''} ${needCheck(r)?'low':''}" data-i="${i}">
    <span class="dot" style="background:${COL[r.group]||'#333'}"></span><span class="id">${r.id}</span><span>${r.label||''}</span>
-   <span class="c">${r.edited?'手で直した':r.manual?'手で足した':'推定 '+Math.round((r.conf??1)*100)+'%'}</span></div>`).join('');
+   <span class="c">${stateOf(r)}</span></div>`).join('');
   document.querySelectorAll('#regList .it').forEach(e=>e.onclick=()=>{sel=+e.dataset.i; drawR(); listR(); editR()});
   editR();
 }
+function needCheck(r){ return !r.edited&&!r.manual&&((r.conf??1)<.5||(r.check&&r.check.length)) }
+// 自信の表示は「どう作ったか」と「確かめてほしいか」だけ(検証での成功率ではない)
+function stateOf(r){ if(r.edited) return '手で直した'; if(r.manual) return '手で足した';
+  if(r.check&&r.check.length) return '確認して'; const c=r.conf??1; return c<.4?'仮置き':c<.7?'推定(確認して)':'推定' }
 function editR(){
   const r=R.regions[sel]; if(!r){ $('#regEdit').innerHTML=''; return }
   $('#regEdit').innerHTML=`<div class="row"><b>${r.id}</b> <input type="text" id="rl" value="${(r.label||'').replace(/"/g,'&quot;')}" style="flex:1">
    <button id="rdel">消す</button></div>
-   <div class="muted">${r.note||''} 枠: ${r.box.join(', ')}</div>
+   <div class="muted">${esc(r.note||'')} 枠: ${r.box.join(', ')}</div>
+   ${(r.check||[]).map(t=>`<div class="prob">・${esc(t)}</div>`).join('')}
    ${r.group==='hair'||r.group==='c2'?`<div class="row" style="margin-top:4px"><span class="muted">Geminiへの一言</span><input type="text" id="rask" value="${(r.ask||'').replace(/"/g,'&quot;')}" style="flex:1" placeholder="例: 刀だけを鞘ごと描く"></div>`:''}`;
   $('#rl').onchange=e=>{r.label=e.target.value; r.edited=true; dirtyR=true; drawR(); listR()};
   if($('#rask')) $('#rask').onchange=e=>{r.ask=e.target.value; r.edited=true; dirtyR=true};
@@ -180,6 +187,13 @@ rc.onpointermove=e=>{ if(!drag) return; const [x,y]=pos(e,rc), dx=x-drag.x, dy=y
   r.box = drag.mode==='move' ? [b[0]+dx,b[1]+dy,b[2]+dx,b[3]+dy].map(Math.round) : [b[0],b[1],Math.max(b[0]+4,b[2]+dx),Math.max(b[1]+4,b[3]+dy)].map(Math.round);
   r.edited=true; dirtyR=true; drawR(); };
 rc.onpointerup=()=>{ if(drag){drag=null; listR()} };
+function zoomTo(v,box){ view=Math.max(.2,Math.min(8,v)); drawR(); const st=rc.parentElement;
+  if(box){ st.scrollLeft=box[0]*view-40; st.scrollTop=box[1]*view-40 } }
+$('#zAll').onclick=()=>zoomTo(Math.min(1,900/ref.width));
+$('#zFace').onclick=()=>{ const f=R.regions.find(r=>r.id==='face'); if(!f) return; const w=f.box[2]-f.box[0];
+  zoomTo((rc.parentElement.clientWidth-80)/w, f.box) };
+$('#zIn').onclick=()=>zoomTo(view*1.5,R.regions[sel]&&R.regions[sel].box);
+$('#zOut').onclick=()=>zoomTo(view/1.5);
 $('#addReg').onclick=()=>{
   const label=$('#newLabel').value.trim(); if(!label){alert('部品の名前を入れてください');return}
   const g=$('#newGroup').value, pre={c2:'P',hair:'hair_extra',face:'face_extra'}[g]; let k=1; while(R.regions.some(r=>r.id===pre+k)) k++;
@@ -200,43 +214,71 @@ function kinds(){
   sheetBody();
 }
 function fileUrl(rel){return '/file/'+encodeURIComponent(C)+'/'+enc(rel)+'?'+Date.now()}
+function esc(t){return String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function sheetBody(){
   const s=SH[KIND]||{};
   $('#sheetBody').innerHTML=`<div class="row"><button id="mk" class="main">${s.made?'ひな形を作り直す':'ひな形を作る'}</button>
+   ${s.version?`<span class="muted">版 ${esc(s.version)}</span>`:''}
    ${dirtyR?'<span class="prob">範囲を保存してから作ってください</span>':''}</div>
+   <div class="muted">作り直しても、採用済みの返りの戻し先は変わりません(採用した時のひな形と枠の記録を一緒に保存しています)。</div>
    <div id="mkOut"></div>
-   <div style="margin-top:10px"><b>返ってきた絵を入れる</b>
-    <div class="row" style="margin-top:4px"><input type="file" id="ret" accept="image/*">
-    ${KIND==='face'?'<label class="row muted"><input type="checkbox" id="useBuild" checked> 組み立てでこの顔シートを使う</label>':''}</div>
-    <div id="upOut"></div></div>`;
+   <div id="adoptBox" style="margin-top:10px"></div>
+   <div style="margin-top:10px"><b>返ってきた絵を検査する</b>
+    <div class="muted">検査だけでは何も入れ替えません。問題が無ければ「採用する」を押した時だけ、次の組み立てで使われます。</div>
+    <div class="row" style="margin-top:4px"><input type="file" id="ret" accept="image/*"></div>
+    <div id="upOut"></div></div>
+   <div id="candBox" style="margin-top:8px"></div>`;
   if(s.made) showMade(s.prompt);
-  if(s.report) showRep(s.report.problems||[], 'split/'+KIND+'/_重ねた確認.png');
+  showState(s);
   $('#mk').onclick=async()=>{ if(dirtyR){alert('先に範囲を保存してください');return}
-    try{ const j=await api(`/api/sheet/${encodeURIComponent(C)}/${KIND}`,{}); SH[KIND]={made:true,prompt:j.prompt}; showMade(j.prompt) }catch(e){ $('#mkOut').innerHTML=`<div class="prob">${e.message}</div>` } };
+    try{ const j=await api(`/api/sheet/${encodeURIComponent(C)}/${KIND}`,{}); Object.assign(SH[KIND],{made:true,prompt:j.prompt}); showMade(j.prompt) }catch(e){ $('#mkOut').innerHTML=`<div class="prob">${esc(e.message)}</div>` } };
   $('#ret').onchange=async e=>{ const f=e.target.files[0]; if(!f) return;
     const data=await new Promise(ok=>{const r=new FileReader(); r.onload=()=>ok(r.result); r.readAsDataURL(f)});
-    $('#upOut').innerHTML='<div class="muted">戻しています…</div>';
-    try{ const j=await api(`/api/sheet/${encodeURIComponent(C)}/${KIND}/unpack`,{image:data,use_in_build:!!($('#useBuild')&&$('#useBuild').checked)}); showRep(j.problems,j.overlay) }
-    catch(e){ $('#upOut').innerHTML=`<div class="prob">${e.message}</div>` } };
+    $('#upOut').innerHTML='<div class="muted">検査しています…</div>';
+    try{ const j=await api(`/api/sheet/${encodeURIComponent(C)}/${KIND}/unpack`,{image:data}); SH[KIND]=Object.assign(SH[KIND]||{},j.state); showRep(j.report); showState(SH[KIND]) }
+    catch(e){ $('#upOut').innerHTML=`<div class="prob">${esc(e.message)}</div>` }
+    e.target.value=''; };
+}
+function candUrl(id,f){return fileUrl(`split/${KIND}/候補/${id}/${f}`)}
+function showState(s){
+  const a=s.adopted;
+  $('#adoptBox').innerHTML = a
+    ? `<div class="${a['R00が違う']?'prob':'ok'}">採用中: ${esc(a.id)}(${esc(a.version||'')}、${esc(a['採用した時刻']||'')})${a['R00が違う']?' 立ち絵が変わったので組み立てでは使われません':''}</div>
+       ${KIND==='face'&&!s.face_split?'<div class="prob">spec の face_split が切れているので、組み立てでは使われていません</div>':''}
+       <div class="row"><a href="${candUrl(a.id,'_重ねた確認.png')}" target="_blank"><button>重ねた確認を見る</button></a><button id="unad">採用をやめる</button></div>`
+    : `<div class="muted">採用中の返りはありません${KIND==='face'?'(組み立ては従来の F01 を使います)':''}。</div>`;
+  if($('#unad')) $('#unad').onclick=async()=>{ if(!confirm('採用をやめますか？(候補は消えません)')) return;
+    const j=await api(`/api/sheet/${encodeURIComponent(C)}/${KIND}/unadopt`,{}); SH[KIND]=Object.assign(SH[KIND],j.state); showState(SH[KIND]) };
+  const cs=(s.candidates||[]);
+  $('#candBox').innerHTML = cs.length ? '<div class="muted">最近の検査</div>'+cs.map(c=>`<div class="it" data-id="${esc(c.id)}"><span class="id">${esc(c.id)}</span>
+     <span class="c" style="color:${c['採用できる']?'var(--ok)':'var(--acc)'}">${a&&a.id===c.id?'採用中':c['採用できる']?'採用できる':'採用できない'}</span></div>`).join('') : '';
+  document.querySelectorAll('#candBox .it').forEach(e=>e.onclick=()=>showRep(cs.find(c=>c.id===e.dataset.id)));
+}
+function showRep(r){
+  if(!r) return;
+  const a=(SH[KIND]||{}).adopted, isAd=a&&a.id===r.id;
+  const blocks=(r.blocks||[]), warn=(r.problems||[]).filter(p=>!blocks.includes(p));
+  $('#upOut').innerHTML=`<div class="muted">候補 ${esc(r.id)}</div>`
+   +(blocks.length?'<div class="prob"><b>採用できません</b></div>'+blocks.map(p=>`<div class="prob">・${esc(p)}</div>`).join(''):'<div class="ok">採用できます</div>')
+   +warn.map(p=>`<div class="muted">・${esc(p)}</div>`).join('')
+   +(blocks.length||isAd?'':`<div class="row" style="margin-top:6px"><button id="adopt" class="main">この返りを採用する</button><span class="muted">${KIND==='face'?'次の組み立てから顔17枠を使います':'戻した層を採用します(組み立てへのつなぎはまだです)'}</span></div>`)
+   +`<img class="res" src="${candUrl(r.id,'_重ねた確認.png')}" onerror="this.remove()">`;
+  if($('#adopt')) $('#adopt').onclick=async()=>{ try{ const j=await api(`/api/sheet/${encodeURIComponent(C)}/${KIND}/adopt`,{id:r.id}); SH[KIND]=Object.assign(SH[KIND],j.state); showState(SH[KIND]); showRep(r) }catch(e){alert(e.message)} };
 }
 function showMade(prompt){
   $('#mkOut').innerHTML=`<div class="row" style="margin-top:6px"><a href="${fileUrl('sheets/'+KIND+'.png')}" download="${C}_${KIND}_ひな形.png"><button>ひな形を保存</button></a>
     <a href="${fileUrl('sheets/'+KIND+'_枠と番号.png')}" target="_blank"><button>枠と番号を見る</button></a>
     <button id="cp">依頼文をコピー</button></div>
-    <textarea id="pr" readonly>${prompt.replace(/</g,'&lt;')}</textarea>
+    <textarea id="pr" readonly>${esc(prompt)}</textarea>
     <img class="res" src="${fileUrl('sheets/'+KIND+'_枠と番号.png')}">`;
   $('#cp').onclick=()=>{navigator.clipboard.writeText($('#pr').value); flash('#cp','コピーしました')};
-}
-function showRep(problems,overlay){
-  $('#upOut').innerHTML=(problems.length?problems.map(p=>`<div class="prob">・${p}</div>`).join(''):'<div class="ok">枠の欠け・はみ出し・混ざりは見つかりませんでした</div>')
-   +`<img class="res" src="${fileUrl(overlay)}">`+(KIND==='face'?'<div class="muted">顔は次の組み立てで使われます(元の画面で「組み立て」)。</div>':'<div class="muted">髪・C2の戻した層は split/ に置いています。組み立てへのつなぎは未実装です。</div>');
 }
 
 // ---------- ② 層の補正 ----------
 const lc=$('#lc'), lx=lc.getContext('2d');
 const FDEF={dx:0,dy:0,sx:1,sy:1,rot:0,flip:false,hide:false,order:null,swap_with:null};
 async function loadLayers(){
-  const j=await api('/api/layers/'+encodeURIComponent(C)); LAY=j.layers; FIX=j.fix.layers||{}; imgs={}; bbox={};
+  const j=await api('/api/layers/'+encodeURIComponent(C)); LAY=j.layers; FIX=j.fix.layers||{}; imgs={}; bbox={}; NOTE=j.note||'';
   if(!j.built){ $('#layList').innerHTML='<div class="it">まだ組み立てていません。元の画面で組み立ててから開いてください。</div>'; $('#fixInfo').textContent=''; lx.clearRect(0,0,lc.width,lc.height); return }
   await Promise.all(LAY.map(async l=>{ const im=await loadImg(l.src+'?'+Date.now()); imgs[l.name]=im; bbox[l.name]=bb(im) }));
   drawL(); listL();
@@ -269,7 +311,7 @@ function drawL(){
 }
 function listL(){
   const n=Object.keys(FIX).length;
-  $('#fixInfo').textContent=`${LAY.length}層(後ろから順)。補正のある層: ${n}。保存すると次の組み立てから毎回かかります。`;
+  $('#fixInfo').textContent=`${LAY.length}層(後ろから順)。補正のある層: ${n}。保存すると次の組み立てから毎回かかります。`+(NOTE?' '+NOTE:'');
   $('#layList').innerHTML=LAY.map((l,i)=>{const f=FIX[l.name]; return `<div class="it ${i===lsel?'sel':''}" data-i="${i}"><span class="id">${l.name}</span>
    <span class="c">${f?(f.hide?'外す':'補正あり'):''} ${(fx(l.name).order??l.order).toFixed?(fx(l.name).order??l.order).toFixed(1):''}</span></div>`}).join('');
   document.querySelectorAll('#layList .it').forEach(e=>e.onclick=()=>{lsel=+e.dataset.i; drawL(); listL()});

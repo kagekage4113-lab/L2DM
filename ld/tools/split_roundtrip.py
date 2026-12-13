@@ -70,7 +70,7 @@ def run(cdir, kinds, outdir, seed=0):
         f = os.path.join(outdir, f'{name}_{kind}_返り(模擬).png'); Image.fromarray(img).save(f)
         rows = {}
         for refine in (False, True):
-            layers, log, problems = ldsplit.unpack(f, lay, ref, refine=refine)
+            layers, log, problems, _ = ldsplit.unpack(f, lay, ref, refine=refine)
             for c in lay['cells']:
                 t = truth[c['id']]['part'][..., 3]
                 if c['id'] not in layers: continue
@@ -90,7 +90,7 @@ def run(cdir, kinds, outdir, seed=0):
         for px_, py_ in ((x0 + e, y0 + e), (x1 - e, y0 + e), (x0 + e, y1 - e), (x1 - e, y1 - e)):
             cv2.circle(bad, (px_, py_), rr, (200, 40, 40), -1)   # 混入(枠の四隅に、別の部品の塊を足す)
         fb = os.path.join(outdir, f'{name}_{kind}_返り(わざと壊した).png'); Image.fromarray(bad).save(fb)
-        _, _, prob_bad = ldsplit.unpack(fb, lay, ref, refine=False)
+        _, _, prob_bad, _ = ldsplit.unpack(fb, lay, ref, refine=False)
         res[kind] = dict(枠の数=len(lay['cells']), 枠ごと=rows, 模擬の問題=res_problems,
                          壊したシートの問題=prob_bad,
                          見つけた=dict(欠品=any(c0['id'] in x and '欠品' in x for x in prob_bad),

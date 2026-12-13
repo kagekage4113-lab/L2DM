@@ -604,6 +604,8 @@ def cmd_build(cdir):
             up, lo = L.split_lashes(la, thin8 * sm)
             if up is None or ir is None or up[..., 3].max() < .2:
                 problems.append(f'F01: {side}目の上まつ毛が見つかりません(顔パーツシートの読み取りか、置く場所の失敗)。F01 を頼み直してください'); continue
+            if (ir[..., 3] > .5).sum() < 4:
+                problems.append(f'{side}目の黒目が見つかりません(顔パーツシートの読み取りか、置く場所の失敗)。顔シートを確かめてください'); continue
             # 上まつ毛から離れて、その上にある細い線(二重まぶたの線)は、二重の層へ移す(まぶたを下ろした時に、一緒に下りてこないように)
             cm_ = L.components(up[..., 3], th=.3, min_px=3)
             if len(cm_) > 1:

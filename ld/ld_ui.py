@@ -129,6 +129,19 @@ def decode_data_url(s):
 
 # ---------------------------------------------------------------- 重ねて確認(1枚ずつ)
 _ref_cache = {}
+def sheet_state(d, kind):
+    """画面に出す枠割りシートの状態: ひな形・依頼文・採用中・最近の候補"""
+    P = ldsplit.paths(d, kind)
+    ad = ldsplit.adopted(d, kind)
+    cands = ldsplit.candidates(d, kind)[:8]
+    slim = lambda r: r and {k: r.get(k) for k in ('id', 'version', '採用できる', 'blocks', 'problems', '採用した時刻', 'R00が違う')}
+    return dict(made=os.path.exists(P['layout']),
+                prompt=open(P['prompt'], encoding='utf-8').read() if os.path.exists(P['prompt']) else '',
+                version=json.load(open(P['layout'], encoding='utf-8')).get('version') if os.path.exists(P['layout']) else None,
+                adopted=slim(ad), candidates=[slim(r) for r in cands],
+                face_split=bool(spec_of(os.path.basename(d)).get('face_split')) if kind == 'face' else None)
+
+
 def preview_png(name, rid, fname):
     import numpy as np
     from PIL import Image
@@ -200,24 +213,30 @@ class H(BaseHTTPRequestHandler):
             if p == ['tune']:
                 return self.send(200, open(os.path.join(HERE, 'ui', 'tune.html'), 'rb').read(), 'text/html; charset=utf-8')
             if len(p) == 3 and p[:2] == ['api', 'regions']:      # 範囲(無ければ R00 から推定して作る)
-                d = cdir(p[2]); data = ldregions.load(d) or ldregions.update(d)
-                sheets = {k: dict(made=os.path.exists(ldsplit.paths(d, k)['layout']),
-                                  prompt=open(ldsplit.paths(d, k)['prompt'], encoding='utf-8').read() if os.path.exists(ldsplit.paths(d, k)['prompt']) else '',
-                                  report=json.load(open(os.path.join(ldsplit.paths(d, k)['out'], 'report.json'), encoding='utf-8')) if os.path.exists(os.path.join(ldsplit.paths(d, k)['out'], 'report.json')) else None)
-                          for k in ('face', 'hair', 'c2')}
+                d = cdir(p[2]); data = ldregions.current(d)
+                sheets = {k: sheet_state(d, k) for k in ('face', 'hair', 'c2')}
                 return self.send(200, dict(data=data, sheets=sheets, spec=spec_of(p[2])))
             if len(p) == 3 and p[:2] == ['api', 'layers']:       # 補正の画面: 補正をかける前の層と描く順、いまの補正
                 d = cdir(p[2]); bd = os.path.join(d, 'out', '補正前'); ld_ = os.path.join(d, 'out', 'layers')
                 oj = os.path.join(bd, 'order.json')
-                orders = json.load(open(oj, encoding='utf-8')) if os.path.exists(oj) else {}
-                fix = ldfix.load(d); L_ = []
+                fix = ldfix.load(d); L_ = []; note = ''
+                if os.path.exists(oj): orders = json.load(open(oj, encoding='utf-8'))
+                else:   # 古い出力(補正前の記録が無い): 補正が無ければ、書き出した層と描く順をそのまま使える
+                    lj = os.path.join(d, 'out', 'unity', 'Layout', 'rough_layout.json')
+                    items = json.load(open(lj, encoding='utf-8')).get('items', []) if os.path.exists(lj) else []
+                    orders = {it.get('png') or it['name']: it.get('order', 0) / 10 for it in items}
+                    if os.path.isdir(ld_):
+                        for f in os.listdir(ld_):
+                            if f.endswith('.png'): orders.setdefault(f[:-4], 50.0)
+                    note = ('この出力は補正画面より前の組み立てです。描く順は書き出し時の値を使っています。' +
+                            ('補正が保存されているので、正しく重ねて見るにはもう一度組み立ててください。' if fix['layers'] else '')) if orders else ''
                 for n, o in sorted(orders.items(), key=lambda kv: kv[1]):
                     if n.startswith('mouth_') and n != 'mouth_closed': continue
                     for f in (os.path.join(bd, n + '.png'), os.path.join(ld_, n + '.png')):
                         if os.path.exists(f):
                             L_.append(dict(name=n, order=o, src='/file/' + urllib.parse.quote(p[2]) + '/' + urllib.parse.quote(os.path.relpath(f, d).replace(os.sep, '/')),
                                            fix=fix['layers'].get(n))); break
-                return self.send(200, dict(layers=L_, fix=fix, built=bool(L_)))
+                return self.send(200, dict(layers=L_, fix=fix, built=bool(L_), note=note))
             if len(p) == 3 and p[:2] == ['api', 'job']:
                 return self.send(200, jobs.get(p[2]) or {})
             if len(p) == 5 and p[:2] == ['api', 'preview']:
@@ -240,13 +259,13 @@ class H(BaseHTTPRequestHandler):
         try:
             b = self.body()
             if len(p) == 3 and p[:2] == ['api', 'regions']:      # 範囲を保存(手で直した印 edited は画面が付ける)
-                d = cdir(p[2]); data = ldregions.load(d) or ldregions.update(d)
+                d = cdir(p[2]); data = ldregions.current(d)
                 regs = []
                 for r in b['regions']:
                     if not re.match(r'^[A-Za-z0-9_]{1,40}$', str(r.get('id', ''))): raise ValueError('範囲の名前は半角英数字と _ だけ')
                     box = [int(round(float(v))) for v in r['box']]
                     if box[2] <= box[0] or box[3] <= box[1]: raise ValueError(f"範囲 {r['id']} の大きさが0です")
-                    regs.append({**{k: r[k] for k in ('id', 'label', 'group', 'note', 'conf', 'ask', 'root', 'tip', 'front', 'edited', 'manual') if k in r}, 'box': box})
+                    regs.append({**{k: r[k] for k in ('id', 'label', 'group', 'note', 'conf', 'check', 'ask', 'root', 'tip', 'front', 'edited', 'manual') if k in r}, 'box': box})
                 data['regions'] = regs; ldregions.save(d, data)
                 return self.send(200, dict(ok=True, data=data))
             if len(p) == 4 and p[:2] == ['api', 'regions'] and p[3] == 'detect':
@@ -256,22 +275,21 @@ class H(BaseHTTPRequestHandler):
                 d = cdir(p[2]); paths_, lay = ldsplit.make_for(d, p[3])
                 rel = lambda f: os.path.relpath(f, d).replace(os.sep, '/')
                 return self.send(200, dict(ok=True, sheet=rel(paths_['sheet']), guide=rel(paths_['guide']), prompt=open(paths_['prompt'], encoding='utf-8').read(), cells=len(lay['cells'])))
-            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'unpack':   # 返ってきたシートを戻す
-                d = cdir(p[2]); ext, data = decode_data_url(b['image'])
-                if p[3] == 'face':       # 顔は組み立てが読む F17 として置く(spec の face_split を入れると使う)
-                    g = os.path.join(d, 'gemini'); os.makedirs(g, exist_ok=True)
-                    for f in os.listdir(g):
-                        if f.upper().startswith('F17'): os.remove(os.path.join(g, f))
-                    f = os.path.join(g, 'F17.' + ext)
-                else:
-                    f = os.path.join(d, 'sheets', p[3] + '_返り.' + ext)
-                open(f, 'wb').write(data)
-                rep = ldsplit.unpack_for(d, p[3], f)
-                if p[3] == 'face' and b.get('use_in_build'):
-                    s_ = spec_of(p[2]); s_['face_split'] = True
-                    json.dump(s_, open(os.path.join(d, 'spec.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-                out_ = os.path.relpath(ldsplit.paths(d, p[3])['out'], d).replace(os.sep, '/')
-                return self.send(200, dict(ok=True, problems=rep['problems'], overlay=out_ + '/_重ねた確認.png', log=rep['log']))
+            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'unpack':   # 返りを検査する(検査だけ。何も入れ替えない)
+                d = cdir(p[2])
+                try: ext, data = decode_data_url(b['image'])
+                except Exception: raise ValueError('画像として読めませんでした')
+                import tempfile
+                with tempfile.TemporaryDirectory(prefix='ldui_') as td:
+                    f = os.path.join(td, '返り.' + ext); open(f, 'wb').write(data)
+                    rep = ldsplit.inspect(d, p[3], f)
+                return self.send(200, dict(ok=True, report=rep, state=sheet_state(d, p[3])))
+            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'adopt':    # 明示した時だけ採用
+                d = cdir(p[2]); ldsplit.adopt(d, p[3], str(b.get('id', '')))
+                return self.send(200, dict(ok=True, state=sheet_state(d, p[3])))
+            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'unadopt':
+                d = cdir(p[2]); ldsplit.unadopt(d, p[3])
+                return self.send(200, dict(ok=True, state=sheet_state(d, p[3])))
             if len(p) == 3 and p[:2] == ['api', 'fix']:          # 層の補正を保存
                 return self.send(200, dict(ok=True, fix=ldfix.save(cdir(p[2]), b)))
             if p == ['api', 'quality']:
