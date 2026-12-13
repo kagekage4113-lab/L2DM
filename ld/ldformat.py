@@ -1557,7 +1557,12 @@ def virtualize(cdir, spec, ref, strong, log, problems):
         eyes = None
         f01 = first('F01')
         if f01 and not L.raw_files(g, 'R08'):
-            ok, slog, sp = L.face_sheet(f01, ref, fbox, out, strong); log['顔シート'] = slog; problems += sp
+            import ldsplitface
+            grid = ldsplitface.unpack(f01, ref, out)
+            ok, slog, sp = grid or L.face_sheet(f01, ref, fbox, out, strong)
+            if not ok:
+                raise SystemExit('／'.join(sp) + '。F01を確認してください。前の合成とUnity出力は保持します。')
+            log['顔シート'] = slog; problems += sp
         parts = [os.path.join(out, r + '.png') for r in ('R07', 'R08', 'R09')]
         if all(os.path.exists(p) for p in parts):
             eyes = np.zeros((ref.H, ref.W), bool)

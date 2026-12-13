@@ -124,12 +124,15 @@ function qualityPanel(){
     <div class="row"><b>部位別の一致率</b><span>全体 ${q.rows[0].score??'—'}%</span>
     <b class="${warnings?'qalert':'qpass'}">${warnings?'要確認 '+warnings+'件':'判定対象はすべて基準内'}</b></div>
     ${warnings?`<p class="qalert">${q.warnings.map(esc).join('、')}</p>`:''}
+    ${q.rows.some(r=>r.key.startsWith('eye_')&&r.status==='要確認')?'<p class="qalert">目元を確認してください。瞳がまつ毛から離れていたらF01上段の順番・縮尺を確認。目の位置が合って白目だけ違う場合は、素材の再生成は保留してください。</p>':''}
     ${eyeCompare(q)}
+    ${q.rows.some(r=>r.key.startsWith('white_')) ? `<p class="muted">白目は元絵と合成から明るい部分を別々に推定して比較します。淡い瞳や髪、影も拾うため、目頭と目尻を画像で確認してください。</p>
+    ${q.rows.filter(r=>r.lost!=null).map(r=>`<div class="muted">${esc(r.label)}　推定不足 ${r.lost}px　余分 ${r.extra}px　許容 ${r.radius}px</div>`).join('')}` : ''}
     <details ${warnings?'open':''}><summary>測定値と判定</summary>
     <div style="overflow:auto"><table><thead><tr><th>部位</th><th>指標</th><th>測定値</th><th>基準</th><th>判定</th></tr></thead>
     <tbody>${q.rows.map(row).join('')}</tbody></table></div>
     ${q.rows.filter(r=>r.gaze?.neutral).map(r=>`<div class="muted">${esc(r.label)}　正面 ${r.gaze.neutral}px　← ${Math.abs(r.gaze.dx[0])}px 移動時 ${r.gaze.visible[0]}px　→ ${r.gaze.dx[1]}px 移動時 ${r.gaze.visible[1]}px</div>`).join('')}
-    <p class="muted">色は合成後の見える範囲、線は元絵と合成の両方から輪郭の位置を照合。衣装・体には腕や脚も含みます。瞳の欠けは正面から左右に最大4px動かしたときの可視面積の最大減少率（Unity用データから推定）です。警告があってもUnityへコピーできます。</p>
+    <p class="muted">色は合成後の見える範囲、線は元絵と合成の両方から輪郭の位置を照合。衣装・体には腕や脚も含みます。瞳の欠けは正面から左右に最大4px動かしたときの可視面積の最大減少率（Unity用データから推定）です。顔シートを使い両目とも未検出の場合はUnityへのコピーを中止します。</p>
     </details>${settings}</div>`;
 }
 function eyeCompare(q){

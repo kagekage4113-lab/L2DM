@@ -564,12 +564,19 @@ def cmd_build(cdir):
     f01 = L.raw_files(P(cdir, 'gemini'), 'F01')
     if f01 and not L.raw_files(P(cdir, 'gemini'), 'R08') and spec.get('format') != 'v2':   # v2 は、先に ldformat で置いてある
         ok, slog, sp = L.face_sheet(f01[-1], ref, fb, P(cdir, 'gemini', '_sheet'), STRONG)
+        if not ok: raise SystemExit('／'.join(sp) + '。前の合成とUnity出力は保持します。')
         log['顔シート'] = slog; problems += sp
+    grid17 = log.get('顔シート', {}).get('固定17枠', False)
+    if grid17:
+        import ldsplitface
+        def grid_pair(name):
+            return L.split_lr(L.key(P(cdir,'gemini','_sheet','grid_'+name+'.png'), W, H, strong_despill=STRONG),cx)
+        grid_whites, grid_folds = grid_pair('white'), grid_pair('fold')
     iris = need('R07', strong_despill=STRONG)
     lash_all = need('R08', strong_despill=True)
     brow_all = need('R09', strong_despill=True)
     if iris is not None and lash_all is not None:
-        iris = L.align(ref, iris, 'iris', log)
+        if not grid17: iris = L.align(ref, iris, 'iris', log)
         lash_all = L.align(ref, lash_all, 'lash', log, allow=False)   # まつ毛の外形は下まつ毛が混ざるので、補正はしない(拡大だけ)
         lc = L.line_color_of(lash_all)
         thin8 = np.maximum.reduce([L.thin_line_alpha(f, W, H, lc) for f in rawf(cdir, 'R08')])
@@ -595,7 +602,7 @@ def cmd_build(cdir):
                     cr_ = up.copy(); cr_[..., 3] *= ex_; up = up.copy(); up[..., 3] *= ~ex_
                     crease_extra[side] = cr_; log.setdefault('二重の線をまつ毛から分けた', {})[side] = int(extra_.sum())
             # 下まぶたの線: 元の絵の暗い線に、上下 ±4px で吸着させる(シートの並べ方の小さなずれを直す)
-            if lo is not None and lo[..., 3].max() > .2:
+            if not grid17 and lo is not None and lo[..., 3].max() > .2:
                 dk_ = (1 - ref.rgb @ np.array([.299, .587, .114], np.float32)) * ref.rgba[..., 3]
                 # シートで下まぶたの線が上すぎる(黒目を横切る)時は、黒目の下の端まで下ろす。下まぶたは黒目の下に来るはず
                 ys_l, _ = np.nonzero(lo[..., 3] > .3); ys_i, _ = np.nonzero(ir[..., 3] > .5)
@@ -609,22 +616,26 @@ def cmd_build(cdir):
                     if sc_ > best_[0] * 1.02: best_ = max(best_, (sc_, dy_))
                 if best_[1]:
                     lo = np.roll(lo, best_[1], 0); log.setdefault('下まぶたの線を合わせた', {})[side] = best_[1]
-            cur = L.eye_curves(up, ir, lo)
-            if spec.get('white_from_ref', True): cur = L.white_from_ref(cur, ref, up, ir)   # 白目の広さは、元の絵に合わせる
-            if spec.get('fit_eye_corners', True) and spec.get('format') == 'v2' and '顔シート' in log:
-                up, cur, fit_info = L.fit_eye_corners(up, ir, lo, side, ref, cur)
-                if fit_info: log.setdefault('目頭と目尻をまつ毛に合わせた', {})[side] = fit_info
-            ixs_ = np.nonzero((ir[..., 3] > .5).any(0))[0]
-            cur, tinfo = L.taper_ends(cur, W, iris_x=(ixs_.min(), ixs_.max()) if len(ixs_) else None)                                          # 端で白目が縦に切れないように、細く閉じて延ばす
-            if tinfo: log.setdefault('白目の端を延ばした', {})[side] = tinfo
-            cur = L.finish_eye_corners(L.smooth_lower(cur))                                                   # 白目の下の線のギザギザ・とんがりをならす
-            if spec.get('lower_from_ref', True):     # 下まぶたの線は、元の絵に描いてあればそれを使う(シートの線は位置や形が元絵と違うことが多い)
-                lo_r, linfo = L.lower_from_ref(ref, cur, ir, up, lc)
-                log.setdefault('下まぶたの線を元絵から', {})[side] = linfo
-                if lo_r is not None: lo = lo_r
+            if grid17:
+                white = grid_whites[0 if side=='L' else 1]
+                cur = ldsplitface.white_curve(white, ir)
+            else:
+                cur = L.eye_curves(up, ir, lo)
+                if spec.get('white_from_ref', True): cur = L.white_from_ref(cur, ref, up, ir)   # 白目の広さは、元の絵に合わせる
+                if spec.get('fit_eye_corners', True) and spec.get('format') == 'v2' and '顔シート' in log:
+                    up, cur, fit_info = L.fit_eye_corners(up, ir, lo, side, ref, cur)
+                    if fit_info: log.setdefault('目頭と目尻をまつ毛に合わせた', {})[side] = fit_info
+                ixs_ = np.nonzero((ir[..., 3] > .5).any(0))[0]
+                cur, tinfo = L.taper_ends(cur, W, iris_x=(ixs_.min(), ixs_.max()) if len(ixs_) else None)                                          # 端で白目が縦に切れないように、細く閉じて延ばす
+                if tinfo: log.setdefault('白目の端を延ばした', {})[side] = tinfo
+                cur = L.finish_eye_corners(L.smooth_lower(cur))                                                   # 白目の下の線のギザギザ・とんがりをならす
+                if spec.get('lower_from_ref', True):     # 下まぶたの線は、元の絵に描いてあればそれを使う(シートの線は位置や形が元絵と違うことが多い)
+                    lo_r, linfo = L.lower_from_ref(ref, cur, ir, up, lc)
+                    log.setdefault('下まぶたの線を元絵から', {})[side] = linfo
+                    if lo_r is not None: lo = lo_r
             parts['eye_iris_' + side] = ir; parts['eye_lash_' + side] = up
             if lo is not None and lo[..., 3].max() > .2: parts['eye_lower_' + side] = lo
-            parts['eye_white_' + side] = L.make_white(up, cur, H, W, ref if spec.get('white_from_ref', True) else None, ir)
+            parts['eye_white_' + side] = white if grid17 else L.make_white(up, cur, H, W, ref if spec.get('white_from_ref', True) else None, ir)
             if 'xa0' in cur:          # Unity に渡す目頭・目じり(閉じる線の端・跳ねを回す中心)は、延ばす前の位置。白目の先は xa_tip/xb_tip
                 cur = dict(cur, xa_tip=cur['xa'], xb_tip=cur['xb'], xa=cur['xa0'], xb=cur['xb0'])
             if spec.get('shadows', True) and cur.get('white_mask') is not None:     # まつ毛の下の、白目の影(R00 から測る)
@@ -637,11 +648,21 @@ def cmd_build(cdir):
         if brow_all is not None:
             for side, b in zip('LR', L.split_lr(brow_all, cx)):
                 X = np.arange(W)[None, :]; sm = (X < cx) if side == 'L' else (X >= cx)
-                br, cr = L.split_brow_crease(b, thin9 * sm, lc)
+                if grid17:
+                    br, cr = b, grid_folds[0 if side=='L' else 1]
+                    if cr[...,3].max()<.2: cr = None
+                else:
+                    br, cr = L.split_brow_crease(b, thin9 * sm, lc)
                 if br is not None: parts['brow_' + side] = br
                 if cr is not None and spec.get('crease', True): parts['eye_crease_' + side] = cr
         for side, cr_ in (crease_extra if iris is not None and lash_all is not None else {}).items():
             if spec.get('crease', True): parts['eye_crease_' + side] = L.over(parts['eye_crease_' + side], cr_) if 'eye_crease_' + side in parts else cr_
+    if grid17 and len(eye)!=2:
+        raise SystemExit('F01の17枠から両目を取り出せません。前の合成とUnity出力を保持します。')
+    if grid17:
+        ldsplitface.fit_blink(eye,log['顔シート'])
+    if f01 and not eye:
+        raise SystemExit('F01から目を取り出せませんでした。上段はまつ毛・瞳・瞳・まつ毛です。前の合成とUnity出力は保持します。')
     # ---- 口
     mouth = {}
     eye_bottom = max((float(np.nanmax(e['lo'][e['xa']:e['xb'] + 1])) for e in eye.values()), default=None)
@@ -661,7 +682,7 @@ def cmd_build(cdir):
     fs = rawf(cdir, 'R10')
     if fs:
         sheet = L.key(fs[0], *Image.open(fs[0]).size, start=8, width=110, solid_th=0.97, strong_despill=True)
-        shapes = L.split_mouth_sheet(sheet)
+        shapes = ldsplitface.mouths(sheet) if grid17 else L.split_mouth_sheet(sheet)
         if len(shapes) != 5: problems.append(f'R10: 口が {len(shapes)} 個に分かれました(5個のはず)。頼み直してください')
         mcx = (ml['x0'] + ml['x1']) / 2; top0 = min(ml['yl'], ml['yr']) - 5 * r
         for name, shp in zip(L.MOUTH_ORDER, shapes):
@@ -1125,27 +1146,41 @@ def export_unity(out, parts, mouth, eye, order, rig, W, H):
         upx = up.copy(); lox = e['lo'].copy()
         ta, tb = e.get('xa_tip', e['xa']), e.get('xb_tip', e['xb'])          # 白目を延ばした先まではカーブをそのまま。その外は端の値
         upx[:ta] = upx[ta]; upx[tb + 1:] = upx[tb]; lox[:ta] = lox[ta]; lox[tb + 1:] = lox[tb]
-        lox = np.maximum(lox, upx + 1)
+        # 白目が無い列もUnity用JSONには有限値を渡す。
+        lox = np.maximum(np.where(np.isfinite(lox), lox, upx), upx + 1)
         Yb = np.arange(y1 - y0)[:, None]; Cv = (Yb > (upx[x0:x1] - y0)[None, :]) & (Yb < (lox[x0:x1] - y0)[None, :])
         tip_a, tip_b = e.get('xa_tip', e['xa']), e.get('xb_tip', e['xb']); Cv[:, :max(0, tip_a - x0)] = False; Cv[:, tip_b - x0 + 1:] = False
         if 'white' in ls: Cv &= ls['white'][y0:y1, x0:x1, 3] > .5          # 黒目が見えるのは、白目の絵の中だけ(Unity でも白目の形で切り抜く)
         base_v = float((ia & Cv).sum()); gmin, gmax = 0, 0
-        # 鼻の側(目頭は細く閉じる)は 8 割見えていればよい。外(目じりは縦に終わる)は 95% 見えている所まで
-        th_p, th_m = (.8, .95) if side == 'L' else (.95, .8)        # 左目は +x が鼻の側、右目は -x が鼻の側
-        for dx in range(1, 16):
-            if float((np.roll(ia, dx, 1) & Cv).sum()) >= th_p * base_v: gmax = dx
-            else: break
-        for dx in range(1, 16):
-            if float((np.roll(ia, -dx, 1) & Cv).sum()) >= th_m * base_v: gmin = -dx
-            else: break
+        if 'closed' in e:
+            import ldsplitface, ldquality
+            try: allowed_loss = ldquality.limits()['gaze']
+            except (OSError, ValueError): allowed_loss = ldquality.DEFAULTS['gaze']
+            gmin,gmax = ldsplitface.gaze_bounds(ia,Cv,allowed_loss)
+        else:
+            # 鼻の側(目頭は細く閉じる)は 8 割見えていればよい。外(目じりは縦に終わる)は 95% 見えている所まで
+            th_p, th_m = (.8, .95) if side == 'L' else (.95, .8)        # 左目は +x が鼻の側、右目は -x が鼻の側
+            for dx in range(1, 16):
+                if float((np.roll(ia, dx, 1) & Cv).sum()) >= th_p * base_v: gmax = dx
+                else: break
+            for dx in range(1, 16):
+                if float((np.roll(ia, -dx, 1) & Cv).sum()) >= th_m * base_v: gmin = -dx
+                else: break
         face['eyes'].append(dict(name=side, x=int(x0), y=int(y0), w=int(x1 - x0), h=int(y1 - y0), gazeMinX=gmin, gazeMaxX=gmax,
                                  up=[round(float(v - y0), 2) for v in upx[x0:x1]], lo=[round(float(v - y0), 2) for v in lox[x0:x1]],
                                  xa=int(e['xa'] - x0), xb=int(e['xb'] - x0), layers=list(ls), irisX=round(float(ix.mean()), 2), irisY=round(float(iy.mean()), 2)))
+        if 'closed' in e:
+            face['eyes'][-1]['closed']=[round(float(v-y0),2) for v in e['closed'][x0:x1]]
     # 黒目の動く範囲は、両目でそろえる(鼻の側へ・外へ、それぞれ両目の小さい方)。寄り目の量が左右でずれないように
     if len(face['eyes']) == 2:
         eL = [e for e in face['eyes'] if e['name'] == 'L'][0]; eR = [e for e in face['eyes'] if e['name'] == 'R'][0]
-        inw = min(eL['gazeMaxX'], -eR['gazeMinX']); outw = min(-eL['gazeMinX'], eR['gazeMaxX'])
-        eL['gazeMaxX'], eL['gazeMinX'] = inw, -outw; eR['gazeMinX'], eR['gazeMaxX'] = -inw, outw
+        if 'closed' in eL and 'closed' in eR:
+            # 左右の視線を同じ方向に同量ずらす。斜め顔の左右差を保つ。
+            for key,combine in [('gazeMinX',max),('gazeMaxX',min)]:
+                eL[key]=eR[key]=combine(eL[key],eR[key])
+        else:
+            inw = min(eL['gazeMaxX'], -eR['gazeMinX']); outw = min(-eL['gazeMinX'], eR['gazeMaxX'])
+            eL['gazeMaxX'], eL['gazeMinX'] = inw, -outw; eR['gazeMinX'], eR['gazeMaxX'] = -inw, outw
     for side in 'LR':
         n = 'brow_' + side
         if n not in parts: continue
@@ -1212,6 +1247,11 @@ def report(spec, log, problems, summary, eye, ml, rig, sec):
 # ================================================================ install
 def cmd_install(cdir, project):
     spec = json.load(open(P(cdir, 'spec.json'), encoding='utf-8'))
+    if L.raw_files(P(cdir, 'gemini'), 'F01'):
+        with open(P(cdir, 'out', 'unity', 'Layout', 'ld_face.json'), encoding='utf-8') as f:
+            face = json.load(f)
+        if not face.get('eyes'):
+            raise SystemExit('目が未検出のためUnityへのコピーを中止しました。F01の並びを確認し、③作るをやり直してください。')
     dst = P(project, 'Assets', 'LD', spec['name'])
     for sub in ('Parts', 'Layout'):
         os.makedirs(P(dst, sub), exist_ok=True)
