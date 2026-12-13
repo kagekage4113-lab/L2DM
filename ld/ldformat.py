@@ -5,7 +5,7 @@
   H01 … 髪シート(後ろ髪・前髪・左右の横髪)                    → R04, R05, R06
   首(R02)・顔の土台(R03) … 頼んでいなければ、整えた立ち絵(R00)から作る
 ここから先は、いままでの処理がそのまま使える。"""
-import os, shutil, numpy as np, cv2
+import os, json, shutil, numpy as np, cv2
 from PIL import Image
 import ldlib as L
 import ldcloth, ld_requests, ldfive
@@ -1586,16 +1586,29 @@ def virtualize(cdir, spec, ref, strong, log, problems):
                 problems.append('顔17枠: 採用した返りは今の立ち絵(R00)と違う絵で作られています。従来の F01 を使います'); ad = None
             elif not all(os.path.exists(os.path.join(ad['dir'], 'requests', r + '.png')) for r in ('R07', 'R08', 'R09', 'R10')):
                 problems.append('顔17枠: 採用した返りに R07〜R10 のどれかがありません。従来の F01 を使います'); ad = None
+        GRID = ('grid_white', 'grid_fold')
         if ad is not None:
-            for rid in ('R07', 'R08', 'R09', 'R10'):     # 前回の R07〜R10 が残らないよう、採用品で上書きする
-                shutil.copy(os.path.join(ad['dir'], 'requests', rid + '.png'), os.path.join(out, rid + '.png'))
-            log['顔シート(枠割り)'] = dict(採用した候補=ad['id'], 版=ad.get('version'), 採用した時刻=ad.get('採用した時刻'))
+            rq = os.path.join(ad['dir'], 'requests')
+            for rid in ('R07', 'R08', 'R09', 'R10') + GRID:     # 前回の物が残らないよう、採用品で上書きする(無い物は消す)
+                src_, dst_ = os.path.join(rq, rid + '.png'), os.path.join(out, rid + '.png')
+                if os.path.exists(src_): shutil.copy(src_, dst_)
+                elif os.path.exists(dst_): os.remove(dst_)
+            rec_ = os.path.join(rq, '顔シート.json')      # 白目・二重・閉じ線・両眼軸(F01 の固定17枠と同じ形)。あれば同じ処理の道へ
+            if os.path.exists(rec_) and all(os.path.exists(os.path.join(out, n + '.png')) for n in GRID):
+                log['顔シート'] = json.load(open(rec_, encoding='utf-8'))
+            log['顔シート(枠割り)'] = dict(採用した候補=ad['id'], 版=ad.get('version'), 採用した時刻=ad.get('採用した時刻'),
+                                     白目と閉じ目='F01の固定17枠と同じ処理' if '顔シート' in log else '旧い候補のため従来の処理')
         elif not L.raw_files(g, 'R08'):
-            # 採用をやめた後や F01 が読めなかった時に、前の組み立ての R07〜R10 が残って使われないようにする
-            for rid in ('R07', 'R08', 'R09', 'R10'):
+            # 採用をやめた後や F01 が読めなかった時に、前の組み立ての R07〜R10・白目・二重が残って使われないようにする
+            for rid in ('R07', 'R08', 'R09', 'R10') + GRID:
                 if os.path.exists(os.path.join(out, rid + '.png')): os.remove(os.path.join(out, rid + '.png'))
         if ad is None and f01 and not L.raw_files(g, 'R08'):
-            ok, slog, sp = L.face_sheet(f01, ref, fbox, out, strong); log['顔シート'] = slog; problems += sp
+            import ldsplitface
+            grid = ldsplitface.unpack(f01, ref, out)
+            ok, slog, sp = grid or L.face_sheet(f01, ref, fbox, out, strong)
+            if not ok:
+                raise SystemExit('／'.join(sp) + '。F01を確認してください。前の合成とUnity出力は保持します。')
+            log['顔シート'] = slog; problems += sp
         parts = [os.path.join(out, r + '.png') for r in ('R07', 'R08', 'R09')]
         if all(os.path.exists(p) for p in parts):
             eyes = np.zeros((ref.H, ref.W), bool)
