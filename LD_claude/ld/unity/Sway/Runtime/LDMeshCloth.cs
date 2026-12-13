@@ -1,0 +1,730 @@
+// つまめる網目の布(スカート・ケープ)。Python の ld/autorig/meshcloth.py と同じ計算。
+//
+// 今の OpenekoCloth は、網の点がそれぞれ「元の形へ戻るばね(行き過ぎて戻る)」で引かれ、つまむと全体に速さを足すだけなので、
+// 触るとプリンのようにぷるんと揺れる。こちらは次のようにする:
+//   1) 絵の上の四角い網(透明なマスは使わない)の点どうしを、縦横・ななめ・1 つとばしでつなぐ。
+//      つなぎは「元の長さより伸びない」だけを守る(縮むのは自由 = 布はたるむ・寄る)。
+//   2) 点を動かすのは、重さ・風・体の動きの反動・指 と、元の形へ戻る「行き過ぎないばね」。
+//   3) 腰(肩)の固定線より上は体と一緒に動く。固定線の下は少しの幅でなじませる。
+//      固定線は Python が絵の形から作った Layout/autocloth_<部品名>.json から読む(無ければ根元から 6% を固定)。
+//   4) 固定点からの「引きひも」: 自由な点は、同じ絵のかたまりの固定点から、元の距離より遠くへは垂れない。
+//   5) つまむ(LDPoke から): いちばん近い点を指に合わせ、まわり(指の腹の広さ)も距離に応じてついて来る。
+//      裾をつまんで上げると、裾が弧を描いて持ち上がり、上の布は寄ってたるむ。離すと行き過ぎずに戻る。
+//   6) 透明なすき間をはさんだ別の絵のかたまり(左右に分かれたケープなど)どうしはつながない。
+//   7) 元より上へ持ち上がった三角形ほど手前に描く(めくれた裾が上に来る)。
+// キャラ名や部品名では分けない。動きは絵の大きさ・形と、ここの値だけで決まる。
+//
+// 座標は部品のローカル(上が +Y)。すべてのつなぎを同時に直して平均する(Jacobi)ので、左右の順番で結果が変わらない。
+// 絵の透明度を読むには、テクスチャの Read/Write を有効にしておく(無いときは、かたまりの切り分けをしない)。
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Openeko
+{
+    // Layout/autocloth_<部品名>.json(Python の ld/autorig/export.py cloth_to_dict)
+    [Serializable]
+    public class LDMeshClothData
+    {
+        public const int SupportedVersion = 1;
+
+        public int schemaVersion;
+        public string part;
+        public string kind;
+        public LDAutoRigImage image;
+        public string coordinate;
+        public string status;
+        public string[] warnings;
+        public float centerX;
+        public int[] fixedCounts;
+        public float[] fixedPoints;
+
+        public static LDMeshClothData Parse(TextAsset asset, out string reason)
+        {
+            reason = null;
+            if (asset == null) { reason = "データが入っていません"; return null; }
+            LDMeshClothData d;
+            try { d = JsonUtility.FromJson<LDMeshClothData>(asset.text); }
+            catch (Exception e) { reason = "JSON を読めません: " + e.Message; return null; }
+            if (d == null) { reason = "JSON が空です"; return null; }
+            return d;
+        }
+
+        /// <summary>この絵に使ってよいか。使えないときは理由(null なら使える)。note には注意。</summary>
+        public string Check(Sprite sprite, out string note)
+        {
+            note = null;
+            if (schemaVersion != SupportedVersion) return "知らない版のデータです(schemaVersion " + schemaVersion + "、読めるのは " + SupportedVersion + ")";
+            if (status == "fallback") return "解析が「このデータは使わない」と判定しています";
+            if (sprite == null) return "絵(Sprite)がありません";
+            if (image == null) return "データに絵の大きさがありません";
+            int w = Mathf.RoundToInt(sprite.rect.width), h = Mathf.RoundToInt(sprite.rect.height);
+            if (image.width != w || image.height != h)
+                return "絵の大きさが違います(データ " + image.width + "×" + image.height + " / 絵 " + w + "×" + h + ")。絵を描き直したら、データも作り直してください";
+            if (fixedCounts == null || fixedPoints == null) return "固定線がありません";
+            int total = 0;
+            foreach (int c in fixedCounts) { if (c < 2) return "固定線の点が足りません"; total += c; }
+            if (total * 2 != fixedPoints.Length) return "固定線の点の数が合いません";
+            foreach (float f in fixedPoints) if (float.IsNaN(f) || float.IsInfinity(f)) return "固定線に数でない値があります";
+            uint hash;
+            if (LDAutoRigData.TryAlphaHash(sprite, out hash))
+            {
+                if ((long)hash != image.alphaHash) return "絵が書き換わっています(透明度のハッシュが違う)。データを作り直してください";
+            }
+            else note = "絵の透明度を読めないので、絵が同じかどうかは大きさだけで確かめました";
+            if (status == "review") note = (note == null ? "" : note + " / ") + "解析が「人が見て確かめる」と判定しています";
+            return null;
+        }
+
+        /// <summary>固定線(画像 px、左上原点・下が +Y)。x の小さい順に並べ直して返す。</summary>
+        public List<Vector2[]> FixedLines()
+        {
+            var res = new List<Vector2[]>();
+            int k = 0;
+            foreach (int c in fixedCounts)
+            {
+                var L = new Vector2[c];
+                for (int i = 0; i < c; i++, k++) L[i] = new Vector2(fixedPoints[k * 2], fixedPoints[k * 2 + 1]);
+                // 安定な並べ替え(同じ x は元の順)
+                var idx = new int[c];
+                for (int i = 0; i < c; i++) idx[i] = i;
+                Array.Sort(idx, (a, b) => L[a].x != L[b].x ? L[a].x.CompareTo(L[b].x) : a.CompareTo(b));
+                var S = new Vector2[c];
+                for (int i = 0; i < c; i++) S[i] = L[idx[i]];
+                res.Add(S);
+            }
+            return res;
+        }
+    }
+
+    [DefaultExecutionOrder(10000)]
+    [DisallowMultipleComponent, RequireComponent(typeof(SpriteRenderer))]
+    public sealed class LDMeshCloth : MonoBehaviour
+    {
+        [LDLabel("固定線のデータ(Layout/autocloth_部品名.json)")] public TextAsset data;
+
+        [Header("網")]
+        [LDLabel("網の横の分け数")] public int gridColumns = 16;
+        [LDLabel("網の縦の分け数")] public int gridRows = 14;
+        [LDLabel("不透明とみなす境目", 0f, 1f)] public float alphaThreshold = 0.1f;
+        [LDLabel("小さい絵のかたまりとみなす割合(これより小さいかたまりは、かたまりとして数えない)", 0f, 0.2f)] public float minPartShare = 0.02f;
+
+        [Header("重さ・風・体の動き")]
+        [LDLabel("重さ(下へ引く強さ。100px = 1 の単位/秒²)")] public float gravity = 25f;
+        [LDLabel("風の強さ(横へ押す強さ。0 = 風なし)")] public float wind = 2f;
+        [LDLabel("風の移り変わりの速さ(1 = ふつう)")] public float windSpeed = 1f;
+        [LDLabel("風の波の細かさ(絵の幅にいくつ波があるか)")] public float windWave = 1.5f;
+        [LDLabel("体の動きの伝わり方(1 = 物理どおり / 0 = 体にぴったりついて行く)", 0f, 1f)] public float motionGain = 1f;
+        [LDLabel("空気の抵抗(大きいほど、ふわっと・すぐ止まる)")] public float airDrag = 2.5f;
+
+        [Header("布の硬さ")]
+        [LDLabel("縦横の伸びにくさ(1 = 伸びない)", 0f, 1f)] public float stretch = 1f;
+        [LDLabel("ななめの伸びにくさ", 0f, 1f)] public float shear = 0.5f;
+        [LDLabel("1 つとばしの伸びにくさ(折れ目の付きにくさ)", 0f, 1f)] public float bend = 0.08f;
+        [LDLabel("固定点からの引きひも(1 = 元の距離より遠くへ垂れない / 0 = 使わない)", 0f, 1f)] public float tether = 1f;
+
+        [Header("戻り方")]
+        [LDLabel("元の形へ戻る速さ(秒。0 = 戻さない)")] public float restoreSeconds = 1f;
+        [LDLabel("戻るときの止まり方(1 以上 = 行き過ぎない。プリンのように揺れない)")] public float restoreDamping = 1.2f;
+        [LDLabel("止まったとみなす速さ")] public float quietSpeed = 0.05f;
+        [LDLabel("止まったとみなすまでの時間(秒)")] public float quietSeconds = 0.3f;
+        [LDLabel("止まった後、描いた形へすべって戻る速さ(秒)")] public float snapSeconds = 0.4f;
+
+        [Header("つまむ・固定")]
+        [LDLabel("つまんだ時に一緒について来る範囲(絵の幅に対する割合。指の腹の広さ)", 0f, 1f)] public float grabRadius = 0.2f;
+        [LDLabel("固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)", 0f, 0.5f)] public float pinFade = 0.06f;
+        [LDLabel("作った直後に重さで落ち着かせる時間(秒)")] public float settleSeconds = 2f;
+
+        [Header("計算")]
+        [LDLabel("1 フレームを何回に分けて計算するか")] public int substeps = 10;
+        [LDLabel("つなぎを直すくり返し回数")] public int iterations = 6;
+        [LDLabel("直しの強め(1〜1.9)", 1f, 1.9f)] public float relax = 1.5f;
+        [LDLabel("点の速さの上限(暴れ防止)")] public float maxSpeed = 40f;
+        [LDLabel("網をシーンビューに出す")] public bool showMesh = false;
+
+        [NonSerialized] public string status = "";
+
+        SpriteRenderer sr;
+        SwaySpriteMesh sm;
+        bool built, settling;
+        Sprite builtSprite; bool builtFlipX, builtFlipY;
+        int n;
+        Vector2[] rest, home, p, q, img;
+        float[] pin, inv, xn;
+        bool[] active;
+        int[] vlab;
+        int[] la, lb, lkind; float[] restLen;
+        int[] tv, tt; float[] tlen;
+        int[] baseTris, drawTris; float[] triKey; int[] triOrder; int[] lastOrder;
+        Vector2[] acc; float[] cnt; Vector2[] gAcc;
+        float quietTime, time, lengthWorld;
+        int grab = -1; Vector2 grabXY, grabStart; Vector2[] grabBase; float[] grabW;
+        Matrix4x4 prevL2W;
+
+        public bool IsRunning { get { return built; } }
+        public SwaySpriteMesh MeshInfo { get { return sm; } }
+        public float LengthWorld { get { return lengthWorld; } }
+        public bool IsGrabbing { get { return grab >= 0; } }
+
+        void OnEnable()
+        {
+            sr = GetComponent<SpriteRenderer>();
+            if (Application.isPlaying) Build();
+        }
+
+        void OnDisable() { Teardown(); }
+        void OnDestroy() { Teardown(); }
+
+        void Teardown()
+        {
+            if (sm != null) sm.DestroyRenderer();
+            sm = null; built = false; grab = -1;
+        }
+
+        public void Rebuild() { Teardown(); Build(); }
+
+        // ------------------------------------------------------------ 作る
+        void Build()
+        {
+            built = false;
+            if (sr == null) sr = GetComponent<SpriteRenderer>();
+            if (sr == null || sr.sprite == null) { status = "絵(Sprite)がありません"; return; }
+            sm = new SwaySpriteMesh();
+            if (!sm.Analyze(sr.sprite, sr.flipX, sr.flipY, Mathf.Clamp(gridColumns, 2, 64), Mathf.Clamp(gridRows, 2, 64), SwayRootSide.Top, true, alphaThreshold))
+            {
+                status = "網を作れませんでした" + (string.IsNullOrEmpty(sm.warning) ? "" : "(" + sm.warning + ")");
+                sm = null; return;
+            }
+            sm.CreateRenderer(sr);
+            builtSprite = sr.sprite; builtFlipX = sr.flipX; builtFlipY = sr.flipY;
+            Sprite sp = sr.sprite;
+            float W = sp.rect.width, H = sp.rect.height;
+            int C = sm.cols, R = sm.rows;
+            n = sm.rest.Length;
+            rest = new Vector2[n]; img = new Vector2[n]; xn = new float[n];
+            for (int j = 0; j <= R; j++)
+                for (int i = 0; i <= C; i++)
+                {
+                    int v = sm.Index(i, j);
+                    rest[v] = sm.rest[v];
+                    img[v] = new Vector2(W * i / C, H - H * j / R);
+                    xn[v] = img[v].x / Mathf.Max(1f, W);
+                }
+            baseTris = sm.mesh.triangles;
+            active = new bool[n];
+            foreach (int t in baseTris) active[t] = true;
+
+            // 固定の重み
+            string note = null;
+            List<Vector2[]> lines = null;
+            if (data != null)
+            {
+                string reason;
+                var d = LDMeshClothData.Parse(data, out reason);
+                if (d != null) reason = d.Check(sp, out note);
+                if (reason == null) lines = d.FixedLines();
+                else note = "固定線のデータを使いませんでした(" + reason + ")。根元から 6% を固定にしました";
+            }
+            else note = "固定線のデータが無いので、根元から 6% を固定にしました";
+            pin = new float[n];
+            float fade = Mathf.Max(1e-6f, pinFade * H);
+            for (int v = 0; v < n; v++)
+            {
+                if (lines != null)
+                {
+                    bool any = false; float best = 0f;
+                    foreach (var L in lines)
+                    {
+                        float x = img[v].x;
+                        if (x < L[0].x - 1e-6f || x > L[L.Length - 1].x + 1e-6f) continue;
+                        float dd = img[v].y - Interp(x, L);
+                        best = any ? Mathf.Min(best, dd) : dd; any = true;
+                    }
+                    if (any) pin[v] = best <= 0f ? 1f : 1f - Smooth(0f, fade, best);
+                }
+                else
+                {
+                    float t = sm.along[v];
+                    pin[v] = t <= 0.06f ? 1f : 1f - Smooth(0.06f, 0.21f, t);
+                }
+                if (!active[v]) pin[v] = 1f;
+            }
+            inv = new float[n];
+            for (int v = 0; v < n; v++) inv[v] = 1f - pin[v];
+
+            // 絵のかたまり
+            vlab = new int[n];
+            for (int v = 0; v < n; v++) vlab[v] = -1;
+            int[] lab = LabelParts(sp, alphaThreshold, minPartShare);
+            if (lab != null)
+            {
+                int Wi = Mathf.RoundToInt(W), Hi = Mathf.RoundToInt(H);
+                float rx = W / C, ry = H / R;
+                for (int v = 0; v < n; v++)
+                {
+                    if (!active[v]) continue;
+                    float x = img[v].x, y = img[v].y;
+                    int xa = Mathf.Max(0, (int)(x - rx)), xb = Mathf.Min(Wi, (int)(x + rx) + 1);
+                    int ya = Mathf.Max(0, (int)(y - ry)), yb = Mathf.Min(Hi, (int)(y + ry) + 1);
+                    float bestD = float.PositiveInfinity;
+                    for (int yy = ya; yy < yb; yy++)
+                        for (int xx = xa; xx < xb; xx++)
+                        {
+                            int l = lab[yy * Wi + xx];
+                            if (l < 0) continue;
+                            float dx = xx + 0.5f - x, dy = yy + 0.5f - y, dd = dx * dx + dy * dy;
+                            if (dd < bestD) { bestD = dd; vlab[v] = l; }
+                        }
+                }
+            }
+            else note = (note == null ? "" : note + " / ") + "絵の透明度を読めないので、離れた絵のかたまりも1枚としてつなぎました(テクスチャの Read/Write を有効にしてください)";
+
+            BuildLinks(C, R);
+            BuildTethers(C);
+            Bounds b = sr.sprite.bounds;
+            lengthWorld = Mathf.Max(1e-4f, b.size.y * Mathf.Abs(transform.lossyScale.y));
+
+            int tn = baseTris.Length / 3;
+            drawTris = (int[])baseTris.Clone(); triKey = new float[tn]; triOrder = new int[tn]; lastOrder = new int[tn];
+            for (int k = 0; k < tn; k++) lastOrder[k] = k;
+            acc = new Vector2[n]; cnt = new float[n]; gAcc = new Vector2[n];
+            grabBase = new Vector2[n]; grabW = new float[n];
+
+            // 重さで落ち着かせる(戻すばね・風は止める)。落ち着いた形を「描いた形」として見せる
+            home = (Vector2[])rest.Clone(); p = (Vector2[])rest.Clone(); q = (Vector2[])rest.Clone();
+            grab = -1; quietTime = 0f; time = 0f;
+            settling = true;
+            int frames = Mathf.RoundToInt(Mathf.Max(0f, settleSeconds) * 60f);
+            for (int f = 0; f < frames; f++) Step(1f / 60f, false, Matrix4x4.identity, new Vector2(0f, -1f));
+            settling = false;
+            home = (Vector2[])p.Clone();
+            ResetShape();
+            prevL2W = transform.localToWorldMatrix;
+            built = true;
+            status = "動いています(点 " + CountActive() + "、固定 " + CountPinned() + ")" + (note == null ? "" : " / " + note);
+            Apply();
+        }
+
+        int CountActive() { int c = 0; for (int v = 0; v < n; v++) if (active[v]) c++; return c; }
+        int CountPinned() { int c = 0; for (int v = 0; v < n; v++) if (active[v] && pin[v] >= 1f) c++; return c; }
+
+        static float Smooth(float e0, float e1, float x)
+        {
+            float t = Mathf.Clamp01((x - e0) / Mathf.Max(1e-9f, e1 - e0));
+            return t * t * (3f - 2f * t);
+        }
+
+        static float Interp(float x, Vector2[] L)
+        {
+            if (x <= L[0].x) return L[0].y;
+            int last = L.Length - 1;
+            if (x >= L[last].x) return L[last].y;
+            int lo = 0, hi = last;
+            while (hi - lo > 1) { int mid = (lo + hi) / 2; if (L[mid].x <= x) lo = mid; else hi = mid; }
+            float dx = L[hi].x - L[lo].x;
+            return dx <= 0f ? L[hi].y : Mathf.Lerp(L[lo].y, L[hi].y, (x - L[lo].x) / dx);
+        }
+
+        /// <summary>絵のかたまり(上下左右でつながった不透明な画素)の番号。上の行から、左から順。小さいかたまりは -1。読めなければ null。</summary>
+        static int[] LabelParts(Sprite sp, float alphaThr, float minShare)
+        {
+            if (sp == null || sp.texture == null || !sp.texture.isReadable) return null;
+            Color32[] pix;
+            try { pix = sp.texture.GetPixels32(); } catch { return null; }
+            int texW = sp.texture.width;
+            Rect r = sp.rect;
+            int x0 = Mathf.RoundToInt(r.x), y0 = Mathf.RoundToInt(r.y), w = Mathf.RoundToInt(r.width), h = Mathf.RoundToInt(r.height);
+            if (pix == null || pix.Length < texW * (y0 + h)) return null;
+            byte thr = (byte)Mathf.Clamp(Mathf.RoundToInt(alphaThr * 255f), 1, 254);
+            var mask = new bool[w * h];
+            for (int row = 0; row < h; row++)
+            {
+                int b = (y0 + h - 1 - row) * texW + x0;          // 上の行から
+                for (int col = 0; col < w; col++) mask[row * w + col] = pix[b + col].a >= thr;
+            }
+            var lab = new int[w * h];
+            for (int i = 0; i < lab.Length; i++) lab[i] = -1;
+            var sizes = new List<int>();
+            var stack = new Stack<int>();
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int s = y * w + x;
+                    if (!mask[s] || lab[s] >= 0) continue;
+                    int k = sizes.Count, cntPx = 0;
+                    lab[s] = k; stack.Push(s);
+                    while (stack.Count > 0)
+                    {
+                        int c = stack.Pop(); cntPx++;
+                        int cy = c / w, cx = c % w;
+                        if (cy > 0 && mask[c - w] && lab[c - w] < 0) { lab[c - w] = k; stack.Push(c - w); }
+                        if (cy < h - 1 && mask[c + w] && lab[c + w] < 0) { lab[c + w] = k; stack.Push(c + w); }
+                        if (cx > 0 && mask[c - 1] && lab[c - 1] < 0) { lab[c - 1] = k; stack.Push(c - 1); }
+                        if (cx < w - 1 && mask[c + 1] && lab[c + 1] < 0) { lab[c + 1] = k; stack.Push(c + 1); }
+                    }
+                    sizes.Add(cntPx);
+                }
+            int total = 0; foreach (int z in sizes) total += z;
+            total = Mathf.Max(1, total);
+            for (int i = 0; i < lab.Length; i++)
+                if (lab[i] >= 0 && sizes[lab[i]] < minShare * total) lab[i] = -1;
+            return lab;
+        }
+
+        void BuildLinks(int C, int R)
+        {
+            var cells = new List<Vector2Int>();
+            var cellset = new HashSet<long>();
+            for (int t = 0; t + 5 < baseTris.Length; t += 6)
+            {
+                int a = baseTris[t];
+                var c = new Vector2Int(a % (C + 1), a / (C + 1));
+                cells.Add(c); cellset.Add(CellKey(c.x, c.y));
+            }
+            var keys = new HashSet<long>();
+            foreach (var c in cells)
+            {
+                int i = c.x, j = c.y;
+                int a = sm.Index(i, j), b = sm.Index(i + 1, j), cc = sm.Index(i, j + 1), d = sm.Index(i + 1, j + 1);
+                AddLink(keys, a, b, 0); AddLink(keys, cc, d, 0); AddLink(keys, a, cc, 0); AddLink(keys, b, d, 0);
+                AddLink(keys, a, d, 1); AddLink(keys, b, cc, 1);
+            }
+            foreach (var c in cells)
+            {
+                int i = c.x, j = c.y;
+                if (cellset.Contains(CellKey(i + 1, j)))
+                {
+                    AddLink(keys, sm.Index(i, j), sm.Index(i + 2, j), 2);
+                    AddLink(keys, sm.Index(i, j + 1), sm.Index(i + 2, j + 1), 2);
+                }
+                if (cellset.Contains(CellKey(i, j + 1)))
+                {
+                    AddLink(keys, sm.Index(i, j), sm.Index(i, j + 2), 2);
+                    AddLink(keys, sm.Index(i + 1, j), sm.Index(i + 1, j + 2), 2);
+                }
+            }
+            var sorted = new List<long>(keys);
+            sorted.Sort();
+            int m = sorted.Count;
+            la = new int[m]; lb = new int[m]; lkind = new int[m]; restLen = new float[m];
+            for (int k = 0; k < m; k++)
+            {
+                long key = sorted[k];
+                lkind[k] = (int)(key % 3); long ab = key / 3;
+                la[k] = (int)(ab / n); lb[k] = (int)(ab % n);
+                restLen[k] = (rest[lb[k]] - rest[la[k]]).magnitude;
+            }
+        }
+
+        static long CellKey(int i, int j) { return ((long)j << 32) | (uint)i; }
+
+        void AddLink(HashSet<long> keys, int a, int b, int kind)
+        {
+            if (vlab[a] >= 0 && vlab[b] >= 0 && vlab[a] != vlab[b]) return;   // 別の絵のかたまりどうしはつながない
+            int lo = Mathf.Min(a, b), hi = Mathf.Max(a, b);
+            keys.Add(((long)lo * n + hi) * 3 + kind);
+        }
+
+        void BuildTethers(int C)
+        {
+            var fixedIdx = new List<int>();
+            for (int v = 0; v < n; v++) if (active[v] && pin[v] >= 1f) fixedIdx.Add(v);
+            var V = new List<int>(); var T = new List<int>(); var Ls = new List<float>();
+            var pool = new List<int>(); var cand = new List<int>();
+            for (int v = 0; v < n; v++)
+            {
+                if (!active[v] || pin[v] >= 1f || fixedIdx.Count == 0) continue;
+                pool.Clear();
+                if (vlab[v] >= 0) foreach (int f in fixedIdx) if (vlab[f] == vlab[v]) pool.Add(f);
+                if (pool.Count == 0) pool.AddRange(fixedIdx);
+                cand.Clear();
+                foreach (int f in pool) if (f % (C + 1) == v % (C + 1)) cand.Add(f);
+                if (cand.Count == 0) cand.AddRange(pool);
+                float dmin = float.PositiveInfinity;
+                foreach (int f in cand) dmin = Mathf.Min(dmin, (rest[f] - rest[v]).magnitude);
+                foreach (int f in cand)
+                {
+                    float d = (rest[f] - rest[v]).magnitude;
+                    if (d <= dmin + 1e-6f) { V.Add(v); T.Add(f); Ls.Add(d); }
+                }
+            }
+            tv = V.ToArray(); tt = T.ToArray(); tlen = Ls.ToArray();
+        }
+
+        // ------------------------------------------------------------ 形を戻す・つまむ
+        public void ResetShape()
+        {
+            if (home == null) return;
+            p = (Vector2[])home.Clone(); q = (Vector2[])home.Clone();
+            grab = -1; quietTime = 0f;
+            prevL2W = transform.localToWorldMatrix;
+        }
+
+        Vector2 Shown(int v) { return rest[v] + (p[v] - home[v]); }
+
+        /// <summary>世界の点から、つまめるいちばん近い点までの距離(世界の単位)。つまめる点が無ければ +∞。</summary>
+        public float DistanceTo(Vector3 worldPoint)
+        {
+            int v; return Nearest(worldPoint, out v);
+        }
+
+        float Nearest(Vector3 worldPoint, out int best)
+        {
+            best = -1;
+            if (!built) return float.PositiveInfinity;
+            Vector2 lp = transform.InverseTransformPoint(worldPoint);
+            float bd = float.PositiveInfinity;
+            for (int v = 0; v < n; v++)
+            {
+                if (inv[v] <= 1e-6f) continue;
+                float d = (Shown(v) - lp).magnitude;
+                if (d < bd) { bd = d; best = v; }
+            }
+            return best < 0 ? float.PositiveInfinity : bd * LocalToWorldScale();
+        }
+
+        float LocalToWorldScale()
+        {
+            Vector3 s = transform.lossyScale;
+            return Mathf.Max(1e-6f, (Mathf.Abs(s.x) + Mathf.Abs(s.y)) * 0.5f);
+        }
+
+        /// <summary>いちばん近い点をつまむ。reachWorld より遠ければつままない。</summary>
+        public bool Grab(Vector3 worldPoint, float reachWorld)
+        {
+            int v;
+            float d = Nearest(worldPoint, out v);
+            if (v < 0 || d > reachWorld) return false;
+            grab = v;
+            Sprite sp = sr.sprite;
+            float rg = Mathf.Max(1e-6f, grabRadius * sp.rect.width / sp.pixelsPerUnit);
+            for (int i = 0; i < n; i++)
+            {
+                float t = Mathf.Clamp01((rest[i] - rest[v]).magnitude / rg);
+                grabW[i] = (1f - t * t * (3f - 2f * t)) * inv[i];
+                grabBase[i] = p[i];
+            }
+            grabW[v] = 1f;
+            grabStart = p[v];
+            MoveGrabLocal(Shown(v));
+            return true;
+        }
+
+        /// <summary>指の位置(世界)。</summary>
+        public void MoveGrab(Vector3 worldPoint)
+        {
+            if (grab < 0) return;
+            MoveGrabLocal(transform.InverseTransformPoint(worldPoint));
+        }
+
+        void MoveGrabLocal(Vector2 shownLocal)
+        {
+            if (grab < 0) return;
+            grabXY = shownLocal - (rest[grab] - home[grab]);
+            quietTime = 0f;
+        }
+
+        public void Release() { grab = -1; }
+
+        void Hold()
+        {
+            if (grab < 0) return;
+            Vector2 move = grabXY - grabStart;
+            for (int i = 0; i < n; i++)
+            {
+                float w = grabW[i];
+                if (w <= 0f) continue;
+                p[i] += (grabBase[i] + move - p[i]) * w;
+            }
+            p[grab] = grabXY;
+        }
+
+        // ------------------------------------------------------------ 計算
+        void Project()
+        {
+            for (int i = 0; i < n; i++) { acc[i] = Vector2.zero; cnt[i] = 0f; }
+            for (int k = 0; k < la.Length; k++)
+            {
+                int a = la[k], b = lb[k];
+                float wa = inv[a], wb = inv[b], ws = wa + wb;
+                float kk = lkind[k] == 0 ? stretch : (lkind[k] == 1 ? shear : bend);
+                Vector2 d = p[b] - p[a];
+                float L = d.magnitude;
+                if (!(L > 1e-9f) || !(ws > 0f) || !(kk > 0f)) continue;   // 使わないつなぎ
+                if (wa > 0f) cnt[a] += 1f;
+                if (wb > 0f) cnt[b] += 1f;
+                if (L <= restLen[k]) continue;                           // 縮むのは自由
+                Vector2 corr = d * ((L - restLen[k]) / L * kk / ws);
+                acc[a] += corr * wa; acc[b] -= corr * wb;
+            }
+            for (int i = 0; i < n; i++) if (cnt[i] > 0f) p[i] += acc[i] / cnt[i] * relax;
+            if (tether > 0f && tv.Length > 0)
+            {
+                for (int i = 0; i < n; i++) { acc[i] = Vector2.zero; cnt[i] = 0f; }
+                for (int k = 0; k < tv.Length; k++)
+                {
+                    int v = tv[k], t = tt[k];
+                    Vector2 d = p[v] - p[t];
+                    float L = d.magnitude;
+                    float lim = tether < 1f ? tlen[k] * (2f - tether) : tlen[k];
+                    if (L > lim) acc[v] -= d * ((L - lim) / L);
+                    cnt[v] += 1f;
+                }
+                for (int i = 0; i < n; i++) if (cnt[i] > 0f) p[i] += acc[i] / cnt[i];
+            }
+            Hold();
+        }
+
+        /// <summary>dt 秒すすめる。moved: 体が動いた(delta = 前のローカル → 今のローカル)。gdir: 世界の下向きを今のローカルで。</summary>
+        void Step(float dt, bool moved, Matrix4x4 delta, Vector2 gdir)
+        {
+            if (dt <= 0f) return;
+            if (dt > 0.1f) dt = 0.1f;
+            if (moved)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    float g = motionGain * inv[i];
+                    if (g == 0f) continue;
+                    p[i] += ((Vector2)delta.MultiplyPoint3x4(p[i]) - p[i]) * g;
+                    q[i] += ((Vector2)delta.MultiplyPoint3x4(q[i]) - q[i]) * g;
+                }
+            }
+            bool windy = wind > 0f && !settling;
+            if (windy) time += dt;
+            if (!windy && !settling && !moved && grab < 0 && quietTime >= quietSeconds && snapSeconds > 0f)
+            {
+                // 止まっている: 落ち着いた形へ、揺らさずにすべらせる
+                float k = 1f - Mathf.Exp(-dt / snapSeconds);
+                for (int i = 0; i < n; i++) { p[i] += (home[i] - p[i]) * k; q[i] = p[i]; }
+                return;
+            }
+            int S = Mathf.Max(1, substeps);
+            float h = dt / S;
+            Vector2 g0 = gdir * gravity;
+            if (windy)
+            {
+                float t = time * windSpeed;
+                float baseW = 0.6f * Mathf.Sin(2f * Mathf.PI * 0.21f * t) + 0.4f * Mathf.Sin(2f * Mathf.PI * 0.53f * t + 1.1f);
+                Vector2 side = new Vector2(-gdir.y, gdir.x);
+                for (int i = 0; i < n; i++)
+                {
+                    float wave = 0.5f * Mathf.Sin(2f * Mathf.PI * (1.3f * t - windWave * xn[i]));
+                    gAcc[i] = g0 + side * (wind * (baseW + wave));
+                }
+            }
+            else for (int i = 0; i < n; i++) gAcc[i] = g0;
+            float keep = Mathf.Exp(-airDrag * h);
+            float om = (restoreSeconds > 0f && !settling) ? 1f / restoreSeconds : 0f;
+            float vk = 1f / (1f + 2f * restoreDamping * om * h);
+            float vmax = maxSpeed * h;
+            int iters = Mathf.Max(1, iterations);
+            for (int s = 0; s < S; s++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    Vector2 v = (p[i] - q[i]) * keep;
+                    if (om > 0f) v = v * vk - (p[i] - home[i]) * (om * om * h * h);
+                    float sp = v.magnitude;
+                    if (sp > vmax) v *= vmax / sp;
+                    q[i] = p[i];
+                    p[i] = p[i] + (v + gAcc[i] * (h * h)) * inv[i];
+                }
+                Hold();
+                for (int it = 0; it < iters; it++) Project();
+                for (int i = 0; i < n; i++)
+                {
+                    float w = pin[i];
+                    if (w <= 0f) continue;
+                    p[i] += (rest[i] - p[i]) * w;
+                    q[i] += (rest[i] - q[i]) * w;
+                }
+            }
+            float speed = 0f;
+            for (int i = 0; i < n; i++)
+                speed = Mathf.Max(speed, Mathf.Max(Mathf.Abs(p[i].x - q[i].x), Mathf.Abs(p[i].y - q[i].y)));
+            speed /= h;
+            bool moving = windy || moved || grab >= 0 || speed > quietSpeed;
+            quietTime = moving ? 0f : quietTime + dt;
+        }
+
+        void LateUpdate()
+        {
+            if (!Application.isPlaying) return;
+            if (sr == null) sr = GetComponent<SpriteRenderer>();
+            if (built && (sr.sprite != builtSprite || sr.flipX != builtFlipX || sr.flipY != builtFlipY)) { Teardown(); Build(); }
+            if (!built) return;
+            Matrix4x4 now = transform.localToWorldMatrix;
+            Matrix4x4 w2l = now.inverse;
+            Matrix4x4 delta = w2l * prevL2W;
+            bool moved = !NearlyIdentity(delta);
+            // 大きく飛んだ(瞬間移動など)ときは、形を戻す
+            Vector2 jump = delta.MultiplyPoint3x4(Vector3.zero);
+            if (jump.magnitude > 20f * Mathf.Max(0.01f, sm.lengthLocal)) { ResetShape(); moved = false; now = transform.localToWorldMatrix; }
+            Vector2 gdir = w2l.MultiplyVector(Vector3.down);
+            gdir = gdir.sqrMagnitude > 1e-12f ? gdir.normalized : new Vector2(0f, -1f);
+            float dt = Time.deltaTime;
+            if (dt > 0f) Step(dt, moved, delta, gdir);
+            prevL2W = now;
+            Apply();
+        }
+
+        static bool NearlyIdentity(Matrix4x4 m)
+        {
+            const float e = 1e-6f;
+            return Mathf.Abs(m.m00 - 1f) < e && Mathf.Abs(m.m11 - 1f) < e && Mathf.Abs(m.m01) < e && Mathf.Abs(m.m10) < e &&
+                   Mathf.Abs(m.m03) < e && Mathf.Abs(m.m13) < e;
+        }
+
+        /// <summary>見せる位置 = 描いた形 + (今 − 落ち着いた形)。持ち上がった三角形ほど手前に描く。</summary>
+        void Apply()
+        {
+            if (sm == null) return;
+            sm.SyncRenderer();
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 s = Shown(i);
+                sm.deformed[i] = new Vector3(s.x, s.y, sm.rest[i].z);
+            }
+            sm.ApplyDeformed();
+            // 描く順番
+            int tn = triKey.Length;
+            bool anyUp = false;
+            for (int k = 0; k < tn; k++)
+            {
+                float up = 0f;
+                for (int c = 0; c < 3; c++)
+                {
+                    int v = baseTris[k * 3 + c];
+                    up += Mathf.Max(0f, Shown(v).y - rest[v].y);
+                }
+                triKey[k] = up / 3f;
+                if (triKey[k] > 0f) anyUp = true;
+                triOrder[k] = k;
+            }
+            if (anyUp) Array.Sort(triOrder, (a, b) => triKey[a] != triKey[b] ? triKey[a].CompareTo(triKey[b]) : a.CompareTo(b));
+            bool same = true;
+            for (int k = 0; k < tn; k++) if (triOrder[k] != lastOrder[k]) { same = false; break; }
+            if (same) return;
+            for (int k = 0; k < tn; k++)
+            {
+                int t = triOrder[k];
+                drawTris[k * 3] = baseTris[t * 3]; drawTris[k * 3 + 1] = baseTris[t * 3 + 1]; drawTris[k * 3 + 2] = baseTris[t * 3 + 2];
+                lastOrder[k] = t;
+            }
+            sm.mesh.triangles = drawTris;
+        }
+
+        void OnDrawGizmosSelected()
+        {
+            if (!showMesh || !built) return;
+            Matrix4x4 m = transform.localToWorldMatrix;
+            Gizmos.color = new Color(0.3f, 0.8f, 1f, 0.6f);
+            for (int k = 0; k < la.Length; k++)
+                if (lkind[k] == 0) Gizmos.DrawLine(m.MultiplyPoint3x4(Shown(la[k])), m.MultiplyPoint3x4(Shown(lb[k])));
+            Gizmos.color = new Color(1f, 0.82f, 0f, 1f);
+            float r = 0.01f * LocalToWorldScale();
+            for (int v = 0; v < n; v++) if (active[v] && pin[v] >= 1f) Gizmos.DrawSphere(m.MultiplyPoint3x4(Shown(v)), r);
+        }
+    }
+}

@@ -91,7 +91,7 @@ namespace Openeko
             uint hash;
             if (TryAlphaHash(sprite, out hash))
             {
-                if ((long)hash != alphaHash) return "絵が書き換わっています(透明度のハッシュが違う)。データを作り直してください";
+                if ((long)hash != image.alphaHash) return "絵が書き換わっています(透明度のハッシュが違う)。データを作り直してください";
             }
             else note = "絵の透明度を読めないので、絵が同じかどうかは大きさだけで確かめました";
             if (status == "review") note = (note == null ? "" : note + " / ") + "解析が「人が見て確かめる」と判定しています";

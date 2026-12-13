@@ -1,0 +1,125 @@
+{
+ "char": "Reimu",
+ "part": "sway_skirt",
+ "warnings": [],
+ "summary": {
+  "kind": "flared_cloth",
+  "kind_from": "part",
+  "status": "ready",
+  "grid": {
+   "cols": 16,
+   "rows": 14
+  },
+  "vertices": 215,
+  "pinned": 14,
+  "drift_px": 0.108,
+  "lift_px": 96.5,
+  "lift_center_px": 96.5,
+  "lift_side_px": 32.0,
+  "side_ratio": 0.332,
+  "pinch_stretch": 0.0017,
+  "grab_err_px": 0.0,
+  "release_min_px": 0.0,
+  "release_crossings": 0,
+  "sway_peak_px": 82.7,
+  "sway_stretch": 0.0229,
+  "sway_end_px": 0.154,
+  "wind_range_px": 48.4,
+  "wind_stretch": 0.0021
+ },
+ "settings": {
+  "gravity": 25.0,
+  "motion_gain": 1.0,
+  "air_drag": 2.5,
+  "wind": 2.0,
+  "wind_speed": 1.0,
+  "wind_wave": 1.5,
+  "stretch": 1.0,
+  "shear": 0.5,
+  "bend": 0.08,
+  "tether": 1.0,
+  "restore_seconds": 1.0,
+  "restore_damping": 1.2,
+  "grab_radius": 0.2,
+  "pin_fade": 0.06,
+  "settle_seconds": 2.0,
+  "substeps": 10,
+  "iterations": 6,
+  "relax": 1.5,
+  "max_speed": 40.0,
+  "quiet_speed": 0.05,
+  "quiet_seconds": 0.3,
+  "snap_seconds": 0.4,
+  "alpha_threshold": 0.1,
+  "min_part_share": 0.02
+ },
+ "tests": [
+  {
+   "name": "止まっているとき、描いた形から 0.5 px 以上ずれない(3 秒)",
+   "ok": true,
+   "detail": "ずれ最大 0.108 px"
+  },
+  {
+   "name": "体を動かしても、固定した点は体と一緒に動く(体から 0.01 px 以内)",
+   "ok": true,
+   "detail": "ずれ最大 0.0000 px"
+  },
+  {
+   "name": "体を動かすと裾が遅れてついてくる(2 px 以上)・布が 8% より伸びない・4 秒で 1 px 以内に戻る",
+   "ok": true,
+   "detail": "遅れ最大 82.7 px、伸び最大 2.3%、4 秒後のずれ 0.15 px"
+  },
+  {
+   "name": "つまんだ点が指から 1 px 以内",
+   "ok": true,
+   "detail": "0.000 px"
+  },
+  {
+   "name": "つまんで持ち上げると、つまんだ所がいちばん上がる(同じ裾の端は、真ん中の 90% より上がらない。端まで指の腹に入る狭い布は比べない)",
+   "ok": true,
+   "detail": "端 / 真ん中 = 0.33(真ん中 96.5 px、端 32.0 px)"
+  },
+  {
+   "name": "持ち上げても、布が 8% より伸びない",
+   "ok": true,
+   "detail": "伸び最大 0.2%"
+  },
+  {
+   "name": "離してもプリンのように揺れない(元の形より 2 px 以上沈まない・1 px を超えて行き来しない・1 秒以内に 2 px 以内へ戻る)",
+   "ok": true,
+   "detail": "いちばん沈んだ所 0.00 px、行き来 0 回、2 px 以内に戻るまで 20 フレーム"
+  },
+  {
+   "name": "初期値の風を当てると裾がはためく(横に 2 px 以上動く)・布が 8% より伸びない・固定点は動かない",
+   "ok": true,
+   "detail": "横の動きの幅 48.4 px、伸び最大 0.2%、固定点のずれ 0.0000 px"
+  },
+  {
+   "name": "同じ入力で毎回同じ動き",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "左右反転した絵で、反対へ体を動かすと鏡写しに動く(動かし終えて 0.25 秒後の形。0.5 px 以内)",
+   "ok": true,
+   "detail": "x のずれ 0.000 px、y のずれ 0.000 px、止まっているときのずれ 0.108 / 0.108 px"
+  },
+  {
+   "name": "合成した台形のスカート(初めて見る形): 同じ試験に通る",
+   "ok": true,
+   "detail": "ずれ 0.016 px、端 / 真ん中 -0.00、指から 0.00 px、沈み 0.00 px"
+  },
+  {
+   "name": "スカートの今の調整値(プリーツスカートのプリセット)は変えていない",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "書き出した JSON を読み込み側と同じ確認で読める",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "all_tests_ok": true,
+ "wrote_layout": null
+}

@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+namespace UnityEngine {
+  public class Object { public static implicit operator bool(Object o){return !ReferenceEquals(o,null);} public string name; }
+  public class Component : Object { Transform tr; public Transform transform { get { if (tr == null && !(this is Transform)) tr = new Transform(); return tr; } } public SpriteRenderer srHost; public T GetComponent<T>() where T:class { return srHost as T; } }
+  public class Behaviour : Component { public bool enabled = true; }
+  public class MonoBehaviour : Behaviour {}
+  public class GameObject : Object {}
+  public class Transform : Component { public Vector3 lossyScale = new Vector3(1,1,1); public Matrix4x4 localToWorldMatrix = Matrix4x4.identity; public Vector3 InverseTransformPoint(Vector3 p){return p;} }
+  public class Renderer : Component { public int sortingOrder; }
+  public class SpriteRenderer : Renderer { public Sprite sprite; public bool flipX, flipY; }
+  public class TextAsset : Object { public string text; }
+  public class Texture2D : Object { public int width, height; public bool isReadable = true; public Color32[] pix; public Color32[] GetPixels32(){return pix;} }
+  public class Sprite : Object { public Rect rect; public Vector2 pivot; public float pixelsPerUnit; public Texture2D texture; public Bounds bounds; }
+  public class Mesh : Object { public int[] triangles; }
+  public struct Rect { public float x, y, width, height; public Rect(float x,float y,float w,float h){this.x=x;this.y=y;width=w;height=h;} }
+  public struct Bounds { public Vector3 size; }
+  public struct Color { public float r,g,b,a; public Color(float r,float g,float b,float a){this.r=r;this.g=g;this.b=b;this.a=a;} }
+  public struct Color32 { public byte r,g,b,a; }
+  public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
+  public struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero = new Vector2(0,0);
+    public float magnitude{get{return (float)Math.Sqrt(x*x+y*y);}} public float sqrMagnitude{get{return x*x+y*y;}} public Vector2 normalized{get{float m=magnitude; return m>1e-5f? new Vector2(x/m,y/m): zero;}}
+    public static Vector2 operator+(Vector2 a,Vector2 b){return new Vector2(a.x+b.x,a.y+b.y);} public static Vector2 operator-(Vector2 a,Vector2 b){return new Vector2(a.x-b.x,a.y-b.y);} public static Vector2 operator-(Vector2 a){return new Vector2(-a.x,-a.y);}
+    public static Vector2 operator*(Vector2 a,float b){return new Vector2(a.x*b,a.y*b);} public static Vector2 operator*(float b,Vector2 a){return new Vector2(a.x*b,a.y*b);} public static Vector2 operator/(Vector2 a,float b){return new Vector2(a.x/b,a.y/b);}
+    public static float Dot(Vector2 a,Vector2 b){return a.x*b.x+a.y*b.y;} public static Vector2 Lerp(Vector2 a,Vector2 b,float t){t=Mathf.Clamp01(t);return a+(b-a)*t;}
+    public static implicit operator Vector3(Vector2 v){return new Vector3(v.x,v.y,0);} public static implicit operator Vector2(Vector3 v){return new Vector2(v.x,v.y);} }
+  public struct Vector3 { public float x,y,z; public Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;} public static Vector3 zero = new Vector3(0,0,0); public static Vector3 down = new Vector3(0,-1,0); }
+  public struct Matrix4x4 { public float m00,m01,m02,m03,m10,m11,m12,m13; public static Matrix4x4 identity { get { var m = new Matrix4x4(); m.m00=1; m.m11=1; return m; } }
+    public Matrix4x4 inverse{get{ float det=m00*m11-m01*m10; var r=new Matrix4x4(); r.m00=m11/det; r.m01=-m01/det; r.m10=-m10/det; r.m11=m00/det; r.m03=-(r.m00*m03+r.m01*m13); r.m13=-(r.m10*m03+r.m11*m13); return r; }}
+    public static Matrix4x4 operator*(Matrix4x4 a,Matrix4x4 b){ var r=new Matrix4x4(); r.m00=a.m00*b.m00+a.m01*b.m10; r.m01=a.m00*b.m01+a.m01*b.m11; r.m10=a.m10*b.m00+a.m11*b.m10; r.m11=a.m10*b.m01+a.m11*b.m11; r.m03=a.m00*b.m03+a.m01*b.m13+a.m03; r.m13=a.m10*b.m03+a.m11*b.m13+a.m13; return r; }
+    public Vector3 MultiplyPoint3x4(Vector3 v){return new Vector3(m00*v.x+m01*v.y+m03, m10*v.x+m11*v.y+m13, v.z);} public Vector3 MultiplyVector(Vector3 v){return new Vector3(m00*v.x+m01*v.y, m10*v.x+m11*v.y, v.z);} }
+  public static class Mathf { public const float PI=(float)Math.PI; public static float Max(float a,float b){return Math.Max(a,b);} public static int Max(int a,int b){return Math.Max(a,b);} public static float Min(float a,float b){return Math.Min(a,b);} public static int Min(int a,int b){return Math.Min(a,b);} public static float Abs(float a){return Math.Abs(a);}
+    public static float Clamp01(float a){return a<0?0:(a>1?1:a);} public static float Clamp(float a,float b,float c){return a<b?b:(a>c?c:a);} public static int Clamp(int a,int b,int c){return a<b?b:(a>c?c:a);} public static float Lerp(float a,float b,float t){t=Clamp01(t);return a+(b-a)*t;}
+    public static float Exp(float a){return (float)Math.Exp(a);} public static float Sin(float a){return (float)Math.Sin(a);} public static float Sqrt(float a){return (float)Math.Sqrt(a);} public static int RoundToInt(float a){return (int)Math.Round(a, MidpointRounding.ToEven);} }
+  public static class Gizmos { public static Color color; public static void DrawLine(Vector3 a,Vector3 b){} public static void DrawSphere(Vector3 a,float r){} }
+  public static class Time { public static float deltaTime; }
+  public static class Application { public static bool isPlaying; }
+  public static class JsonUtility { public static T FromJson<T>(string s){ return (T)MiniJson.ToObject(MiniJson.Parse(s), typeof(T)); } }
+  [AttributeUsage(AttributeTargets.All)] public class PropertyAttribute : Attribute {}
+  [AttributeUsage(AttributeTargets.All)] public class HeaderAttribute : Attribute { public HeaderAttribute(string s){} }
+  [AttributeUsage(AttributeTargets.All)] public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int o){} }
+  [AttributeUsage(AttributeTargets.All)] public class DisallowMultipleComponent : Attribute {}
+  [AttributeUsage(AttributeTargets.All)] public class RequireComponent : Attribute { public RequireComponent(Type t){} }
+
+  public static class MiniJson {
+    public static object Parse(string s){ int i=0; return Val(s, ref i); }
+    static void Ws(string s, ref int i){ while(i<s.Length && char.IsWhiteSpace(s[i])) i++; }
+    static object Val(string s, ref int i){ Ws(s,ref i); char c=s[i];
+      if(c=='{'){ var d=new Dictionary<string,object>(); i++; Ws(s,ref i); if(s[i]=='}'){i++;return d;} while(true){ Ws(s,ref i); string k=(string)Val(s,ref i); Ws(s,ref i); i++; d[k]=Val(s,ref i); Ws(s,ref i); if(s[i]==','){i++;continue;} i++; return d; } }
+      if(c=='['){ var l=new List<object>(); i++; Ws(s,ref i); if(s[i]==']'){i++;return l;} while(true){ l.Add(Val(s,ref i)); Ws(s,ref i); if(s[i]==','){i++;continue;} i++; return l; } }
+      if(c=='"'){ i++; var sb=new System.Text.StringBuilder(); while(s[i]!='"'){ if(s[i]=='\\'){ i++; char e=s[i]; if(e=='u'){ sb.Append((char)Convert.ToInt32(s.Substring(i+1,4),16)); i+=4; } else sb.Append(e=='n'?'\n':e); } else sb.Append(s[i]); i++; } i++; return sb.ToString(); }
+      if(c=='t'){i+=4;return true;} if(c=='f'){i+=5;return false;} if(c=='n'){i+=4;return null;}
+      int j=i; while(j<s.Length && "+-0123456789.eE".IndexOf(s[j])>=0) j++; string num=s.Substring(i,j-i); i=j; return double.Parse(num, System.Globalization.CultureInfo.InvariantCulture); }
+    public static object ToObject(object v, Type t){
+      if (v == null) return null;
+      if (t == typeof(int)) return Convert.ToInt32(v); if (t == typeof(long)) return Convert.ToInt64(v); if (t == typeof(float)) return Convert.ToSingle(v); if (t == typeof(double)) return Convert.ToDouble(v); if (t == typeof(string)) return v as string; if (t==typeof(bool)) return (bool)v;
+      if (t.IsArray){ var l=(List<object>)v; var a=Array.CreateInstance(t.GetElementType(), l.Count); for(int k=0;k<l.Count;k++) a.SetValue(ToObject(l[k], t.GetElementType()), k); return a; }
+      var d=(Dictionary<string,object>)v; var o=Activator.CreateInstance(t);
+      foreach (var f in t.GetFields()) if (!f.IsStatic && !f.IsLiteral && d.ContainsKey(f.Name)) f.SetValue(o, ToObject(d[f.Name], f.FieldType));
+      return o; }
+  }
+}
+namespace Openeko {
+  using UnityEngine;
+  public enum SwayRootSide { Top = 0 }
+  public class SwaySpriteMesh {
+    public static float[] Rest, Along; public static int[] Tris; public static int C, R;
+    public int cols, rows; public Vector3[] rest, deformed; public float[] along; public float lengthLocal = 1f; public string warning; public Mesh mesh;
+    public int Index(int i,int j){ return j*(cols+1)+i; }
+    public bool Analyze(Sprite sp,bool fx,bool fy,int c,int r,SwayRootSide s,bool a,float t){ cols=C; rows=R; int n=(C+1)*(R+1); rest=new Vector3[n]; deformed=new Vector3[n]; along=new float[n];
+      for(int v=0; v<n; v++){ rest[v]=new Vector3(Rest[2*v],Rest[2*v+1],0); deformed[v]=rest[v]; along[v]=Along[v]; } mesh=new Mesh(); mesh.triangles=(int[])Tris.Clone(); return true; }
+    public void CreateRenderer(SpriteRenderer s){} public void SyncRenderer(){} public void ApplyDeformed(){} public void DestroyRenderer(){}
+  }
+}

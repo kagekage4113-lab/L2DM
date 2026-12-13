@@ -91,3 +91,44 @@ def validate(d, width=None, height=None, ahash=None):
     if np.hypot(*np.diff(a, axis=0).T).sum() < 1.0:
         return '中心線が短すぎます'
     return None
+
+
+# ---------------------------------------------------------------- 奥行きのある布(LDMeshCloth.cs が読む)
+CLOTH_SCHEMA_VERSION = 1
+
+
+def cloth_to_dict(part, kind, alpha_u8, center_x, fixed_lines, status='ready', warnings=None, sha256='', threshold=0.1):
+    """autocloth_<部品名>.json の中身。fixed_lines: 画像ローカル px の折れ線のリスト(線より上は固定)。
+    点は平らな配列 fixedPoints と、線ごとの点の数 fixedCounts で渡す(JsonUtility が入れ子の配列を読めないため)。"""
+    h, w = np.asarray(alpha_u8).shape
+    lines = [np.asarray(L, float) for L in fixed_lines]
+    return dict(
+        schemaVersion=CLOTH_SCHEMA_VERSION,
+        part=part,
+        kind=kind,
+        image=dict(width=int(w), height=int(h), sha256=sha256, alphaHash=int(alpha_hash(alpha_u8)), alphaThreshold=_r(threshold, 4)),
+        coordinate='image_local_px_top_left',
+        status=status,
+        warnings=list(warnings or []),
+        centerX=_r(center_x),
+        fixedCounts=[int(len(L)) for L in lines],
+        fixedPoints=[_r(v) for L in lines for p in L for v in p],
+    )
+
+
+def validate_cloth(d, width=None, height=None, ahash=None):
+    if not isinstance(d, dict):
+        return 'JSON の形が違います'
+    if d.get('schemaVersion') != CLOTH_SCHEMA_VERSION:
+        return f"知らない版です(schemaVersion={d.get('schemaVersion')})"
+    if d.get('status') == 'fallback':
+        return '解析が「使わない」と判定しています(status=fallback)'
+    img = d.get('image') or {}
+    if width is not None and (img.get('width') != width or img.get('height') != height):
+        return f"画像の大きさが違います(JSON {img.get('width')}×{img.get('height')} / 今 {width}×{height})"
+    if ahash is not None and img.get('alphaHash') != ahash:
+        return '画像の透明度が JSON を作った時と違います(絵が描き直された?)'
+    cnt = d.get('fixedCounts') or []; pts = d.get('fixedPoints') or []
+    if any(c < 2 for c in cnt) or sum(cnt) * 2 != len(pts):
+        return '固定線の点の数が合いません'
+    return None

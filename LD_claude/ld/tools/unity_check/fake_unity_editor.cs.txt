@@ -1,0 +1,13 @@
+using System;
+using UnityEngine;
+namespace UnityEditor {
+  public static class EditorApplication { public static bool isPlayingOrWillChangePlaymode, isPlaying; }
+  public static class EditorUtility { public static bool DisplayDialog(string a,string b,string c){return true;} public static bool DisplayDialog(string a,string b,string c,string d){return true;} public static int DisplayDialogComplex(string a,string b,string c,string d,string e){return 0;} public static void SetDirty(UnityEngine.Object o){} }
+  public static class Undo { public static T AddComponent<T>(GameObject g) where T:Component {return default(T);} public static void RecordObject(UnityEngine.Object o,string s){} public static void DestroyObjectImmediate(UnityEngine.Object o){} }
+  public static class AssetDatabase { public static bool IsValidFolder(string s){return true;} public static string[] FindAssets(string f,string[] d){return null;} public static string GUIDToAssetPath(string g){return null;} public static T LoadAssetAtPath<T>(string p) where T:UnityEngine.Object {return default(T);} }
+  [AttributeUsage(AttributeTargets.All)] public class MenuItem : Attribute { public MenuItem(string s,bool b,int p){} public MenuItem(string s){} }
+}
+namespace UnityEditor.SceneManagement { public static class EditorSceneManager { public static UnityEngine.SceneManagement.Scene GetActiveScene(){return default(UnityEngine.SceneManagement.Scene);} public static bool SaveCurrentModifiedScenesIfUserWantsTo(){return true;} public static bool SaveScene(UnityEngine.SceneManagement.Scene s,string p,bool c){return true;} public static UnityEngine.SceneManagement.Scene OpenScene(string p){return default(UnityEngine.SceneManagement.Scene);} public static bool MarkSceneDirty(UnityEngine.SceneManagement.Scene s){return true;} } }
+
+public static class OpenekoSetupEars { public static Transform FindDeep(Transform t, string n){return null;} }
+public static class OpenekoRoot { public static string Dir = ""; }

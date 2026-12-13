@@ -1,0 +1,36 @@
+using System; using System.IO; using System.Reflection; using System.Collections.Generic; using System.Text;
+using UnityEngine; using Openeko;
+public static class Harness {
+  static object F(object o, string n){ return o.GetType().GetField(n, BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance).GetValue(o); }
+  static string Dump(LDMeshCloth c){ var p=(Vector2[])F(c,"p"); var home=(Vector2[])F(c,"home"); var rest=(Vector2[])F(c,"rest"); var sb=new StringBuilder("["); for(int i=0;i<p.Length;i++){ var s=rest[i]+(p[i]-home[i]); if(i>0) sb.Append(","); sb.Append("["+s.x.ToString("R")+","+s.y.ToString("R")+"]"); } return sb.Append("]").ToString(); }
+  public static void Main(string[] a){
+    string dir=a[0];
+    var inp=(Dictionary<string,object>)MiniJson.Parse(File.ReadAllText(Path.Combine(dir,"input.json")));
+    Func<string,float[]> fa = k => { var l=(List<object>)inp[k]; var r=new float[l.Count]; for(int i=0;i<l.Count;i++) r[i]=Convert.ToSingle(l[i]); return r; };
+    SwaySpriteMesh.Rest=fa("rest"); SwaySpriteMesh.Along=fa("along"); var tf=fa("tris"); SwaySpriteMesh.Tris=Array.ConvertAll(tf, x=>(int)x);
+    SwaySpriteMesh.C=Convert.ToInt32(inp["cols"]); SwaySpriteMesh.R=Convert.ToInt32(inp["rows"]);
+    int w=Convert.ToInt32(inp["w"]), h=Convert.ToInt32(inp["h"]); float ppu=Convert.ToSingle(inp["ppu"]);
+    var al=fa("alpha_bottom_up"); var pix=new Color32[w*h]; for(int i=0;i<pix.Length;i++) pix[i].a=(byte)al[i];
+    var tex=new Texture2D{ width=w, height=h, pix=pix };
+    var sp=new Sprite{ rect=new Rect(0,0,w,h), pixelsPerUnit=ppu, texture=tex, pivot=new Vector2(w/2f,h/2f) }; sp.bounds.size=new Vector3(w/ppu,h/ppu,0);
+    var sr=new SpriteRenderer{ sprite=sp };
+    var c=new LDMeshCloth(); c.srHost=sr; c.data=new TextAsset{ text=File.ReadAllText(Path.Combine(dir,"data.json")) };
+    Application.isPlaying=true;
+    typeof(LDMeshCloth).GetMethod("OnEnable", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,null);
+    Console.Error.WriteLine("status: "+c.status);
+    var step=typeof(LDMeshCloth).GetMethod("Step", BindingFlags.NonPublic|BindingFlags.Instance);
+    Action<int> run = k => { for(int f=0;f<k;f++) step.Invoke(c, new object[]{1f/60f,false,Matrix4x4.identity,new Vector2(0,-1)}); };
+    var py=(Dictionary<string,object>)MiniJson.Parse(File.ReadAllText(Path.Combine(dir,"py.json")));
+    var st=(List<object>)py["start"]; var start=new Vector2(Convert.ToSingle(st[0]),Convert.ToSingle(st[1])); float lift=Convert.ToSingle(py["lift"]);
+    var outp=new StringBuilder("{");
+    outp.Append("\"home\":"+Dump(c));
+    bool ok=c.Grab(start, 1e9f);
+    var lb=(int[])F(c,"la"); var tv=(int[])F(c,"tv");
+    outp.Append(",\"links\":"+lb.Length+",\"tethers\":"+tv.Length+",\"grab\":"+F(c,"grab"));
+    for(int f=0;f<30;f++){ c.MoveGrab(start+new Vector2(0,lift*(f+1)/30f)); run(1); }
+    run(60); outp.Append(",\"held\":"+Dump(c));
+    c.Release(); run(60); outp.Append(",\"released\":"+Dump(c));
+    run(120); outp.Append(",\"wind\":"+Dump(c));
+    File.WriteAllText(Path.Combine(dir,"cs.json"), outp.Append("}").ToString());
+  }
+}
