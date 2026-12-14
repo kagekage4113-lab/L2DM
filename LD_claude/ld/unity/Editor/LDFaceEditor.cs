@@ -11,6 +11,8 @@ public class LDFaceEditor : Editor
         var so = serializedObject; so.Update();
         var comp = (LDFace)target;
         using (new EditorGUI.DisabledScope(true)) EditorGUILayout.ObjectField("スクリプト", MonoScript.FromMonoBehaviour(comp), typeof(MonoScript), false);
+        var missing = comp.MissingParts;
+        if (!string.IsNullOrEmpty(missing)) EditorGUILayout.HelpBox("未設定: " + missing + "。この部位は動きません(口と他の部品は動きます)。素材を足して組み立て直すと動きます。", MessageType.Warning);
         EditorGUILayout.HelpBox("目は「上まぶたのカーブが下まぶたへ降りる」方式です。表情を選ぶと、まぶた・眉・視線がその形へゆっくり動きます。下の「手で足す量」は、表情の上に足されます。", MessageType.Info);
 
         OpenekoUI.Title("口");
@@ -78,10 +80,11 @@ public static class LDFaceSetup
         var json = AssetDatabase.LoadAssetAtPath<TextAsset>(OpenekoRoot.Dir + "/Layout/ld_face.json");
         var sh = Shader.Find("LD/FaceLayer");
         if (json == null || sh == null) { Debug.LogError("LD: ld_face.json か LD/FaceLayer シェーダーが見つかりません"); return; }
+        var notFound = new System.Collections.Generic.List<string>();
         SpriteRenderer R(string n)
         {
             foreach (var r in root.GetComponentsInChildren<SpriteRenderer>(true)) if (r.gameObject.name == n) return r;
-            Debug.LogWarning("LD: 見つかりません: " + n); return null;
+            notFound.Add(n); return null;
         }
         string[] layers = { "white", "iris", "lash", "lower", "crease" };
         var face = root.GetComponent<LDFace>() ?? Undo.AddComponent<LDFace>(root);
@@ -91,6 +94,7 @@ public static class LDFaceSetup
         for (int i = 0; i < 5; i++) { face.eyeL[i] = R("eye_" + layers[i] + "_L"); face.eyeR[i] = R("eye_" + layers[i] + "_R"); }
         face.browL = R("brow_L"); face.browR = R("brow_R");
         // 口の大きさ用の入れ物: mouth の外側に mouth_size を作り、そこを拡大する(口の中心で大きくなる)
+        var noMouth = new System.Collections.Generic.List<string>();
         var mouth = R("mouth");
         if (mouth != null)
         {
@@ -110,12 +114,20 @@ public static class LDFaceSetup
             {
                 string key = ((LDFace.Mouth)i).ToString().ToLowerInvariant();
                 face.mouthSprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>(OpenekoRoot.Dir + "/Parts/mouth_" + key + ".png");
+                if (i != (int)LDFace.Mouth.Closed && !face.mouthSprites[i]) noMouth.Add("mouth_" + key);
             }
             if (!face.mouthSprites[(int)LDFace.Mouth.Closed]) face.mouthSprites[(int)LDFace.Mouth.Closed] = mouth.sprite;
         }
         face.enabled = false; face.enabled = true;   // 作り直し
         EditorUtility.SetDirty(face);
         Selection.activeGameObject = root;
-        Debug.Log("LD: 目・眉をつなぎました。Inspector の「表情」を切り替えるか、Play でまばたきを確認してください。");
+        // 足りない部位をまとめて知らせる(止めずに先へ進む。一括セットアップの途中でも止まらない)
+        var lack = new System.Collections.Generic.List<string>();
+        var data = face.MissingParts;
+        if (!string.IsNullOrEmpty(data)) lack.Add("目・眉のデータ: " + data);
+        if (notFound.Count > 0) lack.Add("見つからない層: " + string.Join("・", notFound.ToArray()));
+        if (noMouth.Count > 0) lack.Add("口の差分の絵: " + string.Join("・", noMouth.ToArray()) + "(閉じた口で代わりに表示)");
+        if (lack.Count == 0) Debug.Log("LD: 目・眉をつなぎました。Inspector の「表情」を切り替えるか、Play でまばたきを確認してください。");
+        else Debug.LogWarning("LD: 目・眉をつなぎました。未設定の部位があります。\n- " + string.Join("\n- ", lack.ToArray()) + "\n未設定の部位は動きませんが、口と他の部品はそのまま確認できます。");
     }
 }

@@ -1,0 +1,21 @@
+合格 全部そろう | 例外=なし | 未設定=なし | 口(お→無いので閉じ)=closed
+合格 目と眉が空(萃香と同じ) | 例外=なし | 未設定=目_L・目_R・眉_L・眉_R | 口(お→無いので閉じ)=closed
+合格 eyes・brows が無い | 例外=なし | 未設定=目_L・目_R・眉_L・眉_R | 口(お→無いので閉じ)=closed
+合格 目は null | 例外=なし | 未設定=目_L・目_R | 口(お→無いので閉じ)=closed
+合格 眉が空 | 例外=なし | 未設定=眉_L・眉_R | 口(お→無いので閉じ)=closed
+合格 右目だけ欠ける | 例外=なし | 未設定=目_R | 口(お→無いので閉じ)=closed
+合格 左眉が空要素 | 例外=なし | 未設定=眉_L | 口(お→無いので閉じ)=closed
+合格 右目の up が短い | 例外=なし | 未設定=目_R | 口(お→無いので閉じ)=closed
+合格 左目が null 要素 | 例外=なし | 未設定=目_L | 口(お→無いので閉じ)=closed
+すべて合格
+=== 直す前の LDFace.cs (同じ試験)
+合格 全部そろう | 例外=なし | 未設定=なし | 口(お→無いので閉じ)=closed
+不合格 目と眉が空(萃香と同じ) | 例外=IndexOutOfRangeException: Index was outside the bounds of the array. | 未設定=目_L・目_R・眉_L・眉_R | 口(お→無いので閉じ)=null
+不合格 eyes・brows が無い | 例外=なし | 未設定=目_L・目_R・眉_L・眉_R | 口(お→無いので閉じ)=null
+不合格 目は null | 例外=IndexOutOfRangeException: Index was outside the bounds of the array. | 未設定=目_L・目_R | 口(お→無いので閉じ)=null
+不合格 眉が空 | 例外=IndexOutOfRangeException: Index was outside the bounds of the array. | 未設定=眉_L・眉_R | 口(お→無いので閉じ)=null
+不合格 右目だけ欠ける | 例外=IndexOutOfRangeException: Index was outside the bounds of the array. | 未設定=目_R | 口(お→無いので閉じ)=null
+不合格 左眉が空要素 | 例外=Exception: SetPixels範囲外 | 未設定=眉_L | 口(お→無いので閉じ)=closed
+不合格 右目の up が短い | 例外=IndexOutOfRangeException: Index was outside the bounds of the array. | 未設定=目_R | 口(お→無いので閉じ)=closed
+不合格 左目が null 要素 | 例外=NullReferenceException: Object reference not set to an instance of an object | 未設定=目_L | 口(お→無いので閉じ)=closed
+不合格 8 件

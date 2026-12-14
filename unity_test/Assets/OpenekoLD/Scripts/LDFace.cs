@@ -158,6 +158,34 @@ namespace OpenekoLD
 
         // ---- 内部 ----
         FaceData data; Texture2D[] curveTex; Material[] mats; Color[] buf;
+        // 目・眉のデータがそろっているか(左目・右目・左眉・右眉)。欠けている所は動かさず、口と他の部品だけ動かす
+        readonly bool[] has = new bool[4];
+        static readonly string[] partNames = { "目_L", "目_R", "眉_L", "眉_R" };
+        /// <summary>ld_face.json に無かった・壊れていた部位(例 "目_L・眉_R")。全部そろっていれば空。</summary>
+        public string MissingParts
+        {
+            get
+            {
+                if (faceJson == null) return "ld_face.json";
+                var d = JsonUtility.FromJson<FaceData>(faceJson.text);
+                var list = new System.Collections.Generic.List<string>();
+                for (int k = 0; k < 4; k++) if (!Valid(d, k)) list.Add(partNames[k]);
+                return string.Join("・", list.ToArray());
+            }
+        }
+        static bool Valid(FaceData d, int k)
+        {
+            if (d == null) return false;
+            if (k < 2)
+            {
+                if (d.eyes == null || d.eyes.Length <= k) return false;
+                var e = d.eyes[k];
+                return e != null && e.w > 0 && e.h > 0 && e.up != null && e.lo != null && e.up.Length >= e.w && e.lo.Length >= e.w;
+            }
+            if (d.brows == null || d.brows.Length <= k - 2) return false;
+            var b = d.brows[k - 2];
+            return b != null && b.w > 0 && b.h > 0;
+        }
         Pose cur, vel; float blink, blinkTimer, blinkPhase = -1; bool twice;
 
         void OnEnable() { Init(); }
@@ -177,22 +205,33 @@ namespace OpenekoLD
             lip = GetComponentInChildren<Openeko.OpenekoLipSync>(true);
             lastRest = null;
             data = JsonUtility.FromJson<FaceData>(faceJson.text);
-            if (data == null || data.eyes == null) return;
+            for (int k = 0; k < 4; k++) has[k] = Valid(data, k);
+            if (data == null) return;
+            if (!has[0] || !has[1] || !has[2] || !has[3])
+                Debug.LogWarning("LD: 目・眉のデータが足りません(" + MissingParts + ")。その部位は動かさず、口と他の部品だけ動かします。", this);
             curveTex = new Texture2D[4]; mats = new Material[12];
             for (int k = 0; k < 4; k++)
             {
+                if (!has[k]) continue;
                 int w = k < 2 ? data.eyes[k].w : data.brows[k - 2].w;
                 var t = new Texture2D(w, 1, TextureFormat.RGBAFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
                 curveTex[k] = t;
             }
             for (int s = 0; s < 2; s++)
             {
-                var rs = s == 0 ? eyeL : eyeR; var e = data.eyes[s];
-                for (int m = 0; m < 5; m++) mats[s * 5 + m] = Bind(m < rs.Length ? rs[m] : null, m, curveTex[s], e.w, e.h);
-                // 黒目は、白目の絵の形で切り抜く(白目の外へ飛び出さない)
-                if (mats[s * 5 + 1] != null) mats[s * 5 + 1].SetTexture("_WhiteTex", irisInWhite && rs.Length > 0 && rs[0] != null && rs[0].sprite != null ? rs[0].sprite.texture : Texture2D.whiteTexture);
-                var b = data.brows[s];
-                mats[10 + s] = Bind(s == 0 ? browL : browR, 5, curveTex[2 + s], b.w, b.h);
+                var rs = (s == 0 ? eyeL : eyeR) ?? new SpriteRenderer[0];
+                if (has[s])
+                {
+                    var e = data.eyes[s];
+                    for (int m = 0; m < 5; m++) mats[s * 5 + m] = Bind(m < rs.Length ? rs[m] : null, m, curveTex[s], e.w, e.h);
+                    // 黒目は、白目の絵の形で切り抜く(白目の外へ飛び出さない)
+                    if (mats[s * 5 + 1] != null) mats[s * 5 + 1].SetTexture("_WhiteTex", irisInWhite && rs.Length > 0 && rs[0] != null && rs[0].sprite != null ? rs[0].sprite.texture : Texture2D.whiteTexture);
+                }
+                if (has[2 + s])
+                {
+                    var b = data.brows[s];
+                    mats[10 + s] = Bind(s == 0 ? browL : browR, 5, curveTex[2 + s], b.w, b.h);
+                }
             }
             surpriseIris = surpriseIrisSize; cur = Preset(expression); vel = default(Pose);
             blinkTimer = Random.Range(blinkInterval.x, blinkInterval.y);
@@ -212,11 +251,11 @@ namespace OpenekoLD
 
         void Update()
         {
-            if (data == null || mats == null) return;
+            if (data == null || mats == null) { Apply(); return; }   // 目・眉が無い時も口は動かす
             float dt = Application.isPlaying ? Time.deltaTime : 0f;
             // 表情へゆっくり近づく
             // マウスを目で追う
-            if (Application.isPlaying && followMouse && Camera.main != null && eyeL != null && eyeL.Length > 0 && eyeL[0] != null && eyeR[0] != null)
+            if (Application.isPlaying && followMouse && Camera.main != null && eyeL != null && eyeL.Length > 0 && eyeL[0] != null && eyeR != null && eyeR.Length > 0 && eyeR[0] != null)
             {
                 var mid = (eyeL[0].bounds.center + eyeR[0].bounds.center) * 0.5f;
                 Vector2 sp = Camera.main.WorldToScreenPoint(mid);
@@ -267,12 +306,15 @@ namespace OpenekoLD
 
         void Apply()
         {
-            if (data == null || mats == null) return;
+            // 口は目・眉のデータが無くても動かす
             if (mouthRoot != null && mouthRoot.localScale.x != mouthSize) mouthRoot.localScale = new Vector3(mouthSize, mouthSize, 1f);
             ApplyMouth();
+            if (data == null || mats == null) return;
             Vector2 g = cur.gaze + gaze + mouseGaze; if (g.magnitude > gazeLimit) g = g.normalized * gazeLimit;
             for (int s = 0; s < 2; s++)
             {
+                if (has[2 + s]) WriteBrowCurve(curveTex[2 + s], data.brows[s], cur.browHeight + browHeightAdd, cur.browInner + browInnerAdd, cur.browArch + browArchAdd);
+                if (!has[s]) continue;
                 var e = data.eyes[s];
                 float lid = Mathf.Clamp(s == 0 ? cur.lid + lidAddL : cur.rightLid + lidAddR, -0.3f, 1f);
                 lid = lid + blink * (1 - lid);
@@ -287,8 +329,6 @@ namespace OpenekoLD
                     mat.SetVector("_Offset", new Vector4(Mathf.Clamp(g.x, e.gazeMinX, e.gazeMaxX), -g.y, 0, 0));   // 画像は下向きが +y。横は、白目からはみ出さない範囲まで
                     mat.SetVector("_Iris", new Vector4(e.irisX, e.irisY, cur.iris * irisSize, 0));
                 }
-                var b = data.brows[s];
-                WriteBrowCurve(curveTex[2 + s], b, cur.browHeight + browHeightAdd, cur.browInner + browInnerAdd, cur.browArch + browArchAdd);
             }
         }
 
