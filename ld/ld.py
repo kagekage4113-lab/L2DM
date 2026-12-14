@@ -591,11 +591,18 @@ def cmd_build(cdir):
         if not ok: raise SystemExit('／'.join(sp) + '。前の合成とUnity出力は保持します。')
         log['顔シート'] = slog; problems += sp
     grid17 = log.get('顔シート', {}).get('固定17枠', False)
+    # 目の自動生成(Duet_Eye4)。spec.json の "eye_auto" が無ければ全部オフで、今までと同じ。
+    import ldeye4
+    EA = ldeye4.settings(spec)
+    eye_auto_log = {}
+    if any(EA[k] for k in ('white', 'closed', 'fold')): log['目の自動生成'] = eye_auto_log; eye_auto_log['設定'] = EA
     if grid17:
         import ldsplitface
         def grid_pair(name):
             return L.split_lr(L.key(P(cdir,'gemini','_sheet','grid_'+name+'.png'), W, H, strong_despill=STRONG),cx)
-        grid_whites, grid_folds = grid_pair('white'), grid_pair('fold')
+        # 4枠の試験では、白目と二重の入力枠を読まない(前の返りやひな形からの流用が無いことを保つ)
+        grid_whites = (None, None) if EA['four'] else grid_pair('white')
+        grid_folds = (None, None) if EA['four'] else grid_pair('fold')
     iris = need('R07', strong_despill=STRONG)
     lash_all = need('R08', strong_despill=True)
     brow_all = need('R09', strong_despill=True)
@@ -642,8 +649,27 @@ def cmd_build(cdir):
                     if sc_ > best_[0] * 1.02: best_ = max(best_, (sc_, dy_))
                 if best_[1]:
                     lo = np.roll(lo, best_[1], 0); log.setdefault('下まぶたの線を合わせた', {})[side] = best_[1]
-            if grid17:
+            auto_w = None
+            if EA['white']:
+                auto_w, wrec = ldeye4.auto_white(ref, up, ir, lo)
+                eye_auto_log.setdefault('白目', {})[side] = wrec
+                if auto_w is None:
+                    nm_ = '画面左' if side == 'L' else '画面右'
+                    if EA['four'] or not grid17 or not EA['fallback']:
+                        problems.append(f'白目の自動生成({nm_}): 自動生成できず({wrec.get("理由")})。形だけの白目で代わりにしました')
+                    else:
+                        problems.append(f'白目の自動生成({nm_}): 自動生成できず({wrec.get("理由")})。白目の枠の絵を使いました')
+            if auto_w is not None:
+                import ldsplitface
+                white = auto_w
+                cur = ldsplitface.white_curve(white, ir)
+            elif grid17 and grid_whites[0 if side=='L' else 1] is not None:
                 white = grid_whites[0 if side=='L' else 1]
+                cur = ldsplitface.white_curve(white, ir)
+            elif grid17:
+                # 4枠の試験で白目を作れなかった目: まつ毛と黒目だけから形を作る(元絵の色は使わない)
+                cur = L.eye_curves(up, ir, lo)
+                white = L.make_white(up, cur, H, W, None, ir)
                 cur = ldsplitface.white_curve(white, ir)
             else:
                 cur = L.eye_curves(up, ir, lo)
@@ -661,7 +687,7 @@ def cmd_build(cdir):
                     if lo_r is not None: lo = lo_r
             parts['eye_iris_' + side] = ir; parts['eye_lash_' + side] = up
             if lo is not None and lo[..., 3].max() > .2: parts['eye_lower_' + side] = lo
-            parts['eye_white_' + side] = white if grid17 else L.make_white(up, cur, H, W, ref if spec.get('white_from_ref', True) else None, ir)
+            parts['eye_white_' + side] = white if (grid17 or auto_w is not None) else L.make_white(up, cur, H, W, ref if spec.get('white_from_ref', True) else None, ir)
             if 'xa0' in cur:          # Unity に渡す目頭・目じり(閉じる線の端・跳ねを回す中心)は、延ばす前の位置。白目の先は xa_tip/xb_tip
                 cur = dict(cur, xa_tip=cur['xa'], xb_tip=cur['xb'], xa=cur['xa0'], xb=cur['xb0'])
             if spec.get('shadows', True) and cur.get('white_mask') is not None:     # まつ毛の下の、白目の影(R00 から測る)
@@ -676,16 +702,34 @@ def cmd_build(cdir):
                 X = np.arange(W)[None, :]; sm = (X < cx) if side == 'L' else (X >= cx)
                 if grid17:
                     br, cr = b, grid_folds[0 if side=='L' else 1]
-                    if cr[...,3].max()<.2: cr = None
+                    if cr is not None and cr[...,3].max()<.2: cr = None
                 else:
                     br, cr = L.split_brow_crease(b, thin9 * sm, lc)
+                if EA['fold'] and 'eye_lash_' + side in parts:
+                    cr, frec = ldeye4.auto_fold(ref, parts['eye_lash_' + side], br, lc)
+                    eye_auto_log.setdefault('二重', {})[side] = frec
                 if br is not None: parts['brow_' + side] = br
                 if cr is not None and spec.get('crease', True): parts['eye_crease_' + side] = cr
-        for side, cr_ in (crease_extra if iris is not None and lash_all is not None else {}).items():
+        for side, cr_ in (crease_extra if iris is not None and lash_all is not None and not EA['four'] else {}).items():
             if spec.get('crease', True): parts['eye_crease_' + side] = L.over(parts['eye_crease_' + side], cr_) if 'eye_crease_' + side in parts else cr_
     if grid17 and len(eye)!=2:
         raise SystemExit('F01の17枠から両目を取り出せません。前の合成とUnity出力を保持します。')
-    if grid17:
+    if EA['closed'] and len(eye) == 2:
+        # 閉じ線を、開いた目の形(白目の上下の縁と目頭・目尻)から作る。閉じ目の枠の絵は使わない
+        import ldsplitface
+        sheet_ = log.setdefault('顔シート', {})
+        before_ = dict(sheet_.get('閉じ線') or {})
+        if before_: eye_auto_log['閉じ線_入力の枠'] = before_
+        auto_c = {}
+        for sd in 'LR':
+            st_ = ldeye4.auto_closed(parts['eye_lash_' + sd], parts['eye_white_' + sd], parts['eye_iris_' + sd]) if 'eye_white_' + sd in parts else None
+            if st_: auto_c[sd] = st_
+        sheet_['閉じ線'] = auto_c
+        eye_auto_log['閉じ線'] = auto_c
+        sheet_.setdefault('元絵の両眼軸', None)
+    if grid17 or (EA['closed'] and len(eye) == 2):
+        import ldsplitface
+        log['顔シート'].setdefault('閉じ線', {}); log['顔シート'].setdefault('元絵の両眼軸', None)
         ldsplitface.fit_blink(eye,log['顔シート'])
     if f01 and not eye:
         raise SystemExit('F01から目を取り出せませんでした。上段はまつ毛・瞳・瞳・まつ毛です。前の合成とUnity出力は保持します。')

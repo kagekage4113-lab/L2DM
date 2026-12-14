@@ -1,0 +1,375 @@
+# -*- coding: utf-8 -*-
+"""目の4枠化(Duet_Eye4): 白目・閉じ線・二重を、R00 と左右の「まつ毛」「黒目」だけから作る。
+
+キャラ名・ID・ファイル名では分けない。画像から測れるもの(目の幅・角度・線の太さ・色・左右差)だけで決める。
+左右は画面から見た向き(L=画面左)。座標は R00 の画素。
+
+  auto_white(ref, lash, iris, lower=None)  … 白目の RGBA(R00 と同じ大きさ)と記録。作れない時は (None, 記録) で理由を返す
+  auto_closed(lash, white, iris)           … 閉じ線(ldsplitface._closed_stroke と同じ形: 中心=R00 の y、反り)
+  auto_fold(ref, lash, brow, line_color)   … 二重の線の RGBA。拾えない時は (None, 記録)
+  settings(spec)                           … spec.json の "eye_auto" を読む(無ければ全部オフ = 今までと同じ)
+
+どれも元絵(R00)は測るだけ。白目の色だけは、R00 で白目として見えている画素の色をそのまま使い、
+黒目・まつ毛に隠れていた所は、見えている白目の色から埋める(元絵に無い影は足さない)。
+"""
+import numpy as np, cv2
+
+# 調整できる値(どれも目幅・線の太さに対する割合。キャラごとの値は持たない)
+P = dict(
+    angle_max=25.0,        # 目の傾きの上限(度)
+    pad=.45,               # 目の箱のまわりに取る余白(目幅に対する割合)
+    seed_band=.30,         # 白目の色を測る、黒目の横の帯の幅(黒目の幅に対する割合)
+    skin_drop=(.30, .55),  # 肌の色を測る高さ: 黒目の下端から、目幅のこの割合の帯
+    min_contrast=7.0,      # 白目と肌の色の差(Lab)がこれ未満なら、色で白目を分けられない
+    min_seed=12,           # 白目の色を測る画素がこれ未満なら、白目が見えない(隠れている)とみなす
+    under_lash=.45,        # 白目を上まつ毛の下にもぐらせる量(上まつ毛の厚みに対する割合、最大 3px)
+    close_frac=.16,        # 目頭・目尻で、下まぶたを上まぶたへ寄せて閉じる長さ(目幅に対する割合)
+    leak=1.30,             # 白目の範囲が、まつ毛の幅のこれ倍を超えたら「広がりすぎ」
+    corner_out=.06,        # 目頭・目尻を、まつ毛の端からこれ以上外に置かない(目幅に対する割合)
+    occl_warn=.25,         # 目の開いた所のうち、肌・白目・黒目・線のどれでもない画素(髪など)がこれ以上なら「隠れている」
+)
+CLOSE = dict(depth=.42,    # 閉じ線の中心: 目頭と目尻を結ぶ線から、開いた目の下まぶたまでのこの割合だけ下
+             arc=.030)     # 閉じ線の下向きの反り(目幅に対する割合。ldsplitface.fit_blink の反りと同じ単位)
+FOLD = dict(band=(.05, .55),  # 二重を探す高さ: 上まつ毛の上の縁から、目幅のこの割合の帯
+            min_len=.22, max_len=.95,   # 線の長さ(目幅に対する割合)
+            max_thick=.75,              # 線の太さの上限(上まつ毛の厚みに対する割合)
+            parallel=.35)               # 上まつ毛の上の縁との距離のばらつきの上限(平均距離に対する割合)
+
+
+def settings(spec):
+    """spec.json の eye_auto。true なら全部オン。{"white":..,"closed":..,"fold":..,"four":..}。無ければ全部オフ。
+    four=true は4枠の試験: 白目・二重・閉じ目の入力枠を読まない(白目・閉じ線・二重はすべて自動)。"""
+    v = (spec or {}).get('eye_auto')
+    if v is True: v = dict(white=True, closed=True, fold=True)
+    v = dict(v or {})
+    if v.get('four'): v.update(white=True, closed=True, fold=True)
+    return dict(white=bool(v.get('white')), closed=bool(v.get('closed')), fold=bool(v.get('fold')), four=bool(v.get('four')),
+                fallback=v.get('fallback', not v.get('four')))   # 作れなかった時、入力の白目に戻すか(4枠の試験では戻さない)
+
+
+# ------------------------------------------------------------------ 色
+def _lab(rgb):
+    return cv2.cvtColor(np.clip(rgb, 0, 1).astype(np.float32), cv2.COLOR_RGB2Lab)
+
+
+def _main_lash(a, th=.4):
+    n, lab, st, _ = cv2.connectedComponentsWithStats((a > th).astype(np.uint8))
+    if n < 2: return None
+    k = 1 + int(np.argmax(st[1:, 4]))
+    return lab == k
+
+
+def _bottom_edge(m):
+    W = m.shape[1]; up = np.full(W, np.nan)
+    xs = np.nonzero(m.any(0))[0]
+    for x in xs: up[x] = np.nonzero(m[:, x])[0].max()
+    return up
+
+
+def _top_edge(m):
+    W = m.shape[1]; t = np.full(W, np.nan)
+    for x in np.nonzero(m.any(0))[0]: t[x] = np.nonzero(m[:, x])[0].min()
+    return t
+
+
+# ------------------------------------------------------------------ 目ごとの座標(傾きをそろえる)
+class Frame:
+    """目の中心を原点に、目の傾き分だけ回した小さな作業画面。to_local / to_global で層を行き来する。"""
+    def __init__(self, center, angle_deg, box, shape):
+        self.cx, self.cy = center; self.angle = angle_deg
+        x0, y0, x1, y1 = box; self.box = box; self.shape = shape
+        self.w, self.h = x1 - x0, y1 - y0
+        # R00 → 作業画面: 目の中心まわりに傾きの分だけ回して水平にし、箱の左上を原点にする
+        M = np.float32(cv2.getRotationMatrix2D((float(self.cx), float(self.cy)), self.angle, 1.0))
+        M[:, 2] -= np.float32([x0, y0])
+        self.M = M
+        self.Mi = cv2.invertAffineTransform(self.M)
+
+    def to_local(self, img, interp=cv2.INTER_LINEAR):
+        return cv2.warpAffine(img, self.M, (self.w, self.h), flags=interp, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+    def to_global(self, img, interp=cv2.INTER_LINEAR):
+        H, W = self.shape
+        return cv2.warpAffine(img, self.Mi, (W, H), flags=interp, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+    def pt_global(self, x, y):
+        v = self.Mi @ np.float32([x, y, 1]); return float(v[0]), float(v[1])
+
+
+def eye_frame(lash, iris):
+    """上まつ毛の下の縁の両端から目の傾きを測り、目のまわりの作業画面を作る。戻り値: (Frame, 記録) / (None, 理由)"""
+    H, W = lash.shape[:2]
+    m = _main_lash(lash[..., 3])
+    if m is None or m.sum() < 20: return None, '上まつ毛が見つからない'
+    ir = iris[..., 3] > .5
+    if ir.sum() < 12: return None, '黒目が見つからない'
+    iy, ix = np.nonzero(ir)
+    up = _bottom_edge(m); xs = np.nonzero(np.isfinite(up))[0]
+    span = xs.max() - xs.min() + 1
+    # 目の傾き: まつ毛の下の縁の、左右それぞれの外側 15% の点の平均を結ぶ線
+    k = max(2, int(.15 * span))
+    pa = (xs[:k].mean(), up[xs[:k]].mean()); pb = (xs[-k:].mean(), up[xs[-k:]].mean())
+    ang = float(np.degrees(np.arctan2(pb[1] - pa[1], pb[0] - pa[0])))
+    # 目の傾きは、目尻の跳ねの向きに引っ張られるので、黒目の中心を通る水平からの違いが大きい時は半分だけ使う
+    ang = float(np.clip(ang, -P['angle_max'], P['angle_max']))
+    cx, cy = float(ix.mean()), float(iy.mean())
+    pad = int(P['pad'] * span) + 6
+    ys = np.nonzero(m.any(1))[0]
+    box = (max(0, int(xs.min()) - pad), max(0, int(min(ys.min(), iy.min())) - pad),
+           min(W, int(xs.max()) + pad + 1), min(H, int(max(iy.max(), ys.max())) + pad + 1))
+    return Frame((cx, cy), ang, box, (H, W)), dict(傾き度=round(ang, 2), まつ毛の幅px=int(span))
+
+
+# ------------------------------------------------------------------ 白目
+def _seeds(lab, vis, iris_m, lash_m, opaque):
+    """白目の色(黒目の左右すぐ横の明るい所)と肌の色(目の下)を測る。戻り値: (白目Lab, 肌Lab, 記録)"""
+    h, w = iris_m.shape
+    iy, ix = np.nonzero(iris_m)
+    if not len(ix): return None, None, dict(理由='黒目が無い')
+    ix0, ix1, iy0, iy1 = ix.min(), ix.max(), iy.min(), iy.max(); iw, ih = ix1 - ix0 + 1, iy1 - iy0 + 1
+    bw = max(2, int(P['seed_band'] * iw))
+    Y = np.arange(h)[:, None]; X = np.arange(w)[None, :]
+    near = cv2.dilate((iris_m | lash_m).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    rows = (Y >= iy0 + .15 * ih) & (Y <= iy1 - .2 * ih)
+    side = ((X >= ix0 - bw - 1) & (X < ix0 - 1)) | ((X > ix1 + 1) & (X <= ix1 + bw + 1))
+    cand = rows & side & ~near & opaque & vis
+    px = lab[cand]
+    skin_rows = (Y >= iy1 + P['skin_drop'][0] * iw * 1.6) & (Y <= iy1 + P['skin_drop'][1] * iw * 1.6)
+    sk = lab[skin_rows & (X >= ix0) & (X <= ix1) & opaque & ~near]
+    rec = dict(白目の候補px=int(len(px)), 肌の候補px=int(len(sk)))
+    if len(sk) < 8: return None, None, dict(rec, 理由='目の下の肌が測れない')
+    K = np.median(sk, 0)
+    if len(px) < P['min_seed']: return None, K, dict(rec, 理由='黒目の横に白目が見えない(隠れているか、白目の無い絵)')
+    # 横の帯の中で、肌から一番離れた半分を白目とする(帯に肌やまつ毛の縁が入っても混ざらないように)
+    d = np.linalg.norm(px - K, axis=1)
+    S = np.median(px[d >= np.median(d)], 0)
+    rec['白目と肌の色の差'] = round(float(np.linalg.norm(S - K)), 1)
+    if np.linalg.norm(S - K) < P['min_contrast']: return None, K, dict(rec, 理由='白目と肌の色が近く、色で分けられない')
+    return S, K, rec
+
+
+def auto_white(ref, lash, iris, lower=None, log=None, dbg=None):
+    """白目を作る。lash: まつ毛の層(上まつ毛。下まつ毛が混ざっていてもよい)、iris: 黒目の層、lower: 下まぶたの線の層(任意)。
+    戻り値: (白目 RGBA(R00 の大きさ) or None, 記録)。記録の '理由' があれば作れなかった。"""
+    rec = {}
+    fr, info = eye_frame(lash, iris)
+    if fr is None: return None, dict(理由=info)
+    rec.update(info)
+    loc = lambda a, it=cv2.INTER_LINEAR: fr.to_local(np.ascontiguousarray(a, np.float32), it)
+    R = loc(ref.rgba); la = loc(lash[..., 3]); ia = loc(iris[..., 3])
+    lo_a = loc(lower[..., 3]) if lower is not None else None
+    h, w = la.shape
+    lab = _lab(R[..., :3]); opaque = R[..., 3] > .9
+    lm = _main_lash(la)
+    if lm is None: return None, dict(rec, 理由='上まつ毛が見つからない')
+    others = (la > .3) & ~cv2.dilate(lm.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    up = _bottom_edge(lm); top = _top_edge(lm)
+    lxs = np.nonzero(np.isfinite(up))[0]; lx0, lx1 = int(lxs.min()), int(lxs.max()); span = lx1 - lx0 + 1
+    thick = float(np.nanmedian(up[lxs] - top[lxs])) + 1
+    iris_m = ia > .5
+    lash_m = la > .3
+    S, K, srec = _seeds(lab, np.ones_like(opaque), iris_m, lash_m, opaque)
+    rec.update(srec)
+    if S is None: return None, rec
+    dS = np.linalg.norm(lab - S, axis=2); dK = np.linalg.norm(lab - K, axis=2)
+    lum = lab[..., 0]
+    sclera = opaque & (dS < dK) & (lum > .5 * (S[0] + K[0]) - 25) & ~lash_m
+    # 影になった白目(まつ毛の下の灰色・薄紫など): 明るさは落ちても、色み(a,b)は肌より白目に近い。線よりは明るい
+    ab = lambda c: np.linalg.norm(lab[..., 1:] - c[1:], axis=2)
+    line_l = float(np.median(lum[lash_m])) if lash_m.any() else 30.
+    shade = opaque & (ab(S) < ab(K)) & (lum > line_l + .45 * (S[0] - line_l)) & ~lash_m & ~sclera
+    sclera_all = sclera | shade
+    # 上まつ毛の線(を延ばした所)より上は白目にしない。まつ毛の無い列は、端の高さで切る
+    upi = np.interp(np.arange(w), lxs, up[lxs])
+    Y = np.arange(h)[:, None]
+    below = Y >= upi[None, :] - 1
+    iris_vis = iris_m & opaque & ~(dK < .6 * dS)         # 黒目の層のうち、R00 で肌に見えない所(下まぶたで隠れた所を除く)
+    open_ = (sclera_all | iris_vis) & below
+    if lo_a is not None: open_ &= ~(lo_a > .3)
+    n, labm = cv2.connectedComponents(open_.astype(np.uint8), connectivity=4)
+    iy, ix = np.nonzero(iris_m)
+    ks = np.bincount(labm[iy, ix], minlength=n); ks[0] = 0
+    if not ks.any(): return None, dict(rec, 理由='黒目のまわりに白目がつながらない')
+    from scipy import ndimage as ndi
+    reg = ndi.binary_fill_holes(labm == int(np.argmax(ks)))
+    reg = cv2.morphologyEx(reg.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)).astype(bool) | (reg & iris_vis)
+    rx = np.nonzero(reg.any(0))[0]
+    if len(rx) < 5: return None, dict(rec, 理由='白目の幅が足りない')
+    rec['見える白目px'] = int((reg & sclera_all & ~iris_m).sum())
+    # 隠れている所(髪など): 開いた所の推定の帯で、肌・白目・黒目・線のどれでもない画素
+    ix0, ix1 = ix.min(), ix.max()
+    band = below & (Y <= iy.max()) & (np.arange(w)[None, :] >= lx0) & (np.arange(w)[None, :] <= lx1)
+    other = band & opaque & ~sclera_all & ~iris_vis & ~lash_m & ~(dK < 14) & (lum > 30)
+    rec['隠れた割合'] = round(float(other.sum() / max(1, band.sum())), 3)
+    if (rx.max() - rx.min() + 1) > P['leak'] * span:
+        return None, dict(rec, 理由='白目の範囲が広がりすぎ(髪・肌と区別できない)')
+    # 目頭・目尻: 見えている白目の端。ただし、まつ毛の端より外へは出さない
+    lim = P['corner_out'] * span
+    xa = int(max(rx.min(), lx0 - lim)); xb = int(min(rx.max(), lx1 + lim))
+    if xb - xa < .35 * span: return None, dict(rec, 理由='目頭・目尻を決められない(白目が見えるのがまつ毛の幅の35%未満)')
+    # 下まぶた: 列ごとの白目の下の端を、なめらかにする(黒目の下は、黒目が見えている下の端)
+    lo = np.full(w, np.nan)
+    for x in range(xa, xb + 1):
+        col = np.nonzero(reg[:, x])[0]
+        if len(col): lo[x] = col.max() + .5
+    ok = np.isfinite(lo)
+    xx = np.arange(xa, xb + 1)
+    from scipy.ndimage import median_filter, gaussian_filter1d
+    seg = np.interp(xx, np.nonzero(ok)[0], lo[ok])
+    seg = gaussian_filter1d(median_filter(seg, 5, mode='nearest'), max(1., .02 * span), mode='nearest')
+    # 端で閉じる: 目頭・目尻の close_frac の幅で、下まぶたを上まぶた(まつ毛の下の縁)へなめらかに寄せる
+    upx = upi[xa:xb + 1]
+    cl = max(2., P['close_frac'] * (xb - xa))
+    t = np.minimum((xx - xa) / cl, (xb - xx) / cl).clip(0, 1)
+    ease = t * t * (3 - 2 * t)
+    seg = upx + (np.maximum(seg, upx) - upx) * ease
+    # ただし、元絵で白目が見えている所は削らない(丸い目では端の近くまで白目が縦に見える)
+    # (端で閉じる所だけ。黒目の下は、なめらかにした下の縁のまま。肌の明るい所を白目と取り違えたでっぱりを戻さない)
+    obs = median_filter(np.where(ok[xa:xb + 1], lo[xa:xb + 1], -1e9), 3, mode='nearest')
+    zone = (ease < 1) & ((xx < ix0) | (xx > ix1))
+    obs = np.where(zone & (obs > -1e8), obs, seg)
+    # 端から中へ向かって下の縁が下がる一方になるようにし(列ごとのぎざぎざを消す)、少しぼかす
+    mid_i = int(np.argmin(np.abs(xx - .5 * (ix0 + ix1))))
+    obs[:mid_i + 1] = np.maximum.accumulate(obs[:mid_i + 1])
+    obs[mid_i:] = np.maximum.accumulate(obs[mid_i:][::-1])[::-1]
+    obs = gaussian_filter1d(obs, 1.0, mode='nearest')
+    seg = np.where(zone, np.maximum(seg, obs), seg)
+    # 白目の上の端: まつ毛の下の縁から、少しだけ上(まつ毛の下にもぐらせる。まつ毛の上には出さない)
+    dive = min(3., P['under_lash'] * thick)
+    topw = np.maximum(upi[xa:xb + 1] - dive, np.interp(xx, lxs, top[lxs]) + 1)
+    mask = np.zeros((h, w), np.float32)
+    for i, x in enumerate(xx):
+        a0, a1 = topw[i], seg[i]
+        if a1 - a0 < .5: continue
+        col = np.clip(Y[:, 0] - a0 + .5, 0, 1) * np.clip(a1 - Y[:, 0] + .5, 0, 1)
+        mask[:, x] = col
+    if dbg is not None: dbg.update(R=R, sclera=sclera, shade=shade, reg=reg, mask=mask, lash=lash_m, iris=iris_m)
+    if mask.sum() < 20: return None, dict(rec, 理由='白目の面積が足りない')
+    # 色: 白目として見えている画素は元の色のまま。黒目・まつ毛で隠れた所は、見えている白目の色で埋める。
+    # 埋める色は「上の縁からの深さ」ごとの、見えている白目の色の中央値(まつ毛の下の影 → 下の明るい所)。
+    # 縁の1画素(肌・黒目・まつ毛と混ざった色)は使わない
+    near = cv2.dilate((iris_m | lash_m | others).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    core = cv2.erode(reg.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    # 見えている白目: 元絵の色をそのまま使う。ただし黒目の縁から2画素(黒目の輪郭と混ざった色)は、視線を動かすと
+    # 古い輪郭の線として見えるので使わない。まつ毛・ほかの線の縁の1画素も使わない
+    iris_near = cv2.dilate(iris_m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    line_near = cv2.dilate((lash_m | others).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    keep = reg & sclera_all & ~iris_near & ~line_near
+    src = reg & sclera_all & ~near                              # 埋める色を決める所: 縁から離れた、混ざっていない画素
+    src_c = src & core
+    if src_c.sum() >= 8: src = src_c
+    rgbf = np.clip(R[..., :3], 0, 1)
+    depth = np.full((h, w), np.nan, np.float32)
+    depth[:, xa:xb + 1] = Y - topw[None, :]
+    if src.sum() >= 6:
+        lum_s = lab[..., 0][src]
+        base = np.median(rgbf[src][lum_s >= np.percentile(lum_s, 50)], 0)
+        dmax = int(np.ceil(np.nanmax(np.where(mask > 0, depth, np.nan)))) + 1
+        prof = np.full((dmax + 1, 3), np.nan)
+        dv = depth[src]; cv_ = rgbf[src]
+        for k in range(dmax + 1):
+            sel = np.abs(dv - k) <= 1.0
+            if sel.sum() >= 3: prof[k] = np.median(cv_[sel], 0)
+        okk = np.isfinite(prof[:, 0])
+        if okk.any():
+            ks_ = np.arange(dmax + 1); last = np.nonzero(okk)[0].max()
+            for c in range(3): prof[:, c] = np.interp(ks_, ks_[okk], prof[okk, c])
+            prof[last:] = base                          # 見えている所より深い所は、明るい白目の色
+            prof = gaussian_filter1d(prof, 1.0, axis=0, mode='nearest')
+        else:
+            prof[:] = base
+        di = np.clip(np.nan_to_num(depth, nan=dmax), 0, dmax).round().astype(int)
+        filled = prof[di]
+    else:
+        filled = np.zeros((h, w, 3), np.float32)
+        filled[:] = np.clip(cv2.cvtColor(S[None, None].astype(np.float32), cv2.COLOR_Lab2RGB)[0, 0], 0, 1)
+    # 見えている白目のすぐ近く(3画素ほど)は、その近くの色に寄せる(影の入った白目の横に、急に明るい白が出ないように)
+    if keep.sum() >= 4:
+        rgb8k = (rgbf * 255).astype(np.uint8)
+        near_c = cv2.inpaint(rgb8k, (~keep).astype(np.uint8) * 255, 3, cv2.INPAINT_TELEA).astype(np.float32) / 255
+        dist = cv2.distanceTransform((~keep).astype(np.uint8), cv2.DIST_L2, 3)
+        wn = np.exp(-dist / 2.)[..., None]
+        filled = wn * near_c + (1 - wn) * filled
+    fill = (mask > 0) & ~keep
+    col = np.where(keep[..., None], rgbf, filled).astype(np.float32)
+    out_l = np.dstack([col, mask]).astype(np.float32)
+    # R00 の大きさへ戻す(色は不透明度を掛けてから戻し、縁を濁らせない)
+    pre = out_l.copy(); pre[..., :3] *= pre[..., 3:]
+    g = fr.to_global(pre)
+    a = g[..., 3:]
+    g[..., :3] = np.where(a > 1e-4, g[..., :3] / np.maximum(a, 1e-4), 0)
+    g = np.clip(g, 0, 1)
+    pa_ = fr.pt_global(xa, float(upi[xa])); pb_ = fr.pt_global(xb, float(upi[xb]))
+    rec.update(目頭目尻=[[round(pa_[0], 1), round(pa_[1], 1)], [round(pb_[0], 1), round(pb_[1], 1)]],
+               まつ毛の厚みpx=round(thick, 1), 隠れた所を埋めたpx=int((fill & (mask > .5)).sum()))
+    if rec['隠れた割合'] >= P['occl_warn']: rec['注意'] = '目の開いた所の一部が髪などで隠れています。隠れた所は見えている所の形から延ばしました'
+    if log is not None: log.update(rec)
+    return g, rec
+
+
+# ------------------------------------------------------------------ 閉じ線
+def auto_closed(lash, white, iris):
+    """開いた目の形(白目の上下の縁と目頭・目尻)から閉じ線を作る。戻り値: ldsplitface の閉じ線と同じ dict(中心=R00 の y、反り)+記録、
+    作れなければ None。通常のまばたき用(笑い目の＾＾とは別。笑い目は Unity の smile がまつ毛を上へ反らせる)。"""
+    m = white[..., 3] > .45
+    if m.sum() < 20: return None
+    xs = np.nonzero(m.any(0))[0]
+    xa, xb = xs.min(), xs.max(); w = xb - xa + 1
+    top = _top_edge(m); bot = _bottom_edge(m)
+    k = max(1, int(.06 * w))
+    ya = float(np.nanmean(top[xa:xa + k])); yb = float(np.nanmean(top[xb - k + 1:xb + 1]))
+    mid = int(round((xa + xb) / 2))
+    seg = slice(max(xa, mid - k), min(xb, mid + k) + 1)
+    chord = (ya + yb) / 2
+    low = float(np.nanmedian(bot[seg]))
+    c = chord + CLOSE['depth'] * (low - chord)
+    return dict(中心=round(c, 3), 反り=CLOSE['arc'], 自動=True, 目頭目尻=[int(xa), int(xb)], 開いた下の縁=round(low, 2))
+
+
+# ------------------------------------------------------------------ 二重
+def auto_fold(ref, lash, brow=None, line_color=None, hair=None):
+    """R00 の上まつ毛の上に、まつ毛とほぼ平行な細い暗い線があれば二重として拾う。眉と前髪の線は拾わない。
+    戻り値: (二重 RGBA or None, 記録)"""
+    m = _main_lash(lash[..., 3])
+    if m is None: return None, dict(理由='上まつ毛が見つからない')
+    H, W = m.shape
+    top = _top_edge(m); xs = np.nonzero(np.isfinite(top))[0]
+    span = xs.max() - xs.min() + 1
+    thick = float(np.nanmedian(_bottom_edge(m)[xs] - top[xs])) + 1
+    topi = np.interp(np.arange(W), xs, top[xs])
+    Y = np.arange(H)[:, None]; X = np.arange(W)[None, :]
+    d = topi[None, :] - Y
+    band = (d >= FOLD['band'][0] * span) & (d <= FOLD['band'][1] * span) & (X >= xs.min()) & (X <= xs.max())
+    lum = ref.rgb @ np.float32([.299, .587, .114]); a = ref.rgba[..., 3]
+    # 線 = 周り(縦 ±thick*2)より暗い細い所
+    k = int(max(3, 2 * thick + 1)) | 1
+    bg = cv2.dilate(lum, np.ones((k, 1), np.uint8))
+    dark = (bg - lum > .10) & (a > .9) & band & ~(lash[..., 3] > .2)
+    if brow is not None:
+        dark &= ~(cv2.dilate((brow[..., 3] > .2).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+    if hair is not None:
+        dark &= ~(hair > .5)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(dark.astype(np.uint8))
+    best = None; why = []
+    for i in range(1, n):
+        x0, y0, ww, hh, area = st[i]
+        if ww < FOLD['min_len'] * span or ww > FOLD['max_len'] * span: continue
+        cm = lab == i
+        cols = np.nonzero(cm.any(0))[0]
+        th = area / max(1, len(cols))
+        if th > FOLD['max_thick'] * thick + 1: why.append('太い'); continue
+        yy = np.array([np.nonzero(cm[:, x])[0].mean() for x in cols])
+        dist = topi[cols] - yy
+        if dist.mean() <= 0 or dist.std() > FOLD['parallel'] * dist.mean() + 1: why.append('まつ毛と平行でない'); continue
+        # 眉の層の下の縁より下であること(眉がある時)
+        sc = ww * (1 - dist.std() / max(1, dist.mean()))
+        if best is None or sc > best[0]: best = (sc, cm, dict(長さ比=round(ww / span, 2), 平均の距離px=round(float(dist.mean()), 1), 太さpx=round(float(th), 1)))
+    if best is None:
+        return None, dict(理由='二重の線が見えない' + (f"(候補: {'、'.join(sorted(set(why)))})" if why else ''))
+    _, cm, r = best
+    lc = np.asarray(line_color if line_color is not None else np.median(ref.rgb[cm], 0), np.float32)
+    out = np.zeros((H, W, 4), np.float32); out[..., :3] = np.median(ref.rgb[cm], 0)
+    soft = cv2.dilate(cm.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    bgv = np.median(bg[cm]); lnv = np.median(lum[cm])
+    out[..., 3] = np.clip((bg - lum) / max(.05, bgv - lnv), 0, 1) * soft
+    return out, r
