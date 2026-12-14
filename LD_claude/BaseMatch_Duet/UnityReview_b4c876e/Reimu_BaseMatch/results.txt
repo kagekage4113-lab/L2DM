@@ -1,0 +1,26 @@
+setup OK
+default off + rear link OK
+reload on + rear link OK
+13b removed 2 restored 2 OK
+reload off OK
+動いています(点 215、固定 14) / 脚との接触: データあり(接触する点 84、脚の形: 原型 leg_L09_v1)。今はオフ
+動いています(点 215、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+contact points 84 OK
+mouth 1 mouth_closed OK
+mouth 2 mouth_smile OK
+mouth 3 mouth_joy OK
+mouth 4 mouth_flat OK
+mouth 5 mouth_frown OK
+mouth 6 mouth_a OK
+mouth 7 mouth_i OK
+mouth 8 mouth_u OK
+mouth 9 mouth_e OK
+mouth 10 mouth_o OK
+mouth 11 mouth_omega OK
+mouth 12 mouth_chevron OK
+mouth 13 mouth_smirk OK
+grab False OK
+contact=False peak=0.5330997 after0.5s=0.2835854 elapsed=1.7532785
+grab True OK
+contact=True peak=0.3138392 after0.5s=1.063757E-05 elapsed=1.7932412
+DONE

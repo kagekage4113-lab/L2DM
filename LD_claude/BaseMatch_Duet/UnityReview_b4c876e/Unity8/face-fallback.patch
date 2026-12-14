@@ -1,0 +1,33 @@
+diff --git a/unity_test/Assets/OpenekoLD/Scripts/LDFace.cs b/unity_test/Assets/OpenekoLD/Scripts/LDFace.cs
+index 29494ad..d66263a 100644
+--- a/unity_test/Assets/OpenekoLD/Scripts/LDFace.cs
++++ b/unity_test/Assets/OpenekoLD/Scripts/LDFace.cs
+@@ -177,7 +177,13 @@ namespace OpenekoLD
+             lip = GetComponentInChildren<Openeko.OpenekoLipSync>(true);
+             lastRest = null;
+             data = JsonUtility.FromJson<FaceData>(faceJson.text);
+-            if (data == null || data.eyes == null) return;
++            if (data == null || data.eyes == null || data.brows == null ||
++                data.eyes.Length < 2 || data.brows.Length < 2)
++            {
++                Debug.LogWarning("LD: 目・眉のデータ不足。口だけを更新します。", this);
++                data = null;
++                return;
++            }
+             curveTex = new Texture2D[4]; mats = new Material[12];
+             for (int k = 0; k < 4; k++)
+             {
+@@ -212,7 +218,12 @@ namespace OpenekoLD
+ 
+         void Update()
+         {
+-            if (data == null || mats == null) return;
++            if (data == null || mats == null)
++            {
++                if (mouthRoot != null) mouthRoot.localScale = new Vector3(mouthSize, mouthSize, 1f);
++                ApplyMouth();
++                return;
++            }
+             float dt = Application.isPlaying ? Time.deltaTime : 0f;
+             // 表情へゆっくり近づく
+             // マウスを目で追う

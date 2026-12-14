@@ -1,0 +1,70 @@
+using UnityEngine;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using Openeko;
+using OpenekoLD;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+[InitializeOnLoad]
+public static class BMCheck {
+ const string dir="Assets/LD/Reimu", scene=dir+"/scene_meshcloth.unity";
+ static BMCheck(){EditorApplication.playModeStateChanged+=state=>{if(state==PlayModeStateChange.EnteredPlayMode&&SessionState.GetBool("BM",false)) EditorApplication.update+=Tick;};}
+ static LDMeshCloth Cloth(string name)=>Object.FindObjectsOfType<LDMeshCloth>().Single(x=>x.name==name);
+ static void Log(string s){Debug.Log("BM "+s);File.AppendAllText("review/results.txt",s+"\n");}
+ static void Check(bool ok,string s){if(!ok)throw new System.Exception(s);Log(s+" OK");}
+ public static void Run(){
+ Directory.CreateDirectory("review");File.WriteAllText("review/results.txt","");
+ Selection.activeObject=AssetDatabase.LoadAssetAtPath<DefaultAsset>(dir);
+ if(File.Exists(dir+"/scene.unity")) EditorSceneManager.OpenScene(dir+"/scene.unity");
+ else {LDMotionSetup.NewScene();LDMotionSetup.SetupAll();}
+ var sc=EditorSceneManager.GetActiveScene();
+ Check(GameObject.Find("Avatar_LD")!=null,"setup");
+ EditorSceneManager.SaveScene(sc);
+ EditorSceneManager.SaveScene(sc,scene);
+ BMClothSetup.Apply();
+ var c=Cloth("sway_skirt");Check(!c.legContact&&Cloth("skirt_back").frontCloth==c,"default off + rear link");
+ c.legContact=true;EditorSceneManager.MarkSceneDirty(sc);EditorSceneManager.SaveScene(sc);
+ sc=EditorSceneManager.OpenScene(scene);c=Cloth("sway_skirt");Check(c.legContact&&Cloth("skirt_back").frontCloth==c,"reload on + rear link");
+ c.legContact=false;EditorSceneManager.MarkSceneDirty(sc);EditorSceneManager.SaveScene(sc);
+ int back;int n=LDMeshClothSetup.RemoveAll(GameObject.Find("Avatar_LD").transform,out back);
+ Check(n==2&&Object.FindObjectsOfType<LDMeshCloth>().Length==0,"13b removed "+n+" restored "+back);
+ EditorSceneManager.OpenScene(scene);Check(!Cloth("sway_skirt").legContact,"reload off");
+ SessionState.SetBool("BM",true);EditorApplication.EnterPlaymode();
+ }
+ static int last=-1,k;static Vector3 start;static float peak,after;static double elapsed;
+ static T Field<T>(LDMeshCloth c,string s)=>(T)typeof(LDMeshCloth).GetField(s,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(c);
+ static void Shot(string name, Transform head=null){
+ var cam=Camera.main;var old=cam.transform.position;float size=cam.orthographicSize;
+ int w=head?512:864,h=head?512:1152;
+ cam.orthographicSize=head?1.7f:5.9f;
+ cam.transform.position=head?new Vector3(head.position.x,head.position.y+.65f,old.z):new Vector3(0,0,old.z);
+ var rt=RenderTexture.GetTemporary(w,h,24);var prev=RenderTexture.active;
+ cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;var tex=new Texture2D(w,h,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,w,h),0,0);tex.Apply();
+ File.WriteAllBytes("review/"+name+".png",tex.EncodeToPNG());Object.Destroy(tex);cam.targetTexture=null;RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);cam.transform.position=old;cam.orthographicSize=size;
+ }
+ static void Tick(){
+ if(!EditorApplication.isPlaying||Time.frameCount==last)return;last=Time.frameCount;
+ try{
+ Time.captureFramerate=60;
+ var f=Object.FindObjectOfType<LDFace>();var c=Cloth("sway_skirt");
+ if(k==10){Log(c.status);Log(Cloth("skirt_back").status);Shot("standing");Check(Field<int[]>(c,"cv").Length>0,"contact points "+Field<int[]>(c,"cv").Length);}
+ if(k>=12&&k<64){int m=(k-12)/4+1;f.mouthShape=(LDFace.Mouth)m;if(k%4==3){Check(f.mouthSprites[m]&&f.mouthRenderer.sprite==f.mouthSprites[m],"mouth "+m+" "+f.mouthRenderer.sprite.name);Shot("mouth"+m,f.mouthRenderer.transform);}}
+ if(k==64){f.mouthShape=LDFace.Mouth.Closed;f.BlinkNow();}
+ if(k==69)Shot("blink",f.mouthRenderer.transform);
+ if(k==85)Object.FindObjectOfType<OpenekoMotion>().Nod();
+ if(k==100)Shot("nod",f.mouthRenderer.transform);
+ if(k>=130){
+ int t=(k-130)%150;bool on=k>=280;
+ if(t==0){c.legContact=on;c.ResetShape();peak=after=0;elapsed=EditorApplication.timeSinceStartup;}
+ if(t==20){var pts=Field<Vector2[]>(c,"p");int v=Field<int[]>(c,"cv").OrderBy(i=>pts[i].y).First();start=c.transform.TransformPoint(pts[v]);Check(c.Grab(start,.3f),"grab "+on);}
+ if(t>=20&&t<60)c.MoveGrab(start+new Vector3(.55f*Mathf.Sign(c.transform.position.x-start.x),.32f,0)*Mathf.Sin((t-20)*.04f));
+ if(t==60)c.Release();
+ var method=typeof(LDMeshCloth).GetMethod("ContactOver",BindingFlags.Instance|BindingFlags.NonPublic);
+ for(int i=0;i<Field<int[]>(c,"cv").Length;i++){float over=(float)method.Invoke(c,new object[]{i});peak=Mathf.Max(peak,over);if(t>=90)after=Mathf.Max(after,over);}
+ if(t==149)Log("contact="+on+" peak="+peak+" after0.5s="+after+" elapsed="+(EditorApplication.timeSinceStartup-elapsed));
+ }
+ if(++k==430){Log("DONE");EditorApplication.Exit(0);}
+ }catch(System.Exception e){Log(e.ToString());EditorApplication.Exit(1);}
+ }
+}
