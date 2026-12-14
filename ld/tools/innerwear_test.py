@@ -113,6 +113,40 @@ try:
     v, why = IW.verdict(dict(mm, 腰ずれ平均px=5.0))
     check('判定: 腰ずれが基準を超えたら要確認と理由', v == '要確認' and '平均' in why)
 
+    # ---- キャラの上の検査(穴・はみ出し・体の縁)
+    H_, W_ = 400, 400
+    legc = np.zeros((H_, W_), bool); legc[100:400, 120:280] = True            # 原型の脚(腰から下の四角)
+    out = np.zeros((H_, W_, 4), np.float32); out[150:220, 125:275, 3] = 1     # 衣装
+    bodyc = out[..., 3] > .5
+    Tc = dict(s=1., tx=0., ty=0.)
+    Gd = dict(type='brief', landmarks={}, H=1, W=1)
+    IW_side = IW.side_rows
+    IW.side_rows = lambda g: ((150, 200), (150, 200))
+    try:
+        full = legc.copy()
+        m = IW._char_metrics(Gd, Tc, out, bodyc, full, np.zeros_like(full), legc, 160., 300.)
+        check(f"キャラ: 体の腰が原型どおりあれば穴 0・はみ出し 0({m['穴']}, {m['突出']})", m['穴'] == 0 and m['突出'] == 0)
+        nohip = legc.copy(); nohip[100:260] = False                          # 腰が無い(脚が現行のままの時)
+        m = IW._char_metrics(Gd, Tc, out, bodyc, nohip, np.zeros_like(full), legc, 160., 300.)
+        check(f"キャラ: スカートの中に腰が無ければ穴を数える({m['穴']}px)", m['穴'] > 1000)
+        thin = legc.copy(); thin[:, 120:123] = False; thin[:, 277:280] = False   # 縁が 3px 細いだけ
+        m = IW._char_metrics(Gd, Tc, out, bodyc, thin, np.zeros_like(full), legc, 160., 300.)
+        check(f"キャラ: 体の縁が少し細いだけなら穴にしない({m['穴']}px)", m['穴'] == 0)
+        upper = np.zeros_like(full); upper[100:210] = True
+        m = IW._char_metrics(Gd, Tc, out, bodyc, full, upper, legc, 160., 300.)
+        check(f"キャラ: 上の層に隠れない衣装を数える({int(m['見えるmask'].sum())}px)", int(m['見えるmask'].sum()) == 10 * 150)
+        e = IW._body_edges(thin, bodyc)
+        check('キャラ: 体の縁を行ごとに取る', e is not None and e[0][160] == 123 and e[1][160] == 276)
+    finally:
+        IW.side_rows = IW_side
+
+    # ---- 輪郭だけの原型(試験形状)も、輪郭を塗った脚で衣装を合わせられる
+    tb = {m['id']: m for m in registry.load_all('leg')[0]}.get('leg_standard_front_v1')
+    if tb and not tb.get('mask'):
+        Lt = IW.leg_space(tb)
+        check(f"輪郭だけの原型: 塗った脚の枠が 0〜高さ、股が輪郭の位置({Lt['top']}, {Lt['bottom']}, {Lt['crotch']:.1f})",
+              Lt['top'] == 0 and Lt['bottom'] == IW.RASTER_H and abs(Lt['crotch'] - .12 * IW.RASTER_H) < 1.5)
+
     # ---- 本物の原本があれば: 基準(P01 を L01 に描いた位置)と、自動の位置の差
     real = os.path.join(os.path.dirname(LD), 'LD_claude', 'BaseMatch_Duet')
     if os.path.isdir(os.path.join(real, 'LegBase', 'original')) and registry.load_all('innerwear')[0]:

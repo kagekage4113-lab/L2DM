@@ -26,7 +26,7 @@ DEFAULT_SPEC = {
 }
 
 # 描画順(Unity の sortingOrder)
-ORDER = dict(hair_back=5, acc_back=6, collar_back=7, skirt_inside=8, skirt_back=8, neck=9, body=10, sway_cape=10.5, sway_skirt=11, sway_tie=11, sway=11, body_front=12, face_base=12, eye_white=13, eye_iris=14, eye_lower=15, eye_crease=15, eye_lash=16,
+ORDER = dict(hair_back=5, acc_back=6, collar_back=7, skirt_inside=8, skirt_back=8, neck=9, body=10, innerwear=10.2, sway_cape=10.5, sway_skirt=11, sway_tie=11, sway=11, body_front=12, face_base=12, eye_white=13, eye_iris=14, eye_lower=15, eye_crease=15, eye_lash=16,
              brow=17, mouth=14, acc_under_side=17, hair_side=18, acc_mid=19, hair_front_base=21, hair_front_chunk=22, acc_top=30)
 
 def P(d, *a): return os.path.join(d, *a)
@@ -568,6 +568,25 @@ def cmd_build(cdir):
             back = ldformat.skirt_back(parts['sway_skirt'])
             if back is not None:
                 parts['skirt_back'] = back; log['スカートの後ろの布'] = '前のスカートから作った'
+        # 衣装(インナー)。spec の innerWear: {"mode": "off"|"compare"|"auto", "id": "P01", "color": "#RRGGBB"}。既定 off(今まで通り)。
+        # compare は out/basematch/innerwear*.png と innerwear.json だけ(層は足さない)。auto は合格の時だけ innerwear の層を足す
+        iwc = spec.get('innerWear') or {}
+        if iwc.get('mode', 'off') in ('compare', 'auto'):
+            try:
+                from basematch import innerwear as bm_iw, report as bm_report
+                if lmode == 'current' or 'rep_' not in dir():
+                    log['衣装'] = '対象外(脚の原型の選別をしていない。basematch.leg を current 以外に)'
+                else:
+                    upper_ = [v_ for k_, v_ in parts.items() if k_.startswith('sway_') or k_ == 'body_front']
+                    lay_iw, rep_iw = bm_iw.run_char(parts['body'], upper_, rep_, iwc)
+                    bm_report.save(cdir, 'innerwear', rep_iw)
+                    if iwc.get('mode') == 'auto':
+                        if 'innerwear' in lay_iw: parts['innerwear'] = lay_iw['innerwear']
+                    else:
+                        bm_report.save_layers(cdir, 'innerwear', {k_[len('innerwear_'):]: v_ for k_, v_ in lay_iw.items()})
+                    log['衣装'] = {k_: rep_iw.get(k_) for k_ in ('モード', '指定', '採用', '理由')}
+            except Exception as e_:
+                log['衣装'] = f'今まで通り(衣装を置く途中のエラー: {type(e_).__name__}: {e_})'
     if spec.get('white_cape') and 'body' in parts and 'sway_skirt' in parts and 'sway_cape' not in parts:
         cape_result = ldformat.split_white_cape(parts['body'], skb[1], cx)
         if cape_result is not None:
@@ -1050,7 +1069,7 @@ def cmd_build(cdir):
             stem, ext = os.path.splitext(filename)
             if ext == '.png' and stem.startswith(('hair_front_', 'shadow_hair_front_', 'hair_back_', 'hair_side_')) and stem not in parts:
                 os.remove(P(folder, filename))
-    for name in ('skirt_inside', 'skirt_back'):
+    for name in ('skirt_inside', 'skirt_back', 'innerwear'):
         if name in parts: continue
         for folder in (full, P(out, 'unity', 'Parts')):
             stale = P(folder, name + '.png')
@@ -1108,7 +1127,7 @@ def save_checks(out, ref, comp, hole, parts, mouth, eye, order, comp_nomouth=Non
 HEAD_GROUPS = {}
 def parent_of(n):
     """Unity でどの支点の子にするか: body / neck / head / face"""
-    if n in ('body', 'body_front', 'forearm_L', 'forearm_R', 'skirt_inside', 'skirt_back', 'collar_back', 'shadow_skirt') or n.startswith('sway_'): return 'body'
+    if n in ('body', 'body_front', 'forearm_L', 'forearm_R', 'skirt_inside', 'skirt_back', 'innerwear', 'collar_back', 'shadow_skirt') or n.startswith('sway_'): return 'body'
     if n in ('wings','wings_L','wings_R','tails','third_eye','chains','swords'):return 'body'
     if n == 'shadow_chin': return 'face'
     if n == 'neck': return 'neck'

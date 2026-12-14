@@ -36,13 +36,33 @@ def load_garment(meta):
     return dict(meta=meta, rgba=im, body=body, deco=deco, lm=lm, type=meta.get('shape', 'brief'))
 
 
+RASTER_H = 840        # 輪郭だけの原型(試験形状)を絵にする時の高さ(画素)。画像の原型の脚とだいたい同じ
+
+
+def leg_rgba(meta):
+    """脚の原型の絵(RGBA、0〜1)。画像が無く輪郭だけの原型(試験形状)は、輪郭を塗って灰色の脚の絵にする。
+    輪郭の枠(x 0〜aspect、y 0〜1)がそのまま画像の不透明の枠になる(legs.fit の u,v と同じ)。"""
+    if meta.get('mask'):
+        return np.asarray(Image.open(registry.path(meta, 'mask')).convert('RGBA')).astype(np.float32) / 255
+    from . import legs
+    C = legs.load_contour(meta); Hh = RASTER_H; Ww = int(round(C['aspect'] * Hh)) + 1
+    pt = lambda P: [(float(u) * C['aspect'] * Hh, float(v) * Hh) for u, v in P]
+    cy = float(C['crotch'][1])
+    inL = [q for q in C['innerLeft'] if q[1] >= cy]; inR = [q for q in C['innerRight'] if q[1] >= cy]
+    poly = pt(C['outerLeft']) + pt(inL[::-1]) + pt([C['crotch']]) + pt(inR) + pt(C['outerRight'][::-1])
+    m = np.zeros((Hh + 1, Ww), np.uint8)
+    cv2.fillPoly(m, [np.round(np.array(poly) * 4).astype(np.int32)], 255, lineType=cv2.LINE_AA, shift=2)
+    a = (m.astype(np.float32) / 255)
+    return np.dstack([np.full_like(a, .8), np.full_like(a, .7), np.full_like(a, .65), a])
+
+
 def leg_space(meta):
     """脚の原型の画像と、行ごとの外側の縁、股の行、腰の幅。股は legs.contour_from_mask と同じ測り方。"""
     from . import legs
-    im = np.asarray(Image.open(registry.path(meta, 'mask')).convert('RGBA')).astype(np.float32) / 255
+    im = leg_rgba(meta)
     m = im[..., 3] > .5
     rows = np.flatnonzero(m.any(1)); y0, y1 = int(rows.min()), int(rows.max())
-    C = legs.contour_from_mask(meta)
+    C = legs.contour_from_mask(meta) if meta.get('mask') else legs.load_contour(meta)
     crotch = y0 + float(C['crotch'][1]) * (y1 - y0)
     L = np.full(m.shape[0], np.nan, np.float32); R = L.copy()
     for y in rows:
@@ -249,3 +269,158 @@ def compose(leg_rgba, garment_rgba):
     oa = a + la * (1 - a)
     rgb = (garment_rgba[..., :3] * a + leg_rgba[..., :3] * la * (1 - a)) / np.maximum(oa, 1e-6)
     return np.dstack([rgb, oa])
+
+
+# ---------------------------------------------------------------- キャラの脚へ(C2)
+ORDER_IW = 10.2      # 描く順: 体(10)の上、肩掛け(10.5)・前のスカート(11)・体の手前(12)の下
+HOLE_EDGE = .02     # 穴を数える時、原型の脚の縁からこの幅(腰の幅に対する割合)の内側だけを見る
+HOLE_BELOW = .1     # 穴を数える行: 衣装の上端から、衣装の下端のこの割合(脚の高さに対する)下まで
+VIS_OK = 20          # 自動で使う条件: 止まった絵で、スカートなどの上の層に隠れずに見える衣装の画素がこれ以下(元の絵に無いものを足さない)
+
+
+def _leg_to_char(leg_meta, fit_):
+    """脚の原型の画像(leg.png の画素) → キャラの画素 の変換(拡大 k と平行移動)。
+    legs.fit の式: X = ox + dx + s·aspect·u、Y = oy + s·v、u,v は脚の外枠(画像の不透明の枠)で 0〜1。
+    腰より上は左右の脚で分けられないので、左右の dx の平均を使い、回転は使わない。"""
+    im = leg_rgba(leg_meta)[..., 3] > .5
+    rows = np.flatnonzero(im.any(1)); cols = np.flatnonzero(im.any(0))
+    y0, y1, x0 = int(rows.min()), int(rows.max()), int(cols.min())
+    k = fit_['s'] / float(y1 - y0)
+    return dict(k=k, X0=fit_['ox'] + float(np.mean(fit_['dx'])) - k * x0, Y0=fit_['oy'] - k * y0)
+
+
+def _body_edges(ba, bodyc):
+    """行ごとの実際の体の左右の縁(衣装の本体の中心を含む、体のひと続きの範囲)。無い行は nan。"""
+    H, W = ba.shape
+    L = np.full(H, np.nan, np.float32); R = L.copy(); n = 0
+    for y in np.flatnonzero(bodyc.any(1)):
+        xs = np.flatnonzero(bodyc[y]); c = int((xs[0] + xs[-1]) / 2)
+        if not ba[y, c]: continue
+        row = ba[y]; l = c
+        while l > 0 and row[l - 1]: l -= 1
+        r = c
+        while r < W - 1 and row[r + 1]: r += 1
+        L[y], R[y] = l, r; n += 1
+    return (L, R) if n else None
+
+
+def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h):
+    """キャラの上での検査。
+    見える: 止まった絵で上の層(スカートなど)に隠れずに見える衣装。
+    肌/突出: 衣装の本体の横の縁を沿わせる行で、体の縁との差(TOL_PX を許す)。
+    穴: 原型の脚の形(縁から少し内側)の中で、衣装の上端から股の少し下までに、体も衣装も無い所。
+        スカートが上がると、衣装と脚の間のすき間として見える(体の脚が現行のままで、スカートの中に腰が無い時など)。
+        縁の細いずれ(原型と採用した脚の曲げの差)は数えない。"""
+    H, W = ba.shape
+    ga = out[..., 3] > .5
+    visible = ga & ~upper
+    hr = hug_rows(g, Tc)
+    ya = int(min(hr[0][0], hr[1][0])); yb = int(max(hr[0][1], hr[1][1]))
+    skin = prot = 0
+    for y in range(max(0, ya), min(H, yb + 1)):
+        xs = np.flatnonzero(bodyc[y])
+        if not len(xs): continue
+        row = ba[y]; cxr = int((xs[0] + xs[-1]) / 2)
+        if not row[cxr]: continue
+        l = cxr
+        while l > 0 and row[l - 1]: l -= 1
+        r = cxr
+        while r < W - 1 and row[r + 1]: r += 1
+        skin += max(0, xs[0] - l - TOL_PX) + max(0, r - xs[-1] - TOL_PX)
+        prot += max(0, l - xs[0] - TOL_PX) + max(0, xs[-1] - r - TOL_PX)
+    hole = 0
+    gy = np.flatnonzero(ga.any(1))
+    if len(gy):
+        er = max(2, int(round(HOLE_EDGE * hipw_c)))
+        inner = cv2.erode(legc.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1))).astype(bool)
+        band = np.zeros((H, W), bool); band[gy.min():min(H, int(gy.max() + HOLE_BELOW * leg_h)) + 1] = True
+        holem = inner & band & ~ba & ~ga
+        # 体の縁に沿った細いすき間(採用した脚と原型の曲げの差)は数えない: 縁の幅より太い所だけ
+        k_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1))
+        holem = cv2.morphologyEx(holem.astype(np.uint8), cv2.MORPH_OPEN, k_).astype(bool)
+        hole = int(holem.sum())
+    return dict(見えるmask=visible, 肌=int(skin), 突出=int(prot), 穴=hole)
+
+
+def run_char(body, upper_layers, leg_report, cfg, root=None):
+    """キャラの脚に衣装を置く。返り値: (層 dict(innerwear=RGBA) か {}, 報告)。
+    body: 脚を作った後の体の層。upper_layers: 衣装より手前の層(スカート・体の手前など)の一覧。
+    leg_report: legs.run の報告(採用した脚・合わせた原型の変換)。cfg: spec の innerWear。
+    脚の形: 採用した原型 → 推薦 → 合わせられた原型で縁のずれが一番小さいもの。どれを使ったかを報告に書く(採用と推薦を取り違えない)。"""
+    mode = cfg.get('mode', 'off'); gid = cfg.get('id')
+    H, W = body.shape[:2]
+    gms, bad = registry.load_all('innerwear', root)
+    if gid: gms = [m for m in gms if m['id'] == gid or m['id'] == f'iw_{gid}_v1']
+    if not gms: return {}, dict(モード=mode, 判定='対象外', 理由=f'衣装の原型が無い({gid or "全部"})', 外した原型=bad)
+    v = leg_report.get('結果', {}); sc = leg_report.get('採点', {})
+    fits = {i: r['fit'] for i, r in sc.items() if isinstance(r, dict) and r.get('fit') and 'why' not in r}
+    src = None
+    for key in ('採用', '推薦'):
+        i = v.get(key)
+        if i in fits: src = (i, key); break
+    if src is None and fits:
+        i = min(fits, key=lambda j: fits[j].get('rms', 1e9)); src = (i, '縁のずれが一番小さい原型')
+    if src is None: return {}, dict(モード=mode, 判定='対象外', 理由='衣装の位置の元になる脚の原型が無い(見えている脚に合う原型が無い)')
+    lms = {m['id']: m for m in registry.load_all('leg', root)[0]}
+    if src[0] not in lms or not (lms[src[0]].get('mask') or lms[src[0]].get('contour')):
+        return {}, dict(モード=mode, 判定='対象外', 理由=f'原型 {src[0]} に脚の絵も輪郭も無い')
+    lm = lms[src[0]]; C = _leg_to_char(lm, fits[src[0]])
+    legmask = (leg_rgba(lm)[..., 3] > .5).astype(np.float32)
+    leg = padded_leg(leg_space(lm), 120)
+    adopted_legs = v.get('採用', 'current')
+    ba = body[..., 3] > .5
+    upper = np.zeros((H, W), bool)
+    for u in upper_layers: upper |= u[..., 3] > .5
+    results = []; layers = {}
+    for gm in gms:
+        g = load_garment(gm)
+        rgba, gb, gd, T, mm = fit(g, leg)
+        # 余白つきの脚の画像 → キャラ
+        p = leg['pad']; M = np.array([[C['k'], 0, C['X0'] - C['k'] * p], [0, C['k'], C['Y0'] - C['k'] * p]], np.float32)
+        prem = rgba.copy(); prem[..., :3] *= prem[..., 3:]
+        q = cv2.warpAffine(prem, M, (W, H), flags=cv2.INTER_LINEAR, borderValue=0)
+        al = q[..., 3:]; out = np.dstack([np.where(al > 1e-4, q[..., :3] / np.maximum(al, 1e-4), 0), al]).astype(np.float32)
+        bodyc = cv2.warpAffine(gb.astype(np.float32), M, (W, H)) > .5
+        decoc = cv2.warpAffine(gd.astype(np.float32), M, (W, H)) > .5
+        Tc = dict(s=C['k'] * T['s'], tx=C['X0'] + C['k'] * T['tx'], ty=C['Y0'] + C['k'] * T['ty'])
+        hipw_c = C['k'] * leg['hipw']
+        legc = cv2.warpAffine(legmask, np.array([[C['k'], 0, C['X0']], [0, C['k'], C['Y0']]], np.float32), (W, H)) > .5
+        m0 = _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, C['k'] * leg['H'])
+        # 採用した脚は、原型を見えている脚に合わせて少し曲げてある。原型に合わせた衣装の横の縁を、実際の体の縁へ行ごとに沿わせ直す
+        # (原型への合わせと同じ hug。縦は動かさない)。はみ出し・肌の見えが減る時だけ使う
+        edges = _body_edges(ba, bodyc)
+        sw = 0.; hugged_c = False
+        if edges is not None:
+            o2, b2, d2, h2 = hug(g, dict(L=edges[0], R=edges[1], hipw=hipw_c), Tc, out, bodyc, decoc)
+            m2 = _char_metrics(g, Tc, o2, b2, ba, upper, legc, hipw_c, C['k'] * leg['H'])
+            if not h2.get('形が合わない') and m2['肌'] + m2['突出'] + m2['穴'] < m0['肌'] + m0['突出'] + m0['穴']:
+                out, bodyc, decoc, m0 = o2, b2, d2, m2; sw = h2['最大のずらし率']; hugged_c = True
+        visible = m0['見えるmask']; skin, prot, hole = m0['肌'], m0['突出'], m0['穴']
+        ok_char = int(visible.sum()) <= VIS_OK
+        vd, why = verdict(mm)
+        res = dict(衣装=gm['id'], 型=g['type'], 脚の形=dict(原型=src[0], 選び方=src[1], 体の脚=adopted_legs),
+                   原型への合わせ=dict(mm, 判定=vd, 理由=why),
+                   キャラ=dict(拡大=round(C['k'] * T['s'], 4), 本体px=int(bodyc.sum()), 見える画素=int(visible.sum()), 穴px=hole,
+                              体の縁に沿わせ直した=hugged_c, 沿わせのずらし率=sw,
+                              体の腰の肌がのぞくpx=int(skin), 体の外へ出るpx=int(prot)))
+        reasons = []
+        if vd != '合格': reasons.append('原型への合わせ: ' + why)
+        if not ok_char: reasons.append(f"止まった絵でスカートの外に {int(visible.sum())}px 見える(元の絵に無い)")
+        if hole > OK_PX: reasons.append(f'衣装と脚の間に体の無い所が {hole}px ある(スカートが上がると見える。' + ('体の脚が現行のままで、スカートの中に腰が無い' if adopted_legs == 'current' else '脚の原型と体がずれている') + ')')
+        if skin > OK_PX: reasons.append(f'体の腰の肌が衣装の横から {skin}px のぞく(脚の形が原型と違う)')
+        if prot > OK_PX: reasons.append(f'衣装が体の外へ {prot}px 出る')
+        res['判定'] = '合格' if not reasons else '要確認'; res['理由'] = '、'.join(reasons)
+        results.append(res); layers[gm['id']] = out
+    rep = dict(モード=mode, 指定=gid, 結果=results)
+    if mode == 'auto':
+        if not gid:
+            rep['採用'] = None; rep['推奨'] = sorted([r for r in results if r['判定'] == '合格'], key=lambda r: r['原型への合わせ']['腰ずれ平均px'])
+            rep['推奨'] = [r['衣装'] for r in rep['推奨']]; rep['理由'] = '衣装の指定が無いので、合う順の提案だけ(採用はしない)'
+            return {}, rep
+        r = results[0]
+        if r['判定'] == '合格':
+            rep['採用'] = r['衣装']; return {'innerwear': layers[r['衣装']]}, rep
+        rep['採用'] = None; rep['理由'] = '合わないので今まで通り(衣装の層を足さない): ' + r['理由']
+        return {}, rep
+    rep['採用'] = None
+    return {f'innerwear_{k}': v for k, v in layers.items()}, rep
