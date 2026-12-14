@@ -210,7 +210,9 @@ class H(BaseHTTPRequestHandler):
                     if four.get('active'):done.add('F01')
                 return self.send(200, dict(spec=s, four=four, requests=R, needsBuild=bool(pending), quality=quality_data(p[2]), qualityConfig=quality_config(), batch=ld_requests.batch_prompt(s,done), report=open(rep, encoding='utf-8').read() if os.path.exists(rep) else '',
                                            job=jobs.get(p[2]), checks=[f for f in ('check_全体.png', 'check_目.png', 'check_口.png', 'check_あご.png')
-                                                                        if os.path.exists(os.path.join(d, 'out', f)) and (f!='check_目.png' or (four.get('active') and not pending))]))
+                                                                        if os.path.exists(os.path.join(d, 'out', f)) and
+                                                                        (f!='check_目.png' or (not pending and os.path.exists(os.path.join(d,'out','check_合成.png')) and
+                                                                         os.path.getmtime(os.path.join(d,'out',f))>=os.path.getmtime(os.path.join(d,'out','check_合成.png'))))]))
             if len(p) == 3 and p[:2] == ['api', 'job']:
                 return self.send(200, jobs.get(p[2]) or {})
             if len(p) == 5 and p[:2] == ['api', 'preview']:

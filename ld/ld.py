@@ -666,7 +666,7 @@ def cmd_build(cdir):
                 if best_[1]:
                     lo = np.roll(lo, best_[1], 0); log.setdefault('下まぶたの線を合わせた', {})[side] = best_[1]
             if face4:
-                white,info=ldeye4.auto_white(ref,up,ir,lo,nasal=1 if side=='L' else -1)
+                white,info=ldeye4.auto_white(ref,up,ir,lo,nasal=1 if side=='L' else -1,profile='auto' if spec.get('white_region',True) else 'previous')
                 log['目の自動生成']['白目'][side]=info
                 if white is None:
                     raise SystemExit('目4枠の白目を作れません。範囲を修正するか従来の顔に戻してください。'+info.get('理由',''))
@@ -700,6 +700,26 @@ def cmd_build(cdir):
                 sh_ = ldshadow.make_layer(up[..., 3], m_, under=2, blur_x=1.0)
                 wt = parts['eye_white_' + side]; a_ = sh_[..., 3:] * (wt[..., 3:] > 0)
                 wt = wt.copy(); wt[..., :3] = ldshadow.multiply(wt[..., :3], sh_, (wt[..., 3] > 0).astype(np.float32)); parts['eye_white_' + side] = wt
+            if not face4 and spec.get('white_region',True):
+                import ldeyearea, ldsplitface
+                white,area=ldeyearea.select(ref,up,ir,lo,1 if side=='L' else -1,parts['eye_white_'+side])
+                log.setdefault('白目の領域',{})[side]=area
+                if area['採用']:
+                    parts['eye_white_'+side]=white
+                    if not area.get('輪郭を維持'):
+                        original=cur
+                        cur=ldsplitface.white_curve(white,ir)
+                        cur['auto_white']=True
+                        # Legacy Unity drew a chord between the original lower
+                        # lid endpoints. A rounded sclera has different tips.
+                        # Keep the old blink line independent of the aperture.
+                        if not grid17:
+                            a,b=original['xa'],original['xb']
+                            ends=np.asarray(original['lo'])[[a,b]]
+                            if b>a and np.isfinite(ends).all():
+                                cur['closed']=np.interp(np.arange(W),[a,b],ends)
+                if area.get('理由'):
+                    problems.append('白目 '+side+' '+area['理由'])
             eye[side] = cur
         if brow_all is not None:
             for side, b in zip('LR', L.split_lr(brow_all, cx)):
@@ -1004,6 +1024,11 @@ def cmd_build(cdir):
         c = np.zeros((H, W, 4), np.float32)
         for n in sorted((n for n in o if n in parts and n not in skip), key=lambda n: o[n]):
             if n in shadow_recv: c = np.concatenate([ldshadow.multiply(c[..., :3], parts[n], parts[shadow_recv[n]][..., 3]), c[..., 3:]], 2)   # 影は掛け算(受ける物の形の中だけ)
+            elif n.startswith('eye_iris_') and 'eye_white_'+n[-1] in parts:
+                # Preview only: keep the uncut iris texture for Unity gaze.
+                ir_preview=parts[n].copy()
+                ir_preview[...,3]*=parts['eye_white_'+n[-1]][...,3]
+                c=L.over(c,ir_preview)
             else: c = L.over(c, parts[n])
         if 'mouth_closed' in mouth and 'mouth' not in skip: c = L.over(c, mouth['mouth_closed']) if True else c
         return c
@@ -1126,7 +1151,7 @@ def cmd_build(cdir):
     save_checks(out, ref, comp, hole, parts, mouth, eye, order, composite(skip=('mouth',)))
     L.save_rgba(comp, P(out, 'check_合成.png'))   # 原寸の重ねた結果(比較ツール tools/hair_compare.py が読む)
     export_unity(out, parts, mouth, eye, order, rig, W, H)
-    if face4:
+    if len(eye)==2:
         save_eye_check(cdir, out)
     from autorig.build import generate
     generate(out, spec, log, problems)
@@ -1262,7 +1287,7 @@ def export_unity(out, parts, mouth, eye, order, rig, W, H):
         tip_a, tip_b = e.get('xa_tip', e['xa']), e.get('xb_tip', e['xb']); Cv[:, :max(0, tip_a - x0)] = False; Cv[:, tip_b - x0 + 1:] = False
         if 'white' in ls: Cv &= ls['white'][y0:y1, x0:x1, 3] > .5          # 黒目が見えるのは、白目の絵の中だけ(Unity でも白目の形で切り抜く)
         base_v = float((ia & Cv).sum()); gmin, gmax = 0, 0
-        if 'closed' in e:
+        if 'closed' in e or e.get('auto_white'):
             import ldsplitface, ldquality
             try: allowed_loss = ldquality.limits()['gaze']
             except (OSError, ValueError): allowed_loss = ldquality.DEFAULTS['gaze']

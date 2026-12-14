@@ -11,8 +11,8 @@
   auto_fold(ref, lash, brow, line_color, hair) … 二重の線の RGBA。眉(R09)と髪の層の所は拾わない。拾えない時は (None, 記録)
   settings(spec)                           … spec.json の "eye_auto" を読む(無ければ全部オフ = 今までと同じ)
 
-どれも元絵(R00)は測るだけ。白目の色だけは、R00 で白目として見えている画素の色をそのまま使い、
-黒目・まつ毛に隠れていた所は、見えている白目の色から埋める(元絵に無い影は足さない)。
+白目の自動選択では従来の形と、まつ毛・下まぶたから描いた開口を比較する。
+開口の色はR00の統計から決める。従来の形を残す場合にも内側の穴と肌色を補正する。
 """
 import numpy as np, cv2
 
@@ -225,13 +225,13 @@ def _fit_base(xx, top, raw_bottom, measured, lower, iris, span, rec, mode='blend
     return top,bot
 
 
-def _white_score(ref,white,lash,iris,lower):
+def _white_score(ref,white,lash,iris,lower,pad=4):
     """同一の目の範囲で、白目の候補を元絵と照合する。"""
     import ldquality
     yy,xx=np.nonzero((lash[...,3]>.02)|(iris[...,3]>.02))
     if not len(xx):return None
-    x,y=max(0,int(xx.min())-4),max(0,int(yy.min())-4)
-    r,b=min(iris.shape[1],int(xx.max())+5),min(iris.shape[0],int(yy.max())+5)
+    x,y=max(0,int(xx.min())-pad),max(0,int(yy.min())-pad)
+    r,b=min(iris.shape[1],int(xx.max())+pad+1),min(iris.shape[0],int(yy.max())+2*pad+1 if pad>4 else int(yy.max())+5)
     roi=np.s_[y:b,x:r]
     w=white[roi];ir=iris[roi].copy()
     mask=ir[...,3]>.5
@@ -264,6 +264,16 @@ def auto_white(ref, lash, iris, lower=None, log=None, dbg=None, nasal=0, profile
     戻り値: (白目 RGBA(R00 の大きさ) or None, 記録)。記録の '理由' があれば作れなかった。"""
     rec = {}
     if profile=='auto':
+        import ldeyearea
+        prior,previous=auto_white(ref,lash,iris,lower,dbg=dbg,nasal=nasal,profile='previous')
+        white,judge=ldeyearea.select(ref,lash,iris,lower,nasal,prior)
+        if judge['採用']:
+            info=dict(judge,方式='まぶたの領域')
+        else:
+            info=dict(previous,領域の検査=judge)
+        if log is not None:log.update(info)
+        return white,info
+    if profile=='previous':
         # 同じ位置で仮合成。推定差が小さければ、視線を動かしても崩れにくい型を優先する。
         modern,info=auto_white(ref,lash,iris,lower,dbg=dbg,nasal=nasal,profile='blend')
         observed,old=auto_white(ref,lash,iris,lower,nasal=nasal,profile='old')
