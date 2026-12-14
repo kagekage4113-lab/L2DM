@@ -40,12 +40,12 @@ CHECK = dict(empty=.01, empty_px=60, spill_px=40, pieces=3, piece_share=.08, pie
 # ---------------------------------------------------------------- 枠の決め方(種類ごと)
 FACE17 = [
     # (id, 範囲, 元絵に見えるか, 依頼の文)
-    ('lash_L', 'eyeL', True, 'まつ毛と上まぶた・下まぶたの線だけを残す。黒目と白目は緑にする'),
+    ('lash_L', 'eyeL', True, 'まつ毛と上まぶた・下まぶたの線だけを残す。黒目と白目は緑にする。瞳の外周線、虹彩の縁、ハイライトも完全に消す。上まつ毛につながる円や楕円を残さない'),
     ('white_L', 'eyeL', True, '白目だけを残す。黒目やまつ毛で隠れた所も白目でつなげて描く'),
     ('iris_L', 'eyeL', True, '黒目(瞳)だけを残す。まつ毛で隠れた上の部分も丸く描き足す'),
     ('iris_R', 'eyeR', True, '黒目(瞳)だけを残す。まつ毛で隠れた上の部分も丸く描き足す'),
     ('white_R', 'eyeR', True, '白目だけを残す。黒目やまつ毛で隠れた所も白目でつなげて描く'),
-    ('lash_R', 'eyeR', True, 'まつ毛と上まぶた・下まぶたの線だけを残す。黒目と白目は緑にする'),
+    ('lash_R', 'eyeR', True, 'まつ毛と上まぶた・下まぶたの線だけを残す。黒目と白目は緑にする。瞳の外周線、虹彩の縁、ハイライトも完全に消す。上まつ毛につながる円や楕円を残さない'),
     ('brow_L', 'browL', True, '眉だけを残す。前髪で隠れた所も眉の形で描き足す'),
     ('fold_L', 'eyeL', True, '二重の線だけを残す'),
     ('fold_R', 'eyeR', True, '二重の線だけを残す'),
@@ -312,8 +312,118 @@ def unpack(sheet_path, lay, ref, refine=True, template=None, strong=True):
             m = f"戻せません: 枠「{c['id']}」を元絵の位置へ戻すと何も残りません"; problems.append(m); blocks.append(m)
         layers[c['id']] = lay_
         cells_log[c['id']] = rec
+    if lay.get('kind') == 'face':
+        for side in 'LR':
+            if 'lash_' + side not in layers:
+                continue
+            r = iris_ring(*(layers.get(part + '_' + side) for part in ('lash', 'iris', 'white')))
+            if r['除去px']:
+                layers['lash_' + side] = r['まつ毛']
+            rec = {k: v for k, v in r.items() if k != 'まつ毛'}
+            if rec.get('判定'):
+                cells_log.setdefault('lash_' + side, {})['瞳の輪郭'] = rec
+            nm = '画面左' if side == 'L' else '画面右'
+            if r['判定'] == '除去':
+                problems.append(f"まつ毛({nm}、枠「lash_{side}」)に黒目の輪郭線が混ざっていたので外しました({r['除去px']}px)。"
+                                + ('輪が途中で切れていたので、すき間を埋めて判定しています。' if r.get('すき間を埋めた') else '')
+                                + ('外した後も黒目の縁に線が残っているようです。' if r.get('残りあり') else '')
+                                + '重ねた確認で、上まつ毛と目尻が残っているか見てください')
+            elif r['判定'] == '要確認':
+                problems.append(f"まつ毛({nm}、枠「lash_{side}」)に黒目の輪郭線らしい線があります(黒目の左右の縁の{round(100 * r['横の縁の重なり'])}%)。"
+                                + '自動では外していません。重ねた確認で見て、輪が残るなら依頼し直すか補正してください')
     log['枠ごと'] = cells_log
     return layers, log, problems, blocks
+
+
+RING = dict(hole_a=.20,          # これ未満のアルファを「穴」(まつ毛の無い所)とみなす
+            gap=.12,             # 輪の切れ目を埋める幅(黒目の短い辺に対する割合)
+            size_w=(.6, 1.12), size_h=(.55, 1.12),   # 穴の幅・高さ / 黒目の幅・高さ
+            in_iris=.42, hole_in_iris=.88, hole_in_white=.85,
+            rim=.18,             # 穴の縁から外す幅(黒目の短い辺に対する割合)
+            arc=.085,            # 上まつ毛として残す弧の深さ(穴の高さに対する割合)
+            side_band=2, side_top=.35, side_warn=.20)   # 普通の目の実測は 0〜0.07
+
+
+def _side_cover(lash_a, eye):
+    """黒目の左右の縁(上まつ毛がかかる上の方と、下まぶたに当たる下端を除く)のうち、まつ毛が乗っている割合。普通の目では 0 に近い。"""
+    ys, xs = np.nonzero(eye)
+    if not len(ys):
+        return 0.
+    y0, y1 = ys.min(), ys.max()
+    edge = eye & ~cv2.erode(eye.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    yy = np.arange(eye.shape[0])[:, None]
+    band = edge & (yy >= y0 + RING['side_top'] * (y1 - y0)) & (yy <= y1 - .15 * (y1 - y0))
+    if band.sum() < 4:
+        return 0.
+    k = 2 * RING['side_band'] + 1
+    near = cv2.dilate((lash_a > RING['hole_a']).astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+    return float((band & near).sum() / band.sum())
+
+
+def iris_ring(lash, iris, white):
+    """まつ毛の層に残った黒目の輪郭線(黒目を囲む輪)を外す。上まつ毛の弧と目尻は残す。
+    キャラや左右の別は使わず、黒目・白目の層との重なりだけで決める。輪が少し切れていても、すき間を埋めて判定する。
+    戻り値: 判定(None/除去/要確認)、除去px、すき間を埋めた、横の縁の重なり、まつ毛(処理後の層)"""
+    out = dict(判定=None, 除去px=0, まつ毛=lash)
+    if lash is None or iris is None:
+        return out
+    box = L.bbox(iris[..., 3], .5)
+    if not box:
+        return out
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if min(w, h) < 8:
+        return out
+    pad = max(w, h) // 2
+    oy, ox = max(0, y0 - pad), max(0, x0 - pad)
+    roi = np.s_[oy:y1 + pad, ox:x1 + pad]
+    a = lash[roi][..., 3]
+    eye = iris[roi][..., 3] > .5
+    before = _side_cover(a, eye)
+    out['横の縁の重なり'] = round(before, 3)
+    found = None
+    if white is not None:
+        sclera = white[roi][..., 3] > .5
+        iy, ix = np.nonzero(eye)
+        line = (a >= RING['hole_a']).astype(np.uint8)
+        g = max(1, round(RING['gap'] * min(w, h)))
+        for gap in (0, g):
+            m = line if not gap else cv2.morphologyEx(line, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * gap + 1, 2 * gap + 1)))
+            _, labels, stats, _ = cv2.connectedComponentsWithStats((1 - m).astype(np.uint8), connectivity=4)
+            k = labels[int(round(iy.mean())), int(round(ix.mean()))]
+            if not k:
+                continue
+            x, y, bw, bh, area = stats[k]
+            if x <= 0 or y <= 0 or x + bw >= a.shape[1] or y + bh >= a.shape[0]:
+                continue        # 外とつながった穴 = 輪になっていない
+            hole = labels == k
+            if not (RING['size_w'][0] * w <= bw <= RING['size_w'][1] * w and RING['size_h'][0] * h <= bh <= RING['size_h'][1] * h):
+                continue
+            if (hole & eye).sum() < max(RING['in_iris'] * len(ix), RING['hole_in_iris'] * area) or (hole & sclera).sum() < RING['hole_in_white'] * area:
+                continue
+            found = (hole, x, y, bw, bh, gap)
+            break
+    if found is None:
+        if before >= RING['side_warn']:
+            out['判定'] = '要確認'
+        return out
+    hole, x, y, bw, bh, gap = found
+    r = max(2, round(RING['rim'] * min(w, h)))
+    rim = cv2.dilate(hole.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
+    yy, xx = np.ogrid[:a.shape[0], :a.shape[1]]
+    arc = y + RING['arc'] * bh * ((xx - (x + (bw - 1) * .5)) / (.5 * bw)) ** 2
+    cut = rim & (yy >= arc) & (a > 0)
+    count = int((cut & (a > RING['hole_a'])).sum())
+    if not count:
+        if before >= RING['side_warn']:
+            out['判定'] = '要確認'
+        return out
+    lash = lash.copy()
+    lash[roi][..., 3][cut] = 0
+    out.update(判定='除去', 除去px=count, まつ毛=lash, すき間を埋めた=bool(gap),
+               外した後の横の縁の重なり=round(_side_cover(lash[roi][..., 3], eye), 3))
+    out['残りあり'] = out['外した後の横の縁の重なり'] >= RING['side_warn']
+    return out
 
 
 def face_preview(layers):
@@ -344,6 +454,22 @@ def overlay(ref, layers, path, alpha=.55):
         aa = x[..., 3:4] * alpha + x[..., 3:4] * (1 - alpha)
         img = img * (1 - aa) + x[..., :3] * aa
     Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)).save(path)
+
+
+def sheet_crops(sheet_path, lay, ids, strong=True):
+    """返りのシートから、枠の絵をシートの解像度のまま(R00 へ縮めずに)切り出す。id→RGBA。空の枠は入れない。
+    口のように、組み立てでもう一度大きさを変える部品は、ここから作ると縮小が一度で済む。"""
+    W, H = lay['size']
+    raw = np.array(Image.open(sheet_path).convert('RGB'))
+    if raw.shape[1] != W or raw.shape[0] != H:
+        raw = cv2.resize(raw, (W, H), interpolation=cv2.INTER_AREA)
+    k = _key(raw, strong); out = {}
+    for c in lay['cells']:
+        if c['id'] not in ids: continue
+        x0, y0, x1, y1 = c['frame']; sub = k[y0:y1, x0:x1]
+        b = L.bbox(sub[..., 3], .1)
+        if b: out[c['id']] = np.clip(np.nan_to_num(sub[b[1]:b[3], b[0]:b[2]]), 0, 1).copy()
+    return out
 
 
 # ---------------------------------------------------------------- 顔: いまの組み立てが読む形(R07〜R10)に書き出す
@@ -388,7 +514,7 @@ def face_check(layers, lay):
     return blocks
 
 
-def face_to_requests(layers, ref, outdir, lay=None):
+def face_to_requests(layers, ref, outdir, lay=None, mouths_hi=None):
     """組み立て(ld.py)が F01 の固定17枠と同じ道で読める形に書き出す。
       R07 黒目・R08 まつ毛・R09 眉 … R00 と同じ大きさ、緑背景
       grid_white 白目・grid_fold 二重の線 … 同上(F01 の 5・8 枠 / 9・12 枠にあたる)
@@ -429,11 +555,18 @@ def face_to_requests(layers, ref, outdir, lay=None):
     rec['目の箱'] = boxes
     for k, v in rgb.items():
         Image.fromarray(v).save(os.path.join(outdir, k + '.png' if k.startswith('R') else 'grid_' + k + '.png'))
-    # R10: 同じ大きさの正方形5マス。口の大きさの比は R00 のまま、各マスの中央に置く
+    # R10: 同じ大きさの正方形5マス。口の大きさの比は返りのまま、各マスの中央に置く。
+    # mouths_hi(返りの解像度の口)があればそれを使う。組み立てで口の大きさに合わせる時に一度だけ縮める(R00 へ縮めてから
+    # 緑に重ね、また抜いて縮めると、縁の線が崩れるため)。無ければ R00 の大きさの層から作る。
+    MN = ('mouth_a', 'mouth_i', 'mouth_u', 'mouth_o', 'mouth_smile')
     ms = []
-    for n in ('mouth_a', 'mouth_i', 'mouth_u', 'mouth_o', 'mouth_smile'):
+    hi = mouths_hi if mouths_hi and all(n in mouths_hi and n in layers for n in MN) else None
+    for n in MN:
+        if hi:
+            ms.append(hi[n]); continue
         b = L.bbox(layers[n][..., 3], .1) if n in layers else None
         if b: ms.append(layers[n][b[1]:b[3], b[0]:b[2]])
+    rec['口の解像度'] = '返りのまま' if hi else 'R00の大きさ'
     if len(ms) == 5:
         side_ = max(max(m.shape[:2]) for m in ms); cs = side_ + 2 * max(4, round(FACE_GRID['mouth_pad'] * side_))
         strip = np.zeros((cs, cs * 5, 3), np.float32); strip[..., 1] = 1
@@ -548,7 +681,8 @@ def inspect(cdir, kind, sheet_path, refine=True):
         overlay(ref, preview, os.path.join(d, '_重ねた確認.png'))
         if kind == 'face':
             fb_ = face_check(layers, lay); rep['problems'] += fb_; rep['blocks'] += fb_
-            rep['log']['書き出し'] = face_to_requests(layers, ref, os.path.join(d, 'requests'), lay)
+            mh = sheet_crops(os.path.join(d, '返り' + ext), lay, ('mouth_a', 'mouth_i', 'mouth_u', 'mouth_o', 'mouth_smile'), strong)
+            rep['log']['書き出し'] = face_to_requests(layers, ref, os.path.join(d, 'requests'), lay, mouths_hi=mh)
             rec_ = json.load(open(os.path.join(d, 'requests', '顔シート.json'), encoding='utf-8'))
             rep['log']['閉じ線'] = rec_.get('閉じ線'); rep['log']['元絵の両眼軸'] = rec_.get('元絵の両眼軸')
             for sd in 'LR':
