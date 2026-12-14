@@ -1,0 +1,8 @@
+{
+ "キャラ": "Aya",
+ "向き": "left_shallow",
+ "再現": "python3 tools/facebase_compare.py ../chars <出力先> --chars Aya --pose left_shallow",
+ "判定": "対象外",
+ "理由": "元絵で見える所が少なく測れない",
+ "かかった秒": 94
+}

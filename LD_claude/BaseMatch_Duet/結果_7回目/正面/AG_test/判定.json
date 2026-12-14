@@ -1,0 +1,8 @@
+{
+ "キャラ": "AG_test",
+ "向き": "front",
+ "再現": "python3 tools/facebase_compare.py ../chars <出力先> --chars AG_test --pose front",
+ "判定": "対象外",
+ "理由": "spec.json が無い",
+ "かかった秒": 0
+}

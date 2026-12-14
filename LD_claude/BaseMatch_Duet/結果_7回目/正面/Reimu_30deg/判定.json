@@ -1,0 +1,8 @@
+{
+ "キャラ": "Reimu_30deg",
+ "向き": "front",
+ "再現": "python3 tools/facebase_compare.py ../chars <出力先> --chars Reimu_30deg --pose front",
+ "判定": "対象外",
+ "理由": "元絵(source/立ち絵.png)が無い",
+ "かかった秒": 0
+}

@@ -1,0 +1,8 @@
+{
+ "キャラ": "Youmu",
+ "向き": "front",
+ "再現": "python3 tools/facebase_compare.py ../chars <出力先> --chars Youmu --pose front",
+ "判定": "失敗",
+ "理由": "RuntimeError: cur の組み立てが失敗(rc=1)",
+ "かかった秒": 1
+}
