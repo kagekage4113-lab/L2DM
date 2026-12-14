@@ -1638,7 +1638,8 @@ def virtualize(cdir, spec, ref, strong, log, problems):
                                                     jaw_line_scale=spec.get('jaw_line_scale', 1.0), base=b_)
                         return f_, n_, lg_
                     try:
-                        fbl, nkl, rep_ = bm_face.run(one, ref.rgba, cs[0], cs[1], body_top, (fbl, nkl, log), fmode)
+                        fbl, nkl, rep_ = bm_face.run(one, ref.rgba, cs[0], cs[1], body_top, (fbl, nkl, log), fmode,
+                                                             pose=(spec.get('basematch') or {}).get('facePose', 'front'))
                         bm_report.save_layers(cdir, 'face', rep_.pop('_層', {})); bm_report.save(cdir, 'face', rep_); log['顔の原型の選別'] = rep_['結果']
                     except Exception as e_:                           # 選別で止めない。今まで通りの顔のまま
                         log['顔の原型の選別'] = dict(判定='現行維持', 理由=f'選別でエラー: {type(e_).__name__}: {e_}')

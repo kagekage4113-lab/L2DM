@@ -1,0 +1,50 @@
+{
+ "schemaVersion": 1,
+ "id": "face_FB11_v1",
+ "kind": "face",
+ "shape": "other",
+ "pose": "right_shallow",
+ "mirrorSafe": false,
+ "image": "face.png",
+ "neck": "neck.png",
+ "landmarks": {
+  "eyeScreenLeft": [
+   0.3392843570797543,
+   0.2680017265909738
+  ],
+  "eyeScreenRight": [
+   0.8056890664553814,
+   0.2680017265909738
+  ],
+  "chin": [
+   0.5783502968617472,
+   0.6120150187734669
+  ],
+  "nose": [
+   0.6635194857372438,
+   0.4263223766550293
+  ],
+  "cheekFoldLeft": null,
+  "cheekFoldRight": null,
+  "neckJoint": null
+ },
+ "skin": [
+  0.9960784912109375,
+  0.9022772908210754,
+  0.8525991439819336
+ ],
+ "neckSkin": [
+  0.9921568632125854,
+  0.8666666150093079,
+  0.7995518445968628
+ ],
+ "landmarkSource": {
+  "eyeScreenLeft": "推定",
+  "eyeScreenRight": "推定",
+  "chin": "実測",
+  "nose": "実測"
+ },
+ "neckSource": "借り物: face_openeko_front_v1 の首を、顔の幅に合わせて縮めて置いた(原本に首が無い)",
+ "source": "ユーザーの顔の原本 FB11(LD_claude/BaseMatch_Duet/FaceBase/original/FB11.jpeg、仮分類 右向きC、SHA-256 1d6c3b8042b8…)。緑を抜いて透過、tools/facebase_import.py",
+ "note": "座標は画像の左上が (0,0)、右下が (1,1)。左右は画面の左右。目は原本に無いので推定(landmarkSource)。右向きの角度は未計測。shallow は仮。"
+}
