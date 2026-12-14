@@ -1,0 +1,353 @@
+Alice fresh scene saved OK
+Alice setup OK
+Alice count 3 OK
+Alice rear found and linked OK
+Alice default off + rear link OK
+Alice reload on + rear link OK
+Alice 13b removed 3 restored 3 OK
+Alice reload off OK
+Koishi fresh scene saved OK
+Koishi setup OK
+Koishi count 2 OK
+Koishi rear found and linked OK
+Koishi default off + rear link OK
+Koishi reload on + rear link OK
+Koishi 13b removed 2 restored 2 OK
+Koishi reload off OK
+Suika fresh scene saved OK
+Suika missing parts 目_L・目_R・眉_L・眉_R OK
+Suika setup OK
+Suika count 2 OK
+Suika rear found and linked OK
+Suika default off + rear link OK
+Suika reload on + rear link OK
+Suika 13b removed 2 restored 2 OK
+Suika reload off OK
+Marisa fresh scene saved OK
+Marisa setup OK
+Marisa count 2 OK
+Marisa rear found and linked OK
+Marisa default off + rear link OK
+Marisa reload on + rear link OK
+Marisa 13b removed 2 restored 2 OK
+Marisa reload off OK
+Sanae fresh scene saved OK
+Sanae setup OK
+Sanae count 2 OK
+Sanae rear found and linked OK
+Sanae default off + rear link OK
+Sanae reload on + rear link OK
+Sanae 13b removed 2 restored 2 OK
+Sanae reload off OK
+Chen fresh scene saved OK
+Chen setup OK
+Chen count 2 OK
+Chen rear found and linked OK
+Chen default off + rear link OK
+Chen reload on + rear link OK
+Chen 13b removed 2 restored 2 OK
+Chen reload off OK
+Cirno fresh scene saved OK
+Cirno setup OK
+Cirno count 2 OK
+Cirno rear found and linked OK
+Cirno default off + rear link OK
+Cirno reload on + rear link OK
+Cirno 13b removed 2 restored 2 OK
+Cirno reload off OK
+Remilia fresh scene saved OK
+Remilia setup OK
+Remilia count 2 OK
+Remilia rear found and linked OK
+Remilia default off + rear link OK
+Remilia reload on + rear link OK
+Remilia 13b removed 2 restored 2 OK
+Remilia reload off OK
+Reimu fresh scene saved OK
+Reimu setup OK
+Reimu count 2 OK
+Reimu rear found and linked OK
+Reimu default off + rear link OK
+Reimu reload on + rear link OK
+Reimu 13b removed 2 restored 2 OK
+Reimu reload off OK
+Alice frame=10 time=0.167 rear_px=1.32409
+Alice frame=10 time=0.167 cape_px=2.47723
+Alice 動いています(点 213、固定 14) / 脚との接触: データあり(接触する点 96、脚の形: 原型 leg_L04_v1)。今はオフ
+Alice rear 動いています(点 213、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Alice contact points 96 OK
+Alice mouth 1 mouth_closed OK
+Alice mouth 2 mouth_smile OK
+Alice mouth 3 mouth_joy OK
+Alice mouth 4 mouth_flat OK
+Alice frame=30 time=0.500 rear_px=7.86269
+Alice frame=30 time=0.500 cape_px=6.81897
+Alice mouth 5 mouth_frown OK
+Alice mouth 6 mouth_a OK
+Alice mouth 7 mouth_i OK
+Alice mouth 8 mouth_u OK
+Alice mouth 9 mouth_e OK
+Alice mouth 10 mouth_o OK
+Alice mouth 11 mouth_omega OK
+Alice mouth 12 mouth_chevron OK
+Alice mouth 13 mouth_smirk OK
+Alice frame=79 time=1.317 rear_px=7.04093
+Alice frame=79 time=1.317 cape_px=3.47075
+Alice grab False OK
+Alice fps=60 contact=False peak=0.1168539 after0.5s=0.08074465 rear_grab_px=58.35101 rear_after_px=27.24790 elapsed=2.75654530000001
+Alice grab True OK
+Alice fps=60 contact=True peak=3.072433E-05 after0.5s=2.971105E-05 rear_grab_px=56.86415 rear_after_px=37.21032 elapsed=2.89999779999999
+Alice grab False OK
+Alice fps=30 contact=False peak=0.1344167 after0.5s=0.1344167 rear_grab_px=53.48678 rear_after_px=22.18519 elapsed=1.5043221
+Alice grab True OK
+Alice fps=30 contact=True peak=9.950809E-05 after0.5s=9.950809E-05 rear_grab_px=57.76405 rear_after_px=39.90731 elapsed=1.4653489
+Alice DONE
+Koishi frame=10 time=13.667 rear_px=1.92963
+Koishi 動いています(点 202、固定 10) / 脚との接触: データあり(接触する点 113、脚の形: 原型 leg_L07_mirror_v1)。今はオフ
+Koishi rear 動いています(点 176、固定 7) / 解析が「人が見て確かめる」と判定しています / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Koishi contact points 113 OK
+Koishi mouth 1 mouth_closed OK
+Koishi mouth 2 mouth_smile OK
+Koishi mouth 3 mouth_joy OK
+Koishi mouth 4 mouth_flat OK
+Koishi frame=30 time=14.000 rear_px=7.40091
+Koishi mouth 5 mouth_frown OK
+Koishi mouth 6 mouth_a OK
+Koishi mouth 7 mouth_i OK
+Koishi mouth 8 mouth_u OK
+Koishi mouth 9 mouth_e OK
+Koishi mouth 10 mouth_o OK
+Koishi mouth 11 mouth_omega OK
+Koishi mouth 12 mouth_chevron OK
+Koishi mouth 13 mouth_smirk OK
+Koishi frame=79 time=14.817 rear_px=6.31230
+Koishi grab False OK
+Koishi fps=60 contact=False peak=0.1455387 after0.5s=0.1455387 rear_grab_px=58.33356 rear_after_px=28.56776 elapsed=1.8348972
+Koishi grab True OK
+Koishi fps=60 contact=True peak=0.0001398604 after0.5s=7.548742E-05 rear_grab_px=57.29516 rear_after_px=37.22735 elapsed=1.8714803
+Koishi grab False OK
+Koishi fps=30 contact=False peak=0.1872884 after0.5s=0.1872884 rear_grab_px=58.17265 rear_after_px=19.21122 elapsed=0.9038647
+Koishi grab True OK
+Koishi fps=30 contact=True peak=0.0002020877 after0.5s=0.0001966637 rear_grab_px=58.36253 rear_after_px=36.44577 elapsed=0.925566000000003
+Koishi DONE
+Suika frame=10 time=27.167 rear_px=1.27429
+Suika 動いています(点 217、固定 18) / 脚との接触: データあり(接触する点 102、脚の形: 原型 leg_slim_front_v1)。今はオフ
+Suika rear 動いています(点 217、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Suika contact points 102 OK
+Suika mouth 1 mouth_closed OK
+Suika mouth 2 mouth_smile OK
+Suika mouth 4 mouth_flat OK
+Suika frame=30 time=27.500 rear_px=7.34487
+Suika mouth 5 mouth_frown OK
+Suika mouth 11 mouth_omega OK
+Suika mouth 12 mouth_chevron OK
+Suika mouth 13 mouth_smirk OK
+Suika frame=79 time=28.317 rear_px=5.95058
+Suika grab False OK
+Suika fps=60 contact=False peak=0.1133876 after0.5s=0 rear_grab_px=58.05840 rear_after_px=22.12534 elapsed=1.9232969
+Suika grab True OK
+Suika fps=60 contact=True peak=0.0002924483 after0.5s=0 rear_grab_px=55.09896 rear_after_px=30.75165 elapsed=1.9908497
+Suika grab False OK
+Suika fps=30 contact=False peak=0.1017968 after0.5s=0 rear_grab_px=56.58700 rear_after_px=16.24616 elapsed=0.932574599999995
+Suika grab True OK
+Suika fps=30 contact=True peak=0.001005141 after0.5s=0 rear_grab_px=57.39329 rear_after_px=31.32917 elapsed=0.985619299999996
+Suika DONE
+Marisa frame=10 time=40.667 rear_px=1.35934
+Marisa 動いています(点 217、固定 14) / 脚との接触: データあり(接触する点 60、脚の形: 原型 leg_standard_front_v1)。今はオフ
+Marisa rear 動いています(点 217、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Marisa contact points 60 OK
+Marisa mouth 1 mouth_closed OK
+Marisa mouth 2 mouth_smile OK
+Marisa mouth 3 mouth_joy OK
+Marisa mouth 4 mouth_flat OK
+Marisa frame=30 time=41.000 rear_px=7.97815
+Marisa mouth 5 mouth_frown OK
+Marisa mouth 6 mouth_a OK
+Marisa mouth 7 mouth_i OK
+Marisa mouth 8 mouth_u OK
+Marisa mouth 9 mouth_e OK
+Marisa mouth 10 mouth_o OK
+Marisa mouth 11 mouth_omega OK
+Marisa mouth 12 mouth_chevron OK
+Marisa mouth 13 mouth_smirk OK
+Marisa frame=79 time=41.817 rear_px=8.23301
+Marisa grab False OK
+Marisa fps=60 contact=False peak=0.2331686 after0.5s=0.08999053 rear_grab_px=58.01765 rear_after_px=25.12797 elapsed=2.1197184
+Marisa grab True OK
+Marisa fps=60 contact=True peak=0.0006901305 after0.5s=1.117587E-07 rear_grab_px=55.19680 rear_after_px=28.39549 elapsed=2.0950528
+Marisa grab False OK
+Marisa fps=30 contact=False peak=0.2582675 after0.5s=0.1364477 rear_grab_px=54.98534 rear_after_px=17.84198 elapsed=0.996669600000004
+Marisa grab True OK
+Marisa fps=30 contact=True peak=0.001590876 after0.5s=2.490729E-05 rear_grab_px=55.81034 rear_after_px=31.34678 elapsed=1.01453050000001
+Marisa DONE
+Sanae frame=10 time=54.167 rear_px=1.57365
+Sanae 動いています(点 215、固定 14) / 脚との接触: データあり(接触する点 82、脚の形: 原型 leg_L04_v1)。今はオフ
+Sanae rear 動いています(点 217、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Sanae contact points 82 OK
+Sanae mouth 1 mouth_closed OK
+Sanae mouth 2 mouth_smile OK
+Sanae mouth 3 mouth_joy OK
+Sanae mouth 4 mouth_flat OK
+Sanae frame=30 time=54.500 rear_px=8.49382
+Sanae mouth 5 mouth_frown OK
+Sanae mouth 6 mouth_a OK
+Sanae mouth 7 mouth_i OK
+Sanae mouth 8 mouth_u OK
+Sanae mouth 9 mouth_e OK
+Sanae mouth 10 mouth_o OK
+Sanae mouth 11 mouth_omega OK
+Sanae mouth 12 mouth_chevron OK
+Sanae mouth 13 mouth_smirk OK
+Sanae frame=79 time=55.317 rear_px=9.03587
+Sanae grab False OK
+Sanae fps=60 contact=False peak=0.1440146 after0.5s=0.1169279 rear_grab_px=57.79290 rear_after_px=23.39262 elapsed=2.08039909999999
+Sanae grab True OK
+Sanae fps=60 contact=True peak=0.0001713317 after0.5s=0 rear_grab_px=54.67495 rear_after_px=29.05666 elapsed=2.16963
+Sanae grab False OK
+Sanae fps=30 contact=False peak=0.1763383 after0.5s=0.1328196 rear_grab_px=56.48800 rear_after_px=17.68130 elapsed=1.0356543
+Sanae grab True OK
+Sanae fps=30 contact=True peak=0.0004140418 after0.5s=6.482005E-07 rear_grab_px=54.74078 rear_after_px=28.72235 elapsed=1.13914029999999
+Sanae DONE
+Chen frame=10 time=67.667 rear_px=1.86594
+Chen 動いています(点 209、固定 14) / 脚との接触: データあり(接触する点 76、脚の形: 原型 leg_standard_front_v1)。今はオフ
+Chen rear 動いています(点 209、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Chen contact points 76 OK
+Chen mouth 1 mouth_closed OK
+Chen mouth 2 mouth_smile OK
+Chen mouth 3 mouth_joy OK
+Chen mouth 4 mouth_flat OK
+Chen frame=30 time=68.000 rear_px=9.49309
+Chen mouth 5 mouth_frown OK
+Chen mouth 6 mouth_a OK
+Chen mouth 7 mouth_i OK
+Chen mouth 8 mouth_u OK
+Chen mouth 9 mouth_e OK
+Chen mouth 10 mouth_o OK
+Chen mouth 11 mouth_omega OK
+Chen mouth 12 mouth_chevron OK
+Chen mouth 13 mouth_smirk OK
+Chen frame=79 time=68.817 rear_px=11.36837
+Chen grab False OK
+Chen fps=60 contact=False peak=0.2393562 after0.5s=0.1156896 rear_grab_px=58.27251 rear_after_px=25.70411 elapsed=2.0275479
+Chen grab True OK
+Chen fps=60 contact=True peak=0.0003753509 after0.5s=0 rear_grab_px=55.92353 rear_after_px=37.69487 elapsed=2.0810094
+Chen grab False OK
+Chen fps=30 contact=False peak=0.2678113 after0.5s=0.1476654 rear_grab_px=58.96902 rear_after_px=20.80153 elapsed=1.03234020000001
+Chen grab True OK
+Chen fps=30 contact=True peak=0.001619896 after0.5s=3.512762E-05 rear_grab_px=57.77325 rear_after_px=35.42542 elapsed=1.05162730000001
+Chen DONE
+Cirno frame=10 time=81.167 rear_px=1.84079
+Cirno 動いています(点 204、固定 14) / 脚との接触: データあり(接触する点 87、脚の形: 原型 leg_L07_v1)。今はオフ
+Cirno rear 動いています(点 205、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Cirno contact points 87 OK
+Cirno mouth 1 mouth_closed OK
+Cirno mouth 2 mouth_smile OK
+Cirno mouth 3 mouth_joy OK
+Cirno mouth 4 mouth_flat OK
+Cirno frame=30 time=81.500 rear_px=9.19799
+Cirno mouth 5 mouth_frown OK
+Cirno mouth 6 mouth_a OK
+Cirno mouth 7 mouth_i OK
+Cirno mouth 8 mouth_u OK
+Cirno mouth 9 mouth_e OK
+Cirno mouth 10 mouth_o OK
+Cirno mouth 11 mouth_omega OK
+Cirno mouth 12 mouth_chevron OK
+Cirno mouth 13 mouth_smirk OK
+Cirno frame=79 time=82.317 rear_px=9.49213
+Cirno grab False OK
+Cirno fps=60 contact=False peak=0.2171926 after0.5s=0.1000053 rear_grab_px=52.58232 rear_after_px=15.83535 elapsed=1.99160110000001
+Cirno grab True OK
+Cirno fps=60 contact=True peak=0.0003349464 after0.5s=1.458451E-06 rear_grab_px=52.70529 rear_after_px=25.29693 elapsed=2.0560413
+Cirno grab False OK
+Cirno fps=30 contact=False peak=0.2561618 after0.5s=0.1031988 rear_grab_px=55.01800 rear_after_px=14.21059 elapsed=1.01522440000002
+Cirno grab True OK
+Cirno fps=30 contact=True peak=0.0009105485 after0.5s=2.399436E-05 rear_grab_px=51.94358 rear_after_px=23.64093 elapsed=1.03302539999999
+Cirno DONE
+Remilia frame=10 time=94.667 rear_px=2.10601
+Remilia 動いています(点 206、固定 14) / 脚との接触: データあり(接触する点 110、脚の形: 原型 leg_L02_v1)。今はオフ
+Remilia rear 動いています(点 206、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Remilia contact points 110 OK
+Remilia mouth 1 mouth_closed OK
+Remilia mouth 2 mouth_smile OK
+Remilia mouth 3 mouth_joy OK
+Remilia mouth 4 mouth_flat OK
+Remilia frame=30 time=95.000 rear_px=10.18776
+Remilia mouth 5 mouth_frown OK
+Remilia mouth 6 mouth_a OK
+Remilia mouth 7 mouth_i OK
+Remilia mouth 8 mouth_u OK
+Remilia mouth 9 mouth_e OK
+Remilia mouth 10 mouth_o OK
+Remilia mouth 11 mouth_omega OK
+Remilia mouth 12 mouth_chevron OK
+Remilia mouth 13 mouth_smirk OK
+Remilia frame=79 time=95.817 rear_px=10.93040
+Remilia grab False OK
+Remilia fps=60 contact=False peak=0.1282869 after0.5s=0.1179512 rear_grab_px=56.59314 rear_after_px=21.45718 elapsed=2.0435569
+Remilia grab True OK
+Remilia fps=60 contact=True peak=0.0005778857 after0.5s=7.184222E-05 rear_grab_px=56.37145 rear_after_px=36.67125 elapsed=2.06146000000001
+Remilia grab False OK
+Remilia fps=30 contact=False peak=0.1434567 after0.5s=0.1434567 rear_grab_px=58.49675 rear_after_px=17.85662 elapsed=1.0209965
+Remilia grab True OK
+Remilia fps=30 contact=True peak=0.0005899258 after0.5s=0.000230927 rear_grab_px=55.58976 rear_after_px=31.68310 elapsed=1.05179480000001
+Remilia DONE
+Reimu frame=10 time=108.167 rear_px=2.15533
+Reimu 動いています(点 215、固定 14) / 脚との接触: データあり(接触する点 84、脚の形: 原型 leg_L09_v1)。今はオフ
+Reimu rear 動いています(点 215、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Reimu contact points 84 OK
+Reimu mouth 1 mouth_closed OK
+Reimu mouth 2 mouth_smile OK
+Reimu mouth 3 mouth_joy OK
+Reimu mouth 4 mouth_flat OK
+Reimu frame=30 time=108.500 rear_px=10.59454
+Reimu mouth 5 mouth_frown OK
+Reimu mouth 6 mouth_a OK
+Reimu mouth 7 mouth_i OK
+Reimu mouth 8 mouth_u OK
+Reimu mouth 9 mouth_e OK
+Reimu mouth 10 mouth_o OK
+Reimu mouth 11 mouth_omega OK
+Reimu mouth 12 mouth_chevron OK
+Reimu mouth 13 mouth_smirk OK
+Reimu frame=79 time=109.317 rear_px=11.47850
+Reimu grab False OK
+Reimu fps=60 contact=False peak=0.1567757 after0.5s=0.151006 rear_grab_px=55.05611 rear_after_px=20.95730 elapsed=2.0923573
+Reimu grab True OK
+Reimu fps=60 contact=True peak=0.0002278369 after0.5s=2.663583E-07 rear_grab_px=56.04259 rear_after_px=35.83827 elapsed=2.16717460000001
+Reimu grab False OK
+Reimu fps=30 contact=False peak=0.1930481 after0.5s=0.1828605 rear_grab_px=53.76902 rear_after_px=23.29486 elapsed=1.05292789999999
+Reimu grab True OK
+Reimu fps=30 contact=True peak=0.0007185023 after0.5s=4.067831E-05 rear_grab_px=54.26213 rear_after_px=32.38366 elapsed=1.0651143
+Reimu DONE
+Alice_transition frame=10 time=121.667 rear_px=2.04347
+Alice_transition frame=10 time=121.667 cape_px=2.42377
+Alice_transition 動いています(点 213、固定 14) / 脚との接触: データあり(接触する点 96、脚の形: 原型 leg_L04_v1)。今はオフ
+Alice_transition rear 動いています(点 213、固定 14) / 脚との接触: 脚の縁のデータがありません(今まで通り)
+Alice_transition contact points 96 OK
+Alice_transition mouth 1 mouth_closed OK
+Alice_transition mouth 2 mouth_smile OK
+Alice_transition mouth 3 mouth_joy OK
+Alice_transition mouth 4 mouth_flat OK
+Alice_transition frame=30 time=122.000 rear_px=10.50738
+Alice_transition frame=30 time=122.000 cape_px=7.68892
+Alice_transition mouth 5 mouth_frown OK
+Alice_transition mouth 6 mouth_a OK
+Alice_transition mouth 7 mouth_i OK
+Alice_transition mouth 8 mouth_u OK
+Alice_transition mouth 9 mouth_e OK
+Alice_transition mouth 10 mouth_o OK
+Alice_transition mouth 11 mouth_omega OK
+Alice_transition mouth 12 mouth_chevron OK
+Alice_transition mouth 13 mouth_smirk OK
+Alice_transition frame=79 time=122.817 rear_px=11.49832
+Alice_transition frame=79 time=122.817 cape_px=3.46908
+Alice_transition grab False OK
+Alice_transition fps=60 contact=False peak=0.1237773 after0.5s=0.1079064 rear_grab_px=55.36802 rear_after_px=22.97339 elapsed=2.76048849999998
+Alice_transition grab True OK
+Alice_transition fps=60 contact=True peak=3.734045E-05 after0.5s=3.734045E-05 rear_grab_px=57.97648 rear_after_px=40.10157 elapsed=2.88257250000001
+Alice_transition grab False OK
+Alice_transition fps=30 contact=False peak=0.1383599 after0.5s=0.1245504 rear_grab_px=55.01247 rear_after_px=22.92601 elapsed=1.4302587
+Alice_transition grab True OK
+Alice_transition fps=30 contact=True peak=9.611063E-05 after0.5s=9.611063E-05 rear_grab_px=54.69587 rear_after_px=38.81440 elapsed=1.45105479999998
+Alice_transition DONE

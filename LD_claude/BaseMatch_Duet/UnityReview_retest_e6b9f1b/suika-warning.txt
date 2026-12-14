@@ -1,0 +1,4 @@
+LD: 目・眉をつなぎました。未設定の部位があります。
+- 目・眉のデータ: 目_L・目_R・眉_L・眉_R
+- 見つからない層: eye_white_L・eye_white_R・eye_iris_L・eye_iris_R・eye_lash_L・eye_lash_R・eye_lower_L・eye_lower_R・eye_crease_L・eye_crease_R・brow_L・brow_R
+- 口の差分の絵: mouth_joy・mouth_a・mouth_i・mouth_u・mouth_e・mouth_o(閉じた口で代わりに表示)

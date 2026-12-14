@@ -1,0 +1,18 @@
+Koishi quiet frame 10 rear_px=0.02569
+Koishi quiet frame 60 rear_px=0.00936
+Koishi quiet frame 300 rear_px=0.00016
+Koishi quiet grab OK
+Koishi release after 0.5s rear_px=0.19568 front_px=1.22013
+Koishi release after 1.5s rear_px=0.01606 front_px=0.10015
+Koishi release after 3s rear_px=0.00037 front_px=0.00235
+Koishi release after 5s rear_px=0.00016 front_px=0.00016
+Koishi DONE
+Suika quiet frame 10 rear_px=0.21433
+Suika quiet frame 60 rear_px=0.08973
+Suika quiet frame 300 rear_px=0.00020
+Suika quiet grab OK
+Suika release after 0.5s rear_px=8.14260 front_px=9.18807
+Suika release after 1.5s rear_px=2.08781 front_px=2.00453
+Suika release after 3s rear_px=0.05464 front_px=0.05536
+Suika release after 5s rear_px=0.00039 front_px=0.00040
+Suika DONE
