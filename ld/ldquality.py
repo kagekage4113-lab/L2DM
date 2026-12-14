@@ -59,7 +59,7 @@ def group(name):
     if name.startswith('hair_front'): return 'front'
     if name.startswith('hair_back'): return 'back'
     if name.startswith('hair_side_'): return 'side_'+name.split('_')[2]
-    if name in ('body','body_front','collar_back','skirt_inside') or name.startswith(('sway_', 'forearm_')):
+    if name in ('body','body_front','collar_back','skirt_inside','skirt_back') or name.startswith(('sway_', 'forearm_')):
         return 'clothes'
     return None
 

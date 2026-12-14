@@ -109,7 +109,7 @@ namespace Openeko.SwayEditor
         static bool IsFixedLayer(string s)
         {
             return s.StartsWith("shadow_") || s.EndsWith("_root") || s.EndsWith("_base")
-                || s == "skirt_inside" || s == "collar_back";
+                || s == "skirt_inside" || s == "skirt_back" || s == "collar_back";
         }
 
         static bool Has(string s, params string[] keys)

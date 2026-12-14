@@ -1,0 +1,45 @@
+using System; using System.IO; using System.Reflection; using System.Collections.Generic; using System.Text;
+using UnityEngine; using Openeko;
+// 後ろの布(前の布の横の端につなぐ)を、LateUpdate と同じ入口(Advance)で動かして、Python の meshcloth.Tie と比べる。
+public static class TieHarness {
+  static object F(object o, string n){ return o.GetType().GetField(n, BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance).GetValue(o); }
+  static string Dump(LDMeshCloth c){ var p=(Vector2[])F(c,"p"); var home=(Vector2[])F(c,"home"); var rest=(Vector2[])F(c,"rest"); var sb=new StringBuilder("["); for(int i=0;i<p.Length;i++){ var s=rest[i]+(p[i]-home[i]); if(i>0) sb.Append(","); sb.Append("["+s.x.ToString("R")+","+s.y.ToString("R")+"]"); } return sb.Append("]").ToString(); }
+  static LDMeshCloth Make(string dir){
+    var inp=(Dictionary<string,object>)MiniJson.Parse(File.ReadAllText(Path.Combine(dir,"input.json")));
+    Func<string,float[]> fa = k => { var l=(List<object>)inp[k]; var r=new float[l.Count]; for(int i=0;i<l.Count;i++) r[i]=Convert.ToSingle(l[i]); return r; };
+    SwaySpriteMesh.Rest=fa("rest"); SwaySpriteMesh.Along=fa("along"); var tf=fa("tris"); SwaySpriteMesh.Tris=Array.ConvertAll(tf, x=>(int)x);
+    SwaySpriteMesh.C=Convert.ToInt32(inp["cols"]); SwaySpriteMesh.R=Convert.ToInt32(inp["rows"]);
+    int w=Convert.ToInt32(inp["w"]), h=Convert.ToInt32(inp["h"]); float ppu=Convert.ToSingle(inp["ppu"]);
+    var al=fa("alpha_bottom_up"); var pix=new Color32[w*h]; for(int i=0;i<pix.Length;i++) pix[i].a=(byte)al[i];
+    var tex=new Texture2D{ width=w, height=h, pix=pix };
+    var sp=new Sprite{ rect=new Rect(0,0,w,h), pixelsPerUnit=ppu, texture=tex, pivot=new Vector2(w/2f,h/2f) }; sp.bounds.size=new Vector3(w/ppu,h/ppu,0);
+    var c=new LDMeshCloth(); c.srHost=new SpriteRenderer{ sprite=sp }; c.data=new TextAsset{ text=File.ReadAllText(Path.Combine(dir,"data.json")) };
+    typeof(LDMeshCloth).GetMethod("OnEnable", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,null);
+    Console.Error.WriteLine("status: "+c.status);
+    return c;
+  }
+  public static void Main(string[] a){
+    string dir=a[0];
+    Application.isPlaying=true; Time.deltaTime=1f/60f;
+    var py=(Dictionary<string,object>)MiniJson.Parse(File.ReadAllText(Path.Combine(dir,"py.json")));
+    var front=Make(Path.Combine(dir,"front")); var back=Make(Path.Combine(dir,"back"));
+    var of=(List<object>)py["offset"];
+    back.transform.offset=new Vector3(Convert.ToSingle(of[0]),Convert.ToSingle(of[1]),0);   // 後ろの布のローカル + offset = 前の布のローカル(= 世界)
+    back.frontCloth=front;
+    var outp=new StringBuilder("{");
+    outp.Append("\"tied\":"+((int[])F(back,"tieIdx")).Length);
+    var tw=(float[])F(back,"tieW"); var wsb=new StringBuilder("["); for(int i=0;i<tw.Length;i++){ if(i>0) wsb.Append(","); wsb.Append(tw[i].ToString("R")); }
+    outp.Append(",\"weights\":"+wsb.Append("]").ToString());
+    outp.Append(",\"home\":"+Dump(back));
+    Action frame = () => { Time.frameCount++; back.Advance(); front.Advance(); };   // 後ろの布から呼んでも、前の布が先に動く
+    var st=(List<object>)py["start"]; var start=new Vector2(Convert.ToSingle(st[0]),Convert.ToSingle(st[1])); float lift=Convert.ToSingle(py["lift"]);
+    front.Grab(start, 1e9f);
+    for(int f=0;f<30;f++){ front.MoveGrab(start+new Vector2(0,lift*(f+1)/30f)); frame(); }
+    for(int f=0;f<60;f++) frame();
+    outp.Append(",\"held\":"+Dump(back)+",\"front_held\":"+Dump(front));
+    front.Release();
+    for(int f=0;f<60;f++) frame();
+    outp.Append(",\"released\":"+Dump(back));
+    File.WriteAllText(Path.Combine(dir,"cs.json"), outp.Append("}").ToString());
+  }
+}

@@ -13,6 +13,9 @@
 //   6) 透明なすき間をはさんだ別の絵のかたまり(左右に分かれたケープなど)どうしはつながない。
 //   7) 元より上へ持ち上がった三角形ほど手前に描く(めくれた裾が上に来る)。
 //   8) 落ち影・裏地(LDSwayFollow)は DisplacementAt で「その場所が今どれだけ動いたか」を聞く。
+//   9) 体を囲むスカートの後ろの布(脚の奥の側、ld.py が前のスカートの絵から作る skirt_back)は、「前の布」に
+//      前のスカートの LDMeshCloth を入れる。毎フレーム、前の布を先に動かし、後ろの布の左右の端(行ごとに、端ほど強く)を
+//      前の布の動き(DisplacementAt)に合わせてから、後ろの布を動かす。真ん中は前とは別に揺れる。
 //      裾より下の点は真上の裾の動き、絵の左右の外はいちばん近い絵のある列の裾の動きにする(止まっていれば 0)。
 // キャラ名や部品名では分けない。動きは絵の大きさ・形と、ここの値だけで決まる。
 //
@@ -40,6 +43,8 @@ namespace Openeko
         public float centerX;
         public int[] fixedCounts;
         public float[] fixedPoints;
+        public string tieTo;       // 後ろの布のとき: 横の端をつなぐ前の布の部品名(無ければ空)
+        public float tieShare;     // 横の端を前の布に合わせる幅(その行の布の幅に対する割合)
 
         public static LDMeshClothData Parse(TextAsset asset, out string reason)
         {
@@ -138,6 +143,10 @@ namespace Openeko
         [LDLabel("固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)", 0f, 0.5f)] public float pinFade = 0.06f;
         [LDLabel("作った直後に重さで落ち着かせる時間(秒)")] public float settleSeconds = 2f;
 
+        [Header("後ろの布(体を囲むスカートの、脚の奥の側)")]
+        [LDLabel("前の布(この布が脚の奥の後ろの布のとき。横の端をこの布の動きに合わせる。空 = ふつうの布)")] public LDMeshCloth frontCloth;
+        [LDLabel("横の端を前の布に合わせる幅(その行の布の幅に対する割合。変えたら Play し直す)", 0f, 0.5f)] public float tieShare = 0.18f;
+
         [Header("計算")]
         [LDLabel("1 フレームを何回に分けて計算するか")] public int substeps = 10;
         [LDLabel("つなぎを直すくり返し回数")] public int iterations = 6;
@@ -167,6 +176,7 @@ namespace Openeko
         Vector2[] acc; float[] cnt; Vector2[] gAcc;
         float quietTime, time, lengthWorld;
         int grab = -1; Vector2 grabXY, grabStart; Vector2[] grabBase; float[] grabW;
+        int[] tieIdx; float[] tieW; int steppedFrame = -1;
         Matrix4x4 prevL2W;
 
         public bool IsRunning { get { return built; } }
@@ -292,6 +302,7 @@ namespace Openeko
 
             BuildLinks(C, R);
             BuildTethers(C);
+            BuildTie(C, R);
             Bounds b = sr.sprite.bounds;
             lengthWorld = Mathf.Max(1e-4f, b.size.y * Mathf.Abs(transform.lossyScale.y));
 
@@ -553,6 +564,57 @@ namespace Openeko
             tv = V.ToArray(); tt = T.ToArray(); tlen = Ls.ToArray();
         }
 
+        // ------------------------------------------------------------ 後ろの布: 横の端を前の布につなぐ
+        /// <summary>点ごとの、前の布に合わせる強さ。行ごとに、その行の絵の左右の端ほど強い(1)、内側は 0。固定点は 0。</summary>
+        void BuildTie(int C, int R)
+        {
+            tieW = new float[n];
+            var idx = new List<int>();
+            float share = Mathf.Max(1e-6f, tieShare);
+            for (int j = 0; j <= R; j++)
+            {
+                float lo = float.PositiveInfinity, hi = float.NegativeInfinity;
+                for (int i = 0; i <= C; i++)
+                {
+                    int v = sm.Index(i, j);
+                    if (!active[v]) continue;
+                    lo = Mathf.Min(lo, rest[v].x); hi = Mathf.Max(hi, rest[v].x);
+                }
+                if (lo > hi) continue;
+                float span = Mathf.Max(1e-6f, hi - lo);
+                for (int i = 0; i <= C; i++)
+                {
+                    int v = sm.Index(i, j);
+                    if (!active[v] || !(inv[v] > 0f)) continue;
+                    float t = Mathf.Min(1f, Mathf.Min(rest[v].x - lo, hi - rest[v].x) / Mathf.Max(1e-9f, share * span));
+                    tieW[v] = 1f - t * t * (3f - 2f * t);
+                    if (tieW[v] > 0f) idx.Add(v);
+                }
+            }
+            tieIdx = idx.ToArray();
+        }
+
+        bool Tied { get { return frontCloth != null && frontCloth != this && frontCloth.isActiveAndEnabled && frontCloth.built && tieIdx != null && tieIdx.Length > 0; } }
+
+        /// <summary>横の端を、前の布が今その場所でどれだけ動いたかに合わせる(速さも合わせる)。前の布が動いている間は「止まった」としない。</summary>
+        void Tie()
+        {
+            if (!Tied) return;
+            Transform ft = frontCloth.transform;
+            for (int k = 0; k < tieIdx.Length; k++)
+            {
+                int v = tieIdx[k];
+                Vector3 fl = ft.InverseTransformPoint(transform.TransformPoint(rest[v]));
+                Vector3 d = frontCloth.DisplacementAt(fl);
+                Vector2 dl = transform.InverseTransformVector(ft.TransformVector(d));
+                Vector2 tgt = home[v] + dl;
+                float w = tieW[v];
+                p[v] += (tgt - p[v]) * w;
+                q[v] += (tgt - q[v]) * w;
+            }
+            quietTime = Mathf.Min(quietTime, frontCloth.quietTime);
+        }
+
         // ------------------------------------------------------------ 形を戻す・つまむ
         public void ResetShape()
         {
@@ -765,9 +827,15 @@ namespace Openeko
             quietTime = moving ? 0f : quietTime + dt;
         }
 
-        void LateUpdate()
+        void LateUpdate() { Advance(); }
+
+        /// <summary>このフレームの分を動かす(1 フレーム 1 回)。後ろの布は、先に前の布を動かしてから横の端を合わせる。</summary>
+        public void Advance()
         {
             if (!Application.isPlaying) return;
+            if (steppedFrame == Time.frameCount) return;
+            steppedFrame = Time.frameCount;
+            if (frontCloth != null && frontCloth != this && frontCloth.isActiveAndEnabled) frontCloth.Advance();
             if (sr == null) sr = GetComponent<SpriteRenderer>();
             if (built && (sr.sprite != builtSprite || sr.flipX != builtFlipX || sr.flipY != builtFlipY)) { Teardown(); Build(); }
             if (!built) return;
@@ -781,7 +849,7 @@ namespace Openeko
             Vector2 gdir = w2l.MultiplyVector(Vector3.down);
             gdir = gdir.sqrMagnitude > 1e-12f ? gdir.normalized : new Vector2(0f, -1f);
             float dt = Time.deltaTime;
-            if (dt > 0f) Step(dt, moved, delta, gdir);
+            if (dt > 0f) { Tie(); Step(dt, moved, delta, gdir); }
             prevL2W = now;
             Apply();
         }

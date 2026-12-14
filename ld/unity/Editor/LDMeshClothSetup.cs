@@ -6,6 +6,8 @@
 //   布の動きについて行かせる(古い揺れ LDSwayBend は止めるだけ。設定は残る)。何度押しても同じ形になる。
 //   元に戻すときは「LD > 13b 網目の布を外す」(この時に止めた物・足した物を元に戻して、LDMeshCloth を外す)。
 //   絵のかたまり(左右に分かれたケープなど)を見分けるには、部品の絵のテクスチャで Read/Write を有効にしておく。
+//   スカートの後ろの布(skirt_back。データに tieTo がある)は、「前の布」に tieTo の部品の網目の布を入れる
+//   (脚の奥にあり、横の端が前のスカートとつながる)。後ろの布自身は、前の布について行く絵としてはつながない。
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -51,6 +53,8 @@ public static class LDMeshClothSetup
         }
 
         int ok = 0; var log = new List<string>();
+        var own = new HashSet<string>(files.Keys);       // 自分で網目の布になる部品(ほかの布について行く絵にはしない)
+        var ties = new List<KeyValuePair<LDMeshCloth, LDMeshClothData>>();
         foreach (var kv in files)
         {
             var part = OpenekoSetupEars.FindDeep(avatar.transform, kv.Key);
@@ -69,12 +73,26 @@ public static class LDMeshClothSetup
             var d = LDMeshClothData.Parse(kv.Value, out reason);
             if (d != null) reason = d.Check(sr.sprite, out note);
             if (reason != null) { log.Add(kv.Key + ": 入れませんでした(" + reason + ")"); continue; }
-            string linkNote = Switch(avatar.transform, part, kv.Value);
+            string linkNote = Switch(avatar.transform, part, kv.Value, own);
+            if (!string.IsNullOrEmpty(d.tieTo)) ties.Add(new KeyValuePair<LDMeshCloth, LDMeshClothData>(part.GetComponent<LDMeshCloth>(), d));
             if (!string.IsNullOrEmpty(linkNote)) note = (string.IsNullOrEmpty(note) ? "" : note + " / ") + linkNote;
             if (sr.sprite && sr.sprite.texture && !sr.sprite.texture.isReadable)
                 note = (string.IsNullOrEmpty(note) ? "" : note + " / ") + "絵の Read/Write が無効です(離れた絵のかたまりを見分けられません)";
             ok++;
             log.Add(kv.Key + ": 入れました" + (string.IsNullOrEmpty(note) ? "" : "(" + note + ")"));
+        }
+        // 後ろの布: 横の端を前の布につなぐ
+        foreach (var t in ties)
+        {
+            var mc = t.Key; if (!mc) continue;
+            var fp = OpenekoSetupEars.FindDeep(avatar.transform, t.Value.tieTo);
+            var front = fp ? fp.GetComponent<LDMeshCloth>() : null;
+            Undo.RecordObject(mc, "LD 網目の布");
+            mc.frontCloth = front && front.enabled ? front : null;
+            if (t.Value.tieShare > 0f) mc.tieShare = t.Value.tieShare;
+            EditorUtility.SetDirty(mc);
+            log.Add(mc.name + (mc.frontCloth ? ": 脚の奥の後ろの布として、" + t.Value.tieTo + " の横の端につなぎました"
+                                             : ": 前の布 " + t.Value.tieTo + " が網目の布になっていないので、つながずに動かします"));
         }
         // つまむ道具に、網目の布をつまむ設定があることを知らせる
         var poke = avatar.GetComponent<LDPoke>();
@@ -99,15 +117,19 @@ public static class LDMeshClothSetup
 
     /// <summary>部品を網目の布に替える(古い揺れ・今の布は止める。ついて行く絵もつなぐ)。何度押しても同じ形になる。
     /// 戻り値: ついて行く絵についての一言(無ければ null)。</summary>
-    public static string Switch(Transform avatar, Transform part, TextAsset data)
+    public static string Switch(Transform avatar, Transform part, TextAsset data, ICollection<string> own = null)
     {
         // ついて行く絵は、古い揺れを止める前に探す(古い揺れの「まねする相手」でつながっているため)
         var followers = LDFollowLink.Followers(avatar, part);
+        if (own != null) followers.RemoveAll(t => own.Contains(t.name));   // 自分で網目の布になる絵(後ろの布など)は、ついて行かせない
         var mc = part.GetComponent<LDMeshCloth>();
         if (!mc) mc = Undo.AddComponent<LDMeshCloth>(part.gameObject);
         Undo.RecordObject(mc, "LD 網目の布");
         mc.data = data; mc.enabled = true;
         EditorUtility.SetDirty(mc);
+        // この部品がほかの布について行く絵だったとき(LD > 8 でスカートについて行かせた後ろの布など)は、それを止める
+        var follow = part.GetComponent<LDSwayFollow>();
+        if (follow && follow.enabled) { Undo.RecordObject(follow, "LD 網目の布"); follow.enabled = false; EditorUtility.SetDirty(follow); LDFollowLink.Remember(mc, follow, false, "LD 網目の布"); }
         // 二重に動かないよう、古い揺れ・今の布は止める(消さない。LD > 13b で戻す)
         var old = part.GetComponent<LDSwayBend>();
         if (old && old.enabled) { Undo.RecordObject(old, "LD 網目の布"); old.enabled = false; EditorUtility.SetDirty(old); LDFollowLink.Remember(mc, old, false, "LD 網目の布"); }

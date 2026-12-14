@@ -190,3 +190,69 @@ def make(part, kind, alpha, anchor, sha256, threshold=0.1):
     tests = check(measure(cl, g, seg))
     d = export.cloth_to_dict(part, kind, alpha, cx, fixed, status, warns, sha256, threshold)
     return d, tests
+
+
+# ---------------------------------------------------------------- 後ろの布(体を囲むスカートの、脚の奥の側)
+def tie_run(front, back, tie, fg, lift, sway_local):
+    """前の布をつまんで持ち上げる・体を横に動かす。後ろの布は横の端で前の布につながる(meshcloth.Tie)。
+    毎フレーム 前.step → tie.apply → 後ろ.step(LDMeshCloth.cs と同じ順)。"""
+    def frame(delta=None):
+        front.step(1 / FPS, delta); tie.apply(); back.step(1 / FPS, delta)
+    front.reset(); back.reset()
+    for _ in range(int(3.0 * FPS)):
+        frame()
+    drift = float(px(back, np.abs(back.shown() - back.rest).max()))
+    front.grab_nearest(front.shown()[fg], 1e9)
+    start = front.shown()[fg].copy()
+    stretch, ok = 0.0, True
+    for f in range(int(0.5 * FPS)):
+        front.move_grab(start + [0.0, lift * (f + 1) / int(0.5 * FPS)]); frame()
+        stretch = max(stretch, back.stretch_max())
+    for _ in range(FPS):
+        frame(); stretch = max(stretch, back.stretch_max())
+    front.release()
+    for _ in range(int(5.0 * FPS)):
+        frame(); stretch = max(stretch, back.stretch_max())
+        ok &= bool(np.isfinite(back.p).all())
+    end_lift = float(px(back, np.abs(back.shown() - back.rest).max()))
+    front.reset(); back.reset()
+    n = int(0.2 * FPS); dx = sway_local / n; s_stretch = 0.0
+    for f in range(n + int(4.0 * FPS)):
+        frame([[1, 0, -dx], [0, 1, 0]] if f < n else None)
+        s_stretch = max(s_stretch, back.stretch_max())
+        ok &= bool(np.isfinite(back.p).all())
+    end_sway = float(px(back, np.abs(back.shown() - back.rest).max()))
+    return dict(drift=drift, stretch=stretch, end_lift=end_lift, sway_stretch=s_stretch, end_sway=end_sway, finite=ok)
+
+
+def tie_check(r):
+    return [
+        ('後ろの布: 止まっているとき描いた形からずれない', r['drift'] < 0.5, f"{r['drift']:.2f} px"),
+        ('後ろの布: 前の裾を持ち上げても伸びない', r['stretch'] < 0.08, f"{r['stretch']*100:.1f}%"),
+        ('後ろの布: 体を動かしても伸びない', r['sway_stretch'] < 0.08, f"{r['sway_stretch']*100:.1f}%"),
+        ('後ろの布: 離す・止めると元の形へ戻る', r['finite'] and r['end_lift'] < 1.0 and r['end_sway'] < 1.0,
+         f"{r['end_lift']:.2f} px / {r['end_sway']:.2f} px"),
+    ]
+
+
+def make_back(part, front_part, front_alpha, front_anchor, back_alpha, offset_px, sha256, threshold=0.1):
+    """後ろの布(脚の奥)のデータと試験の結果。前の布(front_part)の横の端につなぐ。
+    offset_px: 後ろの布の絵の左上から見た、前の布の絵の左上の位置(画像 px、下が +)。
+    固定線は後ろの布の絵の形から測る。中心は前の布の中心を写したもの。"""
+    ffixed, fcx, _, _ = analyze(front_alpha, D.FLARED, front_anchor, threshold)
+    anchor = None if front_anchor is None else (front_anchor[0] + offset_px[0], front_anchor[1] + offset_px[1])
+    fixed, cx, status, warns = analyze(back_alpha, D.FLARED, anchor, threshold)
+    front = build(front_alpha, fcx, ffixed, threshold=threshold)
+    back = build(back_alpha, cx, fixed, threshold=threshold)
+    fg, _ = grab_point(front)
+    if fg < 0:
+        raise PartError('前の布につまめる点がありません')
+    # 後ろの布のローカル → 前の布のローカル(どちらも絵の真ん中が原点、上が +)
+    bh, bw = back_alpha.shape; fh, fw = front_alpha.shape
+    ox = (bw / 2 - offset_px[0] - fw / 2) / back.sm.ppu
+    oy = -(bh / 2 - offset_px[1] - fh / 2) / back.sm.ppu
+    tie = C3.Tie(back, front, offset=(ox, oy))
+    r = tie_run(front, back, tie, fg, LIFT_SHARE * front.length_local, SWAY_SHARE * front.sm.w / front.sm.ppu)
+    d = export.cloth_to_dict(part, D.FLARED, back_alpha, cx, fixed, status, warns, sha256, threshold)
+    d.update(tieTo=front_part, tieShare=C3.TIE_SHARE)
+    return d, tie_check(r)

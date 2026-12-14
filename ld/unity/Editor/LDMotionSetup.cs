@@ -516,7 +516,10 @@ public static class LDMotionSetup
                 EditorUtility.SetDirty(cloth);
             }
             if (s.kind == "skirt")
+            {
                 LinkSway(OpenekoSetupEars.FindDeep(avatar.transform, "skirt_inside"), sr.transform);
+                LinkSway(OpenekoSetupEars.FindDeep(avatar.transform, "skirt_back"), sr.transform);   // 後ろの布(LD > 13 で網目の布になるまでは、スカートについて行く)
+            }
             clothCount++;
         }
         // 手順8だけを再実行した場合も設定済みの影を切り替える。

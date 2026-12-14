@@ -26,7 +26,7 @@ DEFAULT_SPEC = {
 }
 
 # 描画順(Unity の sortingOrder)
-ORDER = dict(hair_back=5, acc_back=6, collar_back=7, skirt_inside=8, neck=9, body=10, sway_cape=10.5, sway_skirt=11, sway_tie=11, sway=11, body_front=12, face_base=12, eye_white=13, eye_iris=14, eye_lower=15, eye_crease=15, eye_lash=16,
+ORDER = dict(hair_back=5, acc_back=6, collar_back=7, skirt_inside=8, skirt_back=8, neck=9, body=10, sway_cape=10.5, sway_skirt=11, sway_tie=11, sway=11, body_front=12, face_base=12, eye_white=13, eye_iris=14, eye_lower=15, eye_crease=15, eye_lash=16,
              brow=17, mouth=14, acc_under_side=17, hair_side=18, acc_mid=19, hair_front_base=21, hair_front_chunk=22, acc_top=30)
 
 def P(d, *a): return os.path.join(d, *a)
@@ -551,6 +551,12 @@ def cmd_build(cdir):
         if lining is not None:
             parts['sway_skirt'], parts['skirt_inside'], slit_columns = lining
         if lining is None and spec.get('skirt_cast_shadow', True) and not spec.get('shadows', True): parts['sway_skirt'] = ldformat.skirt_cast_shadow(parts['sway_skirt'], parts['body'], ref)   # 脚に影が描かれていない時だけ使う     # 脚は、手前の物を分けてから延ばす(上着の裾とつながらないように)
+        # スカートの後ろの布(体を囲んで、裾が上がると脚の奥に見える側)。裏地の絵が無いときだけ、前のスカートから作る。
+        # Gemini がスカート(part: skirt)と言った布だけ。エプロンなど体を囲まない布は sway_skirt にならないので作らない
+        if 'skirt_inside' not in parts and spec.get('skirt_back', True):
+            back = ldformat.skirt_back(parts['sway_skirt'])
+            if back is not None:
+                parts['skirt_back'] = back; log['スカートの後ろの布'] = '前のスカートから作った'
     if spec.get('white_cape') and 'body' in parts and 'sway_skirt' in parts and 'sway_cape' not in parts:
         cape_result = ldformat.split_white_cape(parts['body'], skb[1], cx)
         if cape_result is not None:
@@ -1033,9 +1039,10 @@ def cmd_build(cdir):
             stem, ext = os.path.splitext(filename)
             if ext == '.png' and stem.startswith(('hair_front_', 'shadow_hair_front_', 'hair_back_', 'hair_side_')) and stem not in parts:
                 os.remove(P(folder, filename))
-    if 'skirt_inside' not in parts:
+    for name in ('skirt_inside', 'skirt_back'):
+        if name in parts: continue
         for folder in (full, P(out, 'unity', 'Parts')):
-            stale = P(folder, 'skirt_inside.png')
+            stale = P(folder, name + '.png')
             if os.path.isfile(stale): os.remove(stale)
     # 直前のビルドにあった除外束を次の install で再コピーしない。対象は out の生成物だけ。
     for side in ('L', 'R'):
@@ -1090,7 +1097,7 @@ def save_checks(out, ref, comp, hole, parts, mouth, eye, order, comp_nomouth=Non
 HEAD_GROUPS = {}
 def parent_of(n):
     """Unity でどの支点の子にするか: body / neck / head / face"""
-    if n in ('body', 'body_front', 'forearm_L', 'forearm_R', 'skirt_inside', 'collar_back', 'shadow_skirt') or n.startswith('sway_'): return 'body'
+    if n in ('body', 'body_front', 'forearm_L', 'forearm_R', 'skirt_inside', 'skirt_back', 'collar_back', 'shadow_skirt') or n.startswith('sway_'): return 'body'
     if n in ('wings','wings_L','wings_R','tails','third_eye','chains','swords'):return 'body'
     if n == 'shadow_chin': return 'face'
     if n == 'neck': return 'neck'

@@ -1246,6 +1246,40 @@ def split_skirt_lining(skirt, ref_alpha, log, requested=False):
     return front, back, blocked
 
 
+def skirt_back(skirt, shrink=(.96, .97), dark=(.5, .68), white_min=.82):
+    """スカートの後ろの布(体を囲んで、脚の奥に見える側)を、前のスカートの絵から作る。裏地の絵が無いときに使う。
+    形: 前の布を、横は絵の真ん中、縦は上端を基準に少し縮める(止まっているときは前の布の陰に全部隠れる)。
+    色: 布の地の色(白に近い所=エプロン・フリル・レースは、それ以外が十分あれば除く)の中央値を一色にし、上ほど暗くする(筒の奥)。
+       前の布の模様や、前に重なるエプロンの白が、脚の奥に出ないようにする。
+    キャラ・絵柄では分けない。絵の大きさに対する割合だけで決める。前のスカートと同じキャンバス(0〜1 の RGBA)で返す。"""
+    a = skirt[..., 3].astype(np.float32)
+    box = L.bbox(a, .1)
+    if box is None:
+        return None
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if min(w, h) < 16:
+        return None
+    cx = (x0 + x1) / 2
+    sx, sy = shrink
+    M = np.float32([[sx, 0, cx - sx * cx], [0, sy, y0 - sy * y0]])
+    H, W = a.shape
+    a2 = cv2.warpAffine(a, M, (W, H), flags=cv2.INTER_LINEAR, borderValue=0)
+    a2 = np.minimum(a2, a) * (a >= .99)                      # 前の布が透けずに覆う所だけ(止まっているときは見えない)
+    rgb = skirt[..., :3][a > .9].astype(np.float32)
+    if len(rgb) == 0:
+        return None
+    white = rgb.min(1) > white_min
+    cloth = rgb[~white] if (~white).mean() >= .25 else rgb
+    base = np.median(cloth, 0)
+    t = np.clip((np.arange(H, dtype=np.float32) - y0) / max(1, h), 0, 1)[:, None, None]
+    col = np.broadcast_to(base, (H, W, 3)) * (dark[0] + (dark[1] - dark[0]) * t)
+    out = np.zeros_like(skirt, dtype=np.float32)
+    out[..., :3] = np.clip(col, 0, 1); out[..., 3] = np.clip(a2, 0, 1)
+    out[..., :3] *= out[..., 3:] > 0
+    return out
+
+
 def skirt_shadow(skirt, body, depth=28):
     """スカートの形を暗くした層(脚の後ろに置く)と、脚の上端を影になじませた体"""
     sa = skirt[..., 3] > .5

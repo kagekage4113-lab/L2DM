@@ -80,6 +80,35 @@ def _mesh_cloth(layout, name, kind, alpha, anchor, path, problems, made, summary
     summary[name + ' つまめる布'] = 'あり'
 
 
+BACKS = {'skirt_back': 'sway_skirt'}      # 後ろの布 → 前の布
+
+
+def _back_cloth(out, layout, index, rig, problems, made, summary):
+    pivots = {p['name']: (p.get('pivot') or p.get('anchor')) for p in rig.get('sway', [])}
+    for back, front in BACKS.items():
+        if back not in index or front not in made or front not in index:
+            continue
+        bi, fi = index[back], index[front]
+        bpath = out / 'unity/Parts' / (back + '.png'); fpath = out / 'unity/Parts' / (front + '.png')
+        try:
+            ba, fa = load_alpha(bpath), load_alpha(fpath)
+            pv = pivots.get(front)
+            fanchor = (pv[0] - fi['x'], pv[1] - fi['y']) if pv else None
+            data, tests = cloth_check.make_back(back, front, fa, fanchor, ba, (fi['x'] - bi['x'], fi['y'] - bi['y']), sha256(bpath))
+        except (PartError, ValueError, IndexError, ArithmeticError) as exc:
+            problems.append(f'{back} の後ろの布を作れませんでした ({exc})')
+            summary[back + ' 後ろの布'] = '作れない'
+            continue
+        failed = [f'{t[0]}({t[2]})' for t in tests if not t[1]]
+        if failed:
+            problems.append(back + ' の後ろの布は試験に通らないので書きませんでした: ' + '、'.join(failed))
+            summary[back + ' 後ろの布'] = '試験に不合格'
+            continue
+        export.write(str(layout / f'autocloth_{back}.json'), data)
+        made.add(back)
+        summary[back + ' 後ろの布'] = 'あり(' + front + ' の横の端につなぐ)'
+
+
 def generate(out, spec, log, problems):
     out = Path(out)
     layout = out / 'unity/Layout'
@@ -143,6 +172,9 @@ def generate(out, spec, log, problems):
                 results.append(data)
         except (PartError, ValueError, IndexError, ArithmeticError) as exc:
             problems.append(f'{name} の自動リギングを省略しました ({exc})')
+    # スカートの後ろの布(脚の奥。ld.py が前のスカートから作った skirt_back)。前の布がつまめる布になった時だけ、
+    # 横の端を前の布につないだ網目の布にする(Unity の LDMeshCloth の「前の布」)。
+    _back_cloth(out, layout, index, rig, problems, cloth_made, summary)
     # 今回つまめる布にならなかった部品の、前回の autocloth_*.json を残さない(Unity で古い布が付かないように)
     for stale in layout.glob('autocloth_*.json'):
         if stale.stem[len('autocloth_'):] not in cloth_made:

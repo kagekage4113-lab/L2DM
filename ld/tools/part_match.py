@@ -38,7 +38,7 @@ GROUPS = [
     (r'^hair_side_L', '横髪_L'), (r'^hair_side_R', '横髪_R'),
     (r'^hair_back', '後ろ髪'),
     (r'^ear_L', '耳_L'), (r'^ear_R', '耳_R'),
-    (r'^(body|body_front|collar_back|shadow_skirt|skirt_inside)$', '体と服'),
+    (r'^(body|body_front|collar_back|shadow_skirt|skirt_inside|skirt_back)$', '体と服'),
     (r'^sway_(.+)$', '揺れもの_{0}'),
     (r'^acc', '飾り'),
 ]

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 namespace UnityEngine {
   public class Object { public static implicit operator bool(Object o){return !ReferenceEquals(o,null);} public string name; }
   public class Component : Object { Transform tr; public Transform transform { get { if (tr == null && !(this is Transform)) tr = new Transform(); return tr; } } public SpriteRenderer srHost; public T GetComponent<T>() where T:class { return srHost as T; } }
-  public class Behaviour : Component { public bool enabled = true; }
+  public class Behaviour : Component { public bool enabled = true; public bool isActiveAndEnabled { get { return enabled; } } }
   public class MonoBehaviour : Behaviour {}
   public class GameObject : Object {}
-  public class Transform : Component { public Vector3 lossyScale = new Vector3(1,1,1); public Matrix4x4 localToWorldMatrix = Matrix4x4.identity; public Vector3 InverseTransformPoint(Vector3 p){return p;} }
+  public class Transform : Component { public Vector3 lossyScale = new Vector3(1,1,1); public Matrix4x4 localToWorldMatrix = Matrix4x4.identity; public Vector3 offset; public Vector3 InverseTransformPoint(Vector3 p){return new Vector3(p.x - offset.x, p.y - offset.y, p.z - offset.z);} public Vector3 TransformPoint(Vector3 p){return new Vector3(p.x + offset.x, p.y + offset.y, p.z + offset.z);} public Vector3 TransformVector(Vector3 p){return p;} public Vector3 InverseTransformVector(Vector3 p){return p;} }
   public class Renderer : Component { public int sortingOrder; }
   public class SpriteRenderer : Renderer { public Sprite sprite; public bool flipX, flipY; }
   public class TextAsset : Object { public string text; }
@@ -33,7 +33,7 @@ namespace UnityEngine {
     public static float Clamp01(float a){return a<0?0:(a>1?1:a);} public static float Clamp(float a,float b,float c){return a<b?b:(a>c?c:a);} public static int Clamp(int a,int b,int c){return a<b?b:(a>c?c:a);} public static float Lerp(float a,float b,float t){t=Clamp01(t);return a+(b-a)*t;}
     public static int FloorToInt(float a){return (int)Math.Floor(a);} public static float SmoothStep(float f,float t,float x){x=Clamp01(x); x=-2f*x*x*x+3f*x*x; return t*x+f*(1f-x);} public static float Exp(float a){return (float)Math.Exp(a);} public static float Sin(float a){return (float)Math.Sin(a);} public static float Sqrt(float a){return (float)Math.Sqrt(a);} public static int RoundToInt(float a){return (int)Math.Round(a, MidpointRounding.ToEven);} }
   public static class Gizmos { public static Color color; public static void DrawLine(Vector3 a,Vector3 b){} public static void DrawSphere(Vector3 a,float r){} }
-  public static class Time { public static float deltaTime; }
+  public static class Time { public static float deltaTime; public static int frameCount; }
   public static class Application { public static bool isPlaying; }
   public static class JsonUtility { public static T FromJson<T>(string s){ return (T)MiniJson.ToObject(MiniJson.Parse(s), typeof(T)); } }
   [AttributeUsage(AttributeTargets.All)] public class PropertyAttribute : Attribute {}

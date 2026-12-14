@@ -435,6 +435,50 @@ class MeshCloth:
         return float(np.max(L / np.maximum(1e-9, self.rest_len[m]) - 1).clip(0)) if m.any() else 0.0
 
 
+# ---------------------------------------------------------------- 後ろの布(体を囲むスカートの、脚の奥の側)
+TIE_SHARE = 0.18     # 横の端を前の布に合わせる幅(その行の布の幅に対する割合)。LDMeshCloth.cs の tieShare と同じ
+
+
+def tie_weights(back, share=TIE_SHARE):
+    """後ろの布の点ごとの、前の布に合わせる強さ。行ごとに、その行の絵の左右の端ほど強い(1)、内側は 0。固定点は 0。"""
+    R, act = back.rest, back.active
+    C = back.sm.cols + 1
+    w = np.zeros(len(R))
+    for j in range(back.sm.rows + 1):
+        idx = [v for v in range(j * C, j * C + C) if act[v]]
+        if not idx:
+            continue
+        xs = R[idx, 0]
+        lo, hi = xs.min(), xs.max()
+        span = max(1e-6, hi - lo)
+        for v in idx:
+            t = min(1.0, min(R[v, 0] - lo, hi - R[v, 0]) / max(1e-9, share * span))
+            w[v] = 1 - t * t * (3 - 2 * t)
+    return w * (back.inv > 0)
+
+
+class Tie:
+    """後ろの布(脚の奥)の左右の端を、前の布の動きに合わせる(布が体を囲んでいるので、横の端は前と後ろでつながっている)。
+    真ん中は前の布とは別に揺れる。毎フレーム: 前の布.step → apply → 後ろの布.step(LDMeshCloth.cs も同じ順)。
+    合わせた後に後ろの布の計算でつなぎを直すので、端を引いても後ろの布は伸びない。
+    offset: 後ろの布のローカル座標に足すと前の布のローカル座標になる量(ローカル単位)。"""
+
+    def __init__(self, back, front, share=TIE_SHARE, offset=(0.0, 0.0)):
+        self.b, self.f = back, front
+        self.off = np.asarray(offset, float)
+        self.w = tie_weights(back, share)
+        self.idx = np.flatnonzero(self.w > 0)
+
+    def apply(self):
+        b = self.b
+        D = np.array([self.f.displacement_at(b.rest[v] + self.off) for v in self.idx]).reshape(-1, 2)
+        tgt = b.home[self.idx] + D
+        k = self.w[self.idx, None]
+        b.p[self.idx] += (tgt - b.p[self.idx]) * k
+        b.q[self.idx] += (tgt - b.q[self.idx]) * k   # 速さも前の布に合わせる
+        b.quiet_time = min(b.quiet_time, self.f.quiet_time)   # 前の布が動いている間は、後ろの布も「止まった」としない
+
+
 # ---------------------------------------------------------------- 確認図(絵を網の形に貼って描く)
 def render(cloth, rgba, pts=None, margin=None, scale=1.0, mesh=False, order=None):
     """rgba: 部品の絵(H, W, 4 uint8)。pts: 点の位置(ローカル。省略時は今の見せる位置)。
