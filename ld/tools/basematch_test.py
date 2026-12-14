@@ -116,6 +116,17 @@ try:
             px = lambda CC, kk: legs._edge(CC[kk], v) * CC['aspect']
             dev = max(np.abs((px(C, k) - px(C, k)[0]) - (px(C2, k) - px(C2, k)[0])).max() for k in ('outerLeft', 'innerLeft', 'outerRight')) * Hh
         check('脚だけの画像から作った原型が、元の輪郭と 3px 以内', bool(C2) and dev < 3)
+    # 見えている本当の縁の行(join から下)は、今まで通りの絵のまま。スカートの中と、裾に切られた縁の行だけ描き直す
+    Hk, Wk = 60, 80
+    cur_b = np.zeros((Hk, Wk, 4), np.float32); cur_b[..., 0] = 1; cur_b[..., 3] = 1
+    cand_b = np.zeros((Hk, Wk, 4), np.float32); cand_b[..., 1] = 1; cand_b[..., 3] = 1
+    sk_u = np.zeros((Hk, Wk), bool); sk_u[:20] = True
+    edges = {y: (10, 30) for y in range(20, 60)}
+    obs_k = dict(legs=[dict(edges=edges, clean_first=25, join=[22, 30])])
+    out_k = legs.keep_visible(cand_b, cur_b, sk_u, obs_k)
+    check('見える本当の縁の行は今まで通り、スカートの中と切られた縁の行は原型',
+          np.all(out_k[:20, ..., 1] == 1) and np.all(out_k[22:, 10:20, 0] == 1) and np.all(out_k[20:22, 10:20, 1] == 1)
+          and np.all(out_k[30:, 20:31, 0] == 1) and np.all(out_k[20:30, 20:31, 1] == 1) and np.all(out_k[20:, 50:, 1] == 1))
 finally:
     shutil.rmtree(root)
 print(f'\n{"全部合格" if not FAILS else "不合格 " + str(len(FAILS)) + " 件"}')

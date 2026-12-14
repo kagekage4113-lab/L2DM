@@ -524,6 +524,7 @@ def run(body_pre, skirt, current_body, mode='compare', root=None, pose='front'):
             if F['maxres'] > MISFIT * F['s']:
                 results.append(dict(id=b['id'], ok=False, why=f"原型の脚の形が見えている脚と合わない(縁のずれ最大 {F['maxres']:.0f}px)", fit=F)); continue
             body, deform = draw(cleared, obs, C, F, sk_union, hull)
+            body = keep_visible(body, current_body, sk_union, obs)
             wmin = min(float(np.subtract(*L['edges'][L['clean_first']][::-1])) for L in obs['legs'])
             if deform > BEND_W * wmin:
                 results.append(dict(id=b['id'], ok=False, why=f'裾のつなぎで、見えている脚の幅の{int(BEND_W*100)}%より大きく曲げないと合わない(最大 {deform:.0f}px、脚の幅 {wmin:.0f}px)', fit=F)); continue
@@ -541,6 +542,23 @@ def run(body_pre, skirt, current_body, mode='compare', root=None, pose='front'):
                採点={r['id']: {k: r.get(k) for k in ('zones', 'defects', 'deform', 'fit', 'why') if r.get(k) is not None} for r in results})
     rep['接触用の脚'] = contact_legs(obs, contours, v, results)
     return made.get(v['採用'], current_body), rep, made
+
+
+def keep_visible(body, current_body, sk_union, obs, pad=8):
+    """見えている脚のうち、裾に切られていない本当の縁の行(縁ごとの join から下)は、今まで通りの絵のまま残す。
+    原型で描き直すのは、スカートの中と、裾・フリルに切られた縁の行だけ。元の絵の描線をそのまま使う。"""
+    vis = ~sk_union
+    H, W = vis.shape
+    keep = np.zeros((H, W), bool)
+    for L in obs['legs']:
+        cx = int(round(np.mean(L['edges'][L['clean_first']])))
+        lo = max(0, min(e[0] for e in L['edges'].values()) - pad); hi = min(W, max(e[1] for e in L['edges'].values()) + pad + 1)
+        keep[L['join'][0]:, lo:cx] = True
+        keep[L['join'][1]:, cx:hi] = True
+    keep &= vis
+    out = body.copy()
+    out[keep] = current_body[keep]
+    return out
 
 
 # ---------------------------------------------------------------- 布(スカート)との接触に渡す脚の縁
