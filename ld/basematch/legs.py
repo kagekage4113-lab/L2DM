@@ -62,28 +62,49 @@ def need_zone(obs):
 
 # ---------------------------------------------------------------- 原型
 def contour_from_mask(base):
-    """脚だけの白黒(透過)画像から輪郭を作る。画像の上端=腰、下端=足の裏。股より上で左右がつながっていてよい。"""
+    """脚だけの透過画像(または白黒)から輪郭を作る。画像の上端=腰、下端=足の裏。股より上で左右がつながっていてよい。
+    股: 脚の中ほど(高さ 35〜65%)で左右が分かれている行から上へたどり、分かれが続く一番上の行。
+    股より下で左右がくっついている行(閉じた膝など)は、前の行の分かれ目の近くのいちばん暗い列(脚の間の線)で分ける。"""
     from PIL import Image
     im = np.asarray(Image.open(registry.path(base, 'mask')).convert('RGBA')).astype(np.float32) / 255
     m = (im[..., 3] > .5) & (im[..., :3].max(2) > .5) if (im[..., 3] < .5).any() else im[..., :3].max(2) > .5
-    rows = np.flatnonzero(m.any(1)); y0, y1 = rows.min(), rows.max(); H = float(y1 - y0)
-    cols = np.flatnonzero(m.any(0)); x0, x1 = cols.min(), cols.max(); Wd = float(x1 - x0)
-    cx = (x0 + x1) / 2; pts = {k: [] for k in ('outerLeft', 'innerLeft', 'innerRight', 'outerRight')}; crotch = None
+    lum = im[..., :3] @ np.array([.299, .587, .114], np.float32)
+    rows = np.flatnonzero(m.any(1)); y0, y1 = int(rows.min()), int(rows.max()); H = float(y1 - y0)
+    cols = np.flatnonzero(m.any(0)); x0, x1 = int(cols.min()), int(cols.max()); Wd = float(x1 - x0)
+    minw = max(4, .02 * Wd)
+    def segs(y):
+        xs = np.flatnonzero(m[y])
+        if not len(xs): return []
+        return [(int(g[0]), int(g[-1])) for g in np.split(xs, np.flatnonzero(np.diff(xs) > 1) + 1) if g[-1] - g[0] >= minw]
+    two = {y: len(segs(y)) >= 2 for y in range(y0, y1 + 1)}
+    mids = [y for y in range(int(y0 + .35 * H), int(y0 + .65 * H)) if two[y]]
+    crotch_y = None
+    if mids:
+        y = mids[0]
+        while y - 1 > y0 and two[y - 1]: y -= 1
+        crotch_y = y
+    pts = {k: [] for k in ('outerLeft', 'innerLeft', 'innerRight', 'outerRight')}
+    split = None
     for y in range(y0, y1 + 1):
-        xs = np.flatnonzero(m[y]); v = (y - y0) / H
-        if not len(xs): continue
-        segs = np.split(xs, np.flatnonzero(np.diff(xs) > 1) + 1)
-        L = [g for g in segs if g.mean() < cx]; R = [g for g in segs if g.mean() >= cx]
-        if len(segs) == 1 or not L or not R:                       # 股より上: 左右がつながっている
-            a, b = xs.min(), xs.max(); pts['outerLeft'].append([(a - x0) / Wd, v]); pts['outerRight'].append([(b - x0) / Wd, v])
-            pts['innerLeft'].append([.5, v]); pts['innerRight'].append([.5, v])
-        else:
-            if crotch is None: crotch = [.5, v]
-            l0, l1 = L[0].min(), L[-1].max(); r0, r1 = R[0].min(), R[-1].max()
-            for k, x in (('outerLeft', l0), ('innerLeft', l1), ('innerRight', r0), ('outerRight', r1)): pts[k].append([(x - x0) / Wd, v])
-    Hi, Wi = m.shape; lm = base['landmarks']
-    hip = [[(p[0] * Wi - x0) / Wd, (p[1] * Hi - y0) / H] if p else [q, 0.] for p, q in ((lm.get('hipLeft'), .25), (lm.get('hipRight'), .75))]
-    return dict(aspect=Wd / H, crotch=crotch or [.5, 0.], hip=hip, **{k: v[::4] + [v[-1]] for k, v in pts.items()})
+        sg = segs(y); v = (y - y0) / H
+        if not sg: continue
+        a, b = sg[0][0], sg[-1][1]
+        if crotch_y is None or y < crotch_y:                   # 股より上: 左右がつながっている
+            pts['outerLeft'].append([(a - x0) / Wd, v]); pts['outerRight'].append([(b - x0) / Wd, v])
+            pts['innerLeft'].append([.5, v]); pts['innerRight'].append([.5, v]); continue
+        if len(sg) >= 2:
+            l1, r0 = sg[0][1], sg[-1][0]
+        else:                                                  # くっついた行: 分かれ目を暗い線でさがす
+            c = split if split is not None else (a + b) / 2; w = max(3, int(.04 * Wd))
+            lo, hi = max(a + 1, int(c - w)), min(b - 1, int(c + w))
+            if hi <= lo: continue
+            k = lo + int(np.argmin(lum[y, lo:hi + 1])); l1, r0 = k, k
+        split = (l1 + r0) / 2
+        for kk, x in (('outerLeft', a), ('innerLeft', l1), ('innerRight', r0), ('outerRight', b)): pts[kk].append([(x - x0) / Wd, v])
+    lm = base['landmarks']; Hi, Wi = m.shape
+    hip = [[(p[0] * Wi - x0) / Wd, (p[1] * Hi - y0) / H] if p else [q, 0.] for p, q in ((lm.get('hipJointLeft'), .25), (lm.get('hipJointRight'), .75))]
+    crotch = [.5, (crotch_y - y0) / H] if crotch_y is not None else [.5, 0.]
+    return dict(aspect=Wd / H, crotch=crotch, hip=hip, **{k: v[::4] + [v[-1]] for k, v in pts.items()})
 
 
 def load_contour(base):
@@ -192,6 +213,7 @@ def draw(body_pre, obs, C, F, skirt_mask=None):
     deform = 0.
     blend = max(BLEND, int(.18 * F['s']))                      # つなぎの長さ(原型の脚の長さに比例)
     crotch_y = F['oy'] + float(C['crotch'][1]) * F['s']
+    geo = {}
     for k, L in enumerate(obs['legs']):
         fy = _src_row(b, L)                                    # この行より上を描き直す(すその影の行も含む)
         el, er = L['edges'][fy]; gl, gr = _slope(L, fy)
@@ -205,7 +227,17 @@ def draw(body_pre, obs, C, F, skirt_mask=None):
         offl = (el - l[-1] + (gl - bl) * t) * w; offr = (er - r[-1] + (gr - br) * t) * w
         l = l + offl; r = r + offr
         deform = max(deform, float(np.nanmax(np.abs(offl))), float(np.nanmax(np.abs(offr))))
+        geo[k] = (L, fy, el, er, ys, l, r)
+    if 0 in geo and 1 in geo:                                  # 股より上: 左の脚の内側と右の脚の内側をくっつける(すき間を作らない)
+        y0_ = max(geo[0][4][0], geo[1][4][0]); y1_ = min(crotch_y, geo[0][4][-1], geo[1][4][-1])
+        for y in np.arange(np.ceil(y0_), np.floor(y1_) + 1):
+            i0 = int(y - geo[0][4][0]); i1 = int(y - geo[1][4][0])
+            r0, l1 = geo[0][6][i0], geo[1][5][i1]
+            if np.isnan(r0) or np.isnan(l1): continue
+            geo[0][6][i0] = max(r0, l1) + 2; geo[1][5][i1] = min(l1, r0) - 2
+    for k, (L, fy, el, er, ys, l, r) in sorted(geo.items()):
         row = b[fy, el:er + 1].copy(); lw, rw = _line_w(row)
+        mid_col = np.median(row[len(row) // 3: 2 * len(row) // 3 + 1], axis=0)        # 脚の中ほどの色(股より上の内側に使う)
         inner_is_right = (k == 0)
         for i, y in enumerate(ys.astype(int)):
             lx, rx = float(l[i]), float(r[i])
@@ -214,6 +246,8 @@ def draw(body_pre, obs, C, F, skirt_mask=None):
             xs_ = np.arange(x0, x1 + 1); xs_ = xs_[(xs_ >= 0) & (xs_ < W)]
             if not len(xs_): continue
             keep = np.ones(len(xs_), bool) if skirt_mask is None else skirt_mask[y, xs_]   # 止まっている時にスカートの外へ出る所は描かない(腰はスカートの中)
+            hem_x = obs['hem'][xs_]
+            if y < L['first']: keep |= (hem_x >= 0) & (y > hem_x) & (b[y, xs_, 3] < .5)   # 裾と見えている脚の間の透明な帯(裾の影の所)は埋める。見えている脚の行は変えない
             # 線の幅はそのまま、中だけ伸び縮み(線が太らない)
             n = len(row); out = np.empty((len(xs_), 4), np.float32)
             d0 = xs_ - x0; d1 = x1 - xs_
@@ -222,12 +256,31 @@ def draw(body_pre, obs, C, F, skirt_mask=None):
             out[mid] = row[np.clip(np.round(lw + u[mid] * (n - lw - rw - 1)).astype(int), lw, n - 1 - rw)]
             out[d0 < lw] = row[np.clip(d0[d0 < lw], 0, n - 1)]
             out[(d1 < rw) & ~(d0 < lw)] = row[np.clip(n - 1 - d1[(d1 < rw) & ~(d0 < lw)], 0, n - 1)]
-            if y < crotch_y:                                   # 股より上は左右の脚がつながる: 内側の線は描かない
-                inner = (d1 < rw) if inner_is_right else (d0 < lw)
-                out[inner] = row[n // 2]
+            fade = max(3., .05 * F['s'])                         # 股より上は左右の脚がつながる: 内側の線と影は描かず、中の色へ寄せる
+            if y < crotch_y + fade:                            # (股の下 fade 行で元の描き方へ戻す。色の段を作らない)
+                k_ = np.clip((crotch_y + fade - y) / fade, 0, 1)
+                uu = np.clip(u, 0, 1); side = uu if inner_is_right else 1 - uu
+                t = np.clip((side - .5) / .5, 0, 1); t = t * t * (3 - 2 * t) * k_
+                inner_line = (d1 < rw) if inner_is_right else (d0 < lw)
+                if y < crotch_y: t[inner_line] = 1.
+                else: t[inner_line] = 0.                       # 股より下の内側の線はそのまま描く(股の切れ込みの縁を消さない)
+                out = out * (1 - t[:, None]) + mid_col[None, :] * t[:, None]
             if y >= L['first']:                                # 見えていた脚の行: 新しい線の外に残る元の脚は消す(段が残らないように)
                 outside = L['mask'][y].copy(); outside[max(0, x0):min(W, x1 + 1)] = False; b[y, outside, 3] = 0
             b[y, xs_[keep], :3] = out[keep, :3]; b[y, xs_[keep], 3] = 1.
+        # 見本の行より下でも、裾に隠れている所に元の脚の穴(裾の影の帯など)があれば、見えている脚の幅で埋める。
+        # スカートの中だけなので、止まっている時の見た目は変わらない
+        hem_seg = obs['hem'][max(0, el):er + 1]; hem_max = int(hem_seg.max()) if len(hem_seg) else -1
+        n = len(row)
+        for y in range(fy, min(H, hem_max + 1)):
+            x0, x1 = L['edges'].get(y, (el, er))
+            xs_ = np.arange(max(0, x0), min(W, x1 + 1))
+            if not len(xs_) or skirt_mask is None: continue
+            sel = (b[y, xs_, 3] < .5) & skirt_mask[y, xs_]
+            if not sel.any(): continue
+            u = (xs_ - x0) / max(x1 - x0, 1)
+            src = row[np.clip(np.round(u * (n - 1)).astype(int), 0, n - 1)]
+            b[y, xs_[sel], :3] = src[sel, :3]; b[y, xs_[sel], 3] = 1.
     return b, deform
 
 
@@ -283,7 +336,9 @@ def measure(obs, body, zone, skirt_union):
     up = np.zeros_like(ba); up[:min(L['first'] for L in obs['legs'])] = True
     legcols = np.zeros_like(ba)
     for L in obs['legs']: legcols |= _near_leg(obs, L, 80)
-    defects['はみ出しpx'] = int((ba & up & legcols & ~skirt_union & (np.arange(ba.shape[0])[:, None] > obs['top'])).sum())
+    yy = np.arange(ba.shape[0])[:, None]; hem = obs['hem'][None, :]
+    below_hem = (hem >= 0) & (yy > hem)                    # 裾より下は見えている脚の所。はみ出しは裾より上でスカートの外に出た所だけ
+    defects['はみ出しpx'] = int((ba & up & legcols & ~skirt_union & ~below_hem & (yy > obs['top'])).sum())
     defects['二重線px'] = double_lines(body, obs)
     defects['くねりpx'] = wiggle(body, obs)
     return zones, defects
@@ -322,8 +377,9 @@ def double_lines(body, obs):
     return int((inner & z & (lum < .45)).sum())
 
 
-def run(body_pre, skirt, current_body, mode='compare', root=None):
-    """返り値: (body, 報告)。current_body は今まで通り(extend_legs)の結果。"""
+def run(body_pre, skirt, current_body, mode='compare', root=None, pose='front'):
+    """返り値: (body, 報告, 作った層)。current_body は今まで通り(extend_legs)の結果。
+    pose: キャラの体の向き(既定 front)。向きの違う原型は候補にしない(ID を手で指定した時だけ使う)。"""
     obs = observe(body_pre, skirt)
     if obs is None or not obs['legs']:
         return current_body, dict(モード=mode, 結果=dict(判定='対象外', 採用='current', 理由='スカートの下に見える脚が無い')), {}
@@ -336,6 +392,8 @@ def run(body_pre, skirt, current_body, mode='compare', root=None):
     results = [pack('current', current_body)]; made = {'current': current_body}
     bases, rejected = registry.load_all('leg', root)
     for b in bases:
+        if b.get('pose', 'front') != pose and mode != b['id']:
+            results.append(dict(id=b['id'], ok=False, why=f"体の向きが違う(原型 {b.get('pose')}、キャラ {pose})")); continue
         try:
             C = load_contour(b); F = fit(C, obs)
             if F is None: results.append(dict(id=b['id'], ok=False, why='両脚が見えていない・合わせられない')); continue

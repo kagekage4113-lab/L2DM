@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 1,
+ "id": "leg_L10_mirror_v1",
+ "kind": "leg",
+ "shape": "other",
+ "pose": "oblique",
+ "stance": "standing",
+ "mirrorSafe": true,
+ "mask": "leg.png",
+ "landmarks": {
+  "hipLeft": [
+   0.6992,
+   0.0
+  ],
+  "hipRight": [
+   0.7398,
+   0.0
+  ],
+  "kneeLeft": [
+   0.3516,
+   0.5637
+  ],
+  "kneeRight": [
+   0.7693,
+   0.5804
+  ],
+  "ankleLeft": [
+   0.376,
+   0.8649
+  ],
+  "ankleRight": [
+   0.7947,
+   0.8607
+  ],
+  "crotch": [
+   0.5,
+   0.0054
+  ]
+ },
+ "source": "ユーザーが用意した脚の原本 L10.jpeg(SHA-256 f315f92ea3d19db7…、斜め向き・左右反転)を tools/legbase_import.py で緑抜き・切り抜き。膝と足首は画像の脚幅から自動で測った点",
+ "mirrored": true,
+ "mirrorOf": "leg_L10_v1"
+}

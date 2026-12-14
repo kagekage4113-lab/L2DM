@@ -11,8 +11,8 @@ ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 RESERVED = ('F', 'R', 'H', 'C', 'A')       # 依頼画像の ID(F01, R03, H01, C1 …)と同じ形の名前は使わない
 REQUIRED = dict(face=('eyeScreenLeft', 'eyeScreenRight', 'chin'), leg=('hipLeft', 'hipRight', 'kneeLeft', 'kneeRight'))
 SHAPES = dict(face=('standard', 'round', 'long', 'pentagon', 'wide', 'narrow_chin', 'other'),
-              leg=('standard', 'slim', 'long', 'short', 'asymmetric', 'other'))
-POSES = dict(face=('front', 'left_shallow', 'left_deep', 'right_shallow', 'right_deep'), leg=('front', 'other'))
+              leg=('standard', 'slim', 'long', 'short', 'asymmetric', 'closed', 'wide', 'other'))
+POSES = dict(face=('front', 'left_shallow', 'left_deep', 'right_shallow', 'right_deep'), leg=('front', 'oblique', 'other'))
 
 
 def _is_point(p):

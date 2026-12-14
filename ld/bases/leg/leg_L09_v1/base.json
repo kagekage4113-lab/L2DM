@@ -1,0 +1,42 @@
+{
+ "schemaVersion": 1,
+ "id": "leg_L09_v1",
+ "kind": "leg",
+ "shape": "wide",
+ "pose": "front",
+ "stance": "standing",
+ "mirrorSafe": true,
+ "mask": "leg.png",
+ "landmarks": {
+  "hipLeft": [
+   0.1946,
+   0.0
+  ],
+  "hipRight": [
+   0.8054,
+   0.0
+  ],
+  "kneeLeft": [
+   0.3312,
+   0.5482
+  ],
+  "kneeRight": [
+   0.6679,
+   0.5434
+  ],
+  "ankleLeft": [
+   0.3643,
+   0.8323
+  ],
+  "ankleRight": [
+   0.6375,
+   0.8317
+  ],
+  "crotch": [
+   0.5,
+   0.0006
+  ]
+ },
+ "source": "ユーザーが用意した脚の原本 L09.jpeg(SHA-256 3bece67b8d236951…、幅広)を tools/legbase_import.py で緑抜き・切り抜き。膝と足首は画像の脚幅から自動で測った点",
+ "mirrored": false
+}

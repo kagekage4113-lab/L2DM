@@ -553,7 +553,7 @@ def cmd_build(cdir):
         if lmode != 'current':
             try:
                 from basematch import legs as bm_legs, report as bm_report
-                nb_, rep_, made_ = bm_legs.run(body_pre_legs, sk, parts['body'], lmode)
+                nb_, rep_, made_ = bm_legs.run(body_pre_legs, sk, parts['body'], lmode, pose=(spec.get('basematch') or {}).get('legPose', 'front'))
                 bm_report.save(cdir, 'leg', rep_); bm_report.save_layers(cdir, 'leg', made_); bm_report.save_layers(cdir, 'input', dict(body_pre=body_pre_legs, skirt=sk)); log['脚の原型の選別'] = rep_['結果']
                 parts['body'] = nb_
             except Exception as e_:

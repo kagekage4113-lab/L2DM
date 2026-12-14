@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 1,
+ "id": "leg_L08_mirror_v1",
+ "kind": "leg",
+ "shape": "other",
+ "pose": "front",
+ "stance": "weight_shift",
+ "mirrorSafe": true,
+ "mask": "leg.png",
+ "landmarks": {
+  "hipLeft": [
+   0.7271,
+   0.0
+  ],
+  "hipRight": [
+   0.7357,
+   0.0
+  ],
+  "kneeLeft": [
+   0.3271,
+   0.5329
+  ],
+  "kneeRight": [
+   0.7264,
+   0.5624
+  ],
+  "ankleLeft": [
+   0.1379,
+   0.8574
+  ],
+  "ankleRight": [
+   0.6814,
+   0.8482
+  ],
+  "crotch": [
+   0.5,
+   0.0352
+  ]
+ },
+ "source": "ユーザーが用意した脚の原本 L08.jpeg(SHA-256 61f87c109fd67dbb…、重心移動・左右反転)を tools/legbase_import.py で緑抜き・切り抜き。膝と足首は画像の脚幅から自動で測った点",
+ "mirrored": true,
+ "mirrorOf": "leg_L08_v1"
+}
