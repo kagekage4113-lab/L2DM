@@ -1,0 +1,22 @@
+﻿ID,手元だけ,mainだけ,同名で内容が違う,手元の有効4枠
+Alice,,,,
+Aya,,,source/立ち絵.png,
+Chen,,,source/立ち絵.png,
+Cirno,"gemini/C1.jpg, gemini/C2.jpg, gemini/H01.jpg, gemini/R00.jpg, source/F01_grid.json, source/元の絵.png","gemini/C1.png, gemini/C2.png, gemini/H01.png, gemini/R00.png","gemini/F01.png, source/立ち絵.png",あり
+Flandre,"gemini/C1.jpg, gemini/C2b.jpg, gemini/H01.jpg, gemini/R00.jpg","gemini/C1.png, gemini/C2b.png, gemini/H01.png, gemini/R00.png",source/立ち絵.png,あり
+Koishi,,,source/立ち絵.png,
+Kokoro,,,source/立ち絵.png,
+Marisa,,,,
+Meiling,,,,
+Mokou,,,,
+Openeko,,,,
+OpenekoFull,,,,
+Patchouli,,,source/立ち絵.png,
+Reimu,"gemini/C1.jpg, gemini/C2.jpg, gemini/H01.jpg, gemini/R00.jpg","gemini/C1.png, gemini/C2.png, gemini/H01.png, gemini/R00.png",source/立ち絵.png,あり
+Reimu_30deg,,,,
+Reisen,,,,
+Remilia,source/F01_grid.json,,gemini/F01.png,
+Sakuya,,,,
+Sanae,"gemini/F01b.png, source/F01_grid.json",gemini/F01.png,,
+Suika,source/F01_grid.json,,"gemini/F01.png, source/立ち絵.png",
+Youmu,,,"gemini/C2.png, source/立ち絵.png",

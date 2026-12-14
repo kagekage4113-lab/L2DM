@@ -1,0 +1,13 @@
+﻿ブランチ,先端,mainにないコミット数,履歴でmainに統合済み
+claude/additional-ten-match,1661b0dd7d5b18e5844cf3d3fd89deba28f81ce4,1,未判定
+claude/basematch,be3988aa3e7ca4169900bd9c266e0701c6c2a8a4,14,未判定
+claude/eye-base-4,121b00ac0d298556a75a95a11efa4f5c0fb63808,17,未判定
+claude/eye-white-iris-check,179769f5d8e4a72fae545c645fa79ef752eb7aeb,1,未判定
+claude/hair-layout-part-match,cd711143c88bc483f8e78451c0ccb67372d97f0c,1,未判定
+claude/innerwear,06ce78cf02bcd20cf673f673b0b579553318495c,13,未判定
+claude/ld-auto-rig,c0a48db31ec8159eea52745e52c4c7099669ffe1,0,はい
+claude/ld-shadow-follow,3094fdb15c54bb9607b4eb8b5894c0f774ce34dd,0,はい
+claude/skirt-back,29cc34586066188d42e03728b9726470e39bca3f,0,はい
+claude/split-sheet-ui,ecfc9da72b964b86a2684d15791a427816d4ddee,11,未判定
+codex/f01-grid-unity,b8e0bff03bec0e28e1f7a3e8d496a22e875c2dc5,2,未判定
+main,f9419a11667ab9a6befff0384188be52240f098e,0,はい

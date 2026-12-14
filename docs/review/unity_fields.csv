@@ -1,0 +1,245 @@
+﻿ファイル,行,Inspectorの表示,宣言（初期値）
+LDCameraZoom.cs,10,アバター(Avatar_LD),public Transform avatar;
+LDCameraZoom.cs,11,ホイールの効き,public float wheelStep = 0.12f;
+LDCameraZoom.cs,12,動きのなめらかさ(秒),public float smooth = 0.15f;
+LDCameraZoom.cs,13,顔アップの余白(1=顔ぴったり),public float faceMargin = 1.8f;
+LDCameraZoom.cs,14,キーで切り替える(F7 全身 / F8 上半身 / F9 顔),public bool keys = true;
+LDFace.cs,12,,"public class EyeData { public string name; public float x, y; public int w, h; public float[] up; public float[] lo; public float[] closed; public int xa, xb; public string[] layers; public float irisX, irisY; public float gazeMinX = -99f, gazeMaxX = 99f; }"
+LDFace.cs,13,,"public class BrowData { public string name; public float x, y; public int w, h; public int inner, outer; }"
+LDFace.cs,14,,public EyeData[] eyes; public BrowData[] brows; }
+LDFace.cs,16,,public TextAsset faceJson;
+LDFace.cs,17,,public Shader shader;
+LDFace.cs,18,,public SpriteRenderer[] eyeL = new SpriteRenderer[5];
+LDFace.cs,19,,public SpriteRenderer[] eyeR = new SpriteRenderer[5];
+LDFace.cs,20,,"public SpriteRenderer browL, browR;"
+LDFace.cs,21,,public Transform mouthRoot;
+LDFace.cs,24,,public float mouthSize = 1.1f;
+LDFace.cs,35,,public Mouth mouthShape = Mouth.Auto;
+LDFace.cs,36,,public SpriteRenderer mouthRenderer;
+LDFace.cs,37,,public Sprite[] mouthSprites;
+LDFace.cs,85,,public Expression expression = Expression.Normal;
+LDFace.cs,86,,public float expressionSeconds = 0.25f;
+LDFace.cs,91,,"public float squeeze, calm;"
+LDFace.cs,92,,"public float lid, smile, rightLid, rightSmile, lowerRaise;"
+LDFace.cs,93,,"public float browHeight, browInner, browArch;"
+LDFace.cs,94,,public Vector2 gaze;
+LDFace.cs,95,,public float iris;
+LDFace.cs,99,,public static float surpriseIris = 0.8f;
+LDFace.cs,133,,"public float lidAddL, lidAddR;"
+LDFace.cs,134,,"public float smileAdd, lowerRaiseAdd;"
+LDFace.cs,135,,public float irisSize = 1f;
+LDFace.cs,136,,public float surpriseIrisSize = 0.8f;
+LDFace.cs,137,,"public float browHeightAdd, browInnerAdd, browArchAdd;"
+LDFace.cs,138,,public Vector2 gaze;
+LDFace.cs,139,,public bool irisInWhite = true;
+LDFace.cs,140,,public float gazeLimit = 7f;
+LDFace.cs,141,,public bool followMouse = true;
+LDFace.cs,142,,public float mouseRange = 0.5f;
+LDFace.cs,143,,public float gazeSmooth = 0.12f;
+LDFace.cs,147,,public bool autoBlink = true;
+LDFace.cs,148,,"public Vector2 blinkInterval = new Vector2(2.5f, 6f);"
+LDFace.cs,149,,public float doubleBlinkChance = 0.15f;
+LDFace.cs,150,,"public float closeSeconds = 0.08f, openSeconds = 0.12f;"
+LDFace.cs,153,,public float lashThin = 0.45f;
+LDFace.cs,154,,"public Vector2 lashTrim = new Vector2(5, 11);"
+LDFace.cs,155,,public float lowerRaiseRate = 0.35f;
+LDFace.cs,156,,public float smileLift = .15f;
+LDFace.cs,157,,public float creaseFollow = 0.5f;
+LDForearm.cs,13,呼吸の振れ幅（度）,public float breathDegrees = DefaultDegrees;
+LDForearm.cs,15,呼吸のばらつき,public float breathNoise = DefaultNoise;
+LDForearm.cs,17,体の傾きへの追従,public float leanFollow = DefaultFollow;
+LDForearm.cs,19,角度の上限（度）,public float limit = DefaultDegrees;
+LDForearm.cs,21,左右の向き,public float side = 1f;
+LDForearm.cs,23,手動で角度を固定,public bool manual;
+LDForearm.cs,24,手動の角度（度）,public float angleDegrees;
+LDLabel.cs,2,日本語の名前,public float x;
+LDLabel.cs,3,日本語の名前,public float y;   … スライダーで出す(Range の代わり)
+LDLabel.cs,10,,"public readonly string label; public readonly float min, max; public readonly bool slider;"
+LDPoke.cs,10,つまむ(オン/オフ),public bool on = true;
+LDPoke.cs,11,髪の強さ,public float hairGain = 120f;
+LDPoke.cs,12,揺れもの(スカート・ネクタイ)の強さ,public float swayGain = 400f;
+LDPoke.cs,13,胸の強さ,public float chestGain = 12f;
+LDPoke.cs,14,つまめる範囲の広さ(絵の単位。1=100px)。近いほど強く、遠いほど弱く揺れる,public float reach = 0.5f;
+LDPoke.cs,15,網目の布(スカートなど)をつまんで持ち上げる,public bool pinchCloth = true;
+LDPoke.cs,16,網目の布をつまめる距離(絵の単位。1=100px),public float pinchReach = 0.3f;
+LDPoke.cs,17,ポインターを出す,public bool showPointer = true;
+LDPoke.cs,18,ポインターの色,"public Color pointerColor = new Color(1f, 0.35f, 0.3f, 0.9f);"
+LDShadow.cs,13,影を受ける物(この形の中だけに出る),public SpriteRenderer receiver;
+LDShadow.cs,14,影の濃さ(1=元の絵どおり),public float strength = 1f;
+LDShadow.cs,15,影を出す,public bool show = true;
+LDSwayBend.cs,12,根元の目印,public Transform anchor;
+LDSwayBend.cs,13,揺れる長さ(根元から先まで。0=絵の下の端まで),public float length = 0f;
+LDSwayBend.cs,15,揺れの大きさ(1=標準。大きいほど大胆),public float strength = 1f;
+LDSwayBend.cs,16,揺れの速さ(1=標準),public float speed = 1f;
+LDSwayBend.cs,17,やわらかさ(1=標準。0=板のよう / 大きいほど布・毛先のように先が遅れてしなる),public float softness = 1f;
+LDSwayBend.cs,18,まねする相手(同じ揺れをする。スカートの内側の影など),public LDSwayBend copyFrom;
+LDSwayBend.cs,21,何もしなくても揺れる角度(度),public float idleDeg = 1.5f;
+LDSwayBend.cs,22,ゆれの周期(秒),public float idleSeconds = 3.2f;
+LDSwayBend.cs,23,体の傾きで下に垂れる割合(0〜1),public float gravityFollow = 0.7f;
+LDSwayBend.cs,24,体の動きの反動の強さ,public float inertia = 40f;
+LDSwayBend.cs,25,最大の角度(度),public float maxDeg = 12f;
+LDSwayBend.cs,28,ばねの強さ(大=すぐ戻る),public float stiffness = 40f;
+LDSwayBend.cs,29,止まりやすさ(大=すぐ止まる),public float damping = 6f;
+LDSwayBend.cs,32,曲がりのカーブ(1=まっすぐ回る / 大=先だけ曲がる),public float curve = 1.6f;
+LDSwayBend.cs,33,裾の広がり(揺れた側に、裾が少し広がる),public float flare = 0.15f;
+LDSwayBend.cs,34,回す割合(0=横にずれるだけ / 1=根元のまわりに回す。髪は0:幅の広い束が斜めに傾かない),public float twist = 0.3f;
+LDSwayBend.cs,35,網の細かさ,public int grid = 24;
+LDSwayBend.cs,36,しなりの節の数(多いほど、なめらかにしなる),public int segments = 4;
+LDSwayBend.cs,37,タイミングのずれ(秒),public float phase = 0f;
+LDSwayBend.cs,41,,public float[] seg; float[] segV;
+LDSwayBend.cs,42,,"public float usedLen; float minY, maxY;"
+LDSwayFollow.cs,13,まねする本体(スカートなど),public SpriteRenderer source;
+LDSwayFollow.cs,14,つまめる布について行く時の網の細かさ(画素。小さいほど裾の折れ目に正確),public float meshClothCellPx = 7f;
+HairWeights.cs,12,,public bool HasPaint => columns > 0 && rows > 0 && paint != null &&
+LDAutoRigData.cs,24,,public int width;
+LDAutoRigData.cs,25,,public int height;
+LDAutoRigData.cs,26,,public string sha256;
+LDAutoRigData.cs,27,,public long alphaHash;
+LDAutoRigData.cs,28,,public float alphaThreshold;
+LDAutoRigData.cs,34,,public const int SupportedVersion = 1;
+LDAutoRigData.cs,36,,public int schemaVersion;
+LDAutoRigData.cs,37,,public string part;
+LDAutoRigData.cs,38,,public string kind;
+LDAutoRigData.cs,39,,public LDAutoRigImage image;
+LDAutoRigData.cs,40,,public string coordinate;
+LDAutoRigData.cs,41,,public string status;
+LDAutoRigData.cs,42,,public string[] warnings;
+LDAutoRigData.cs,43,,public float length;
+LDAutoRigData.cs,44,,public float fixedLength;
+LDAutoRigData.cs,45,,public string fixedSource;
+LDAutoRigData.cs,46,,public float[] root;
+LDAutoRigData.cs,47,,public float[] tip;
+LDAutoRigData.cs,48,,public float[] nodes;
+LDAutoRigData.cs,49,,public float[] nodeS;
+LDAutoRigData.cs,50,,public float[] centerline;
+LDAutoRigData.cs,51,,public float[] centerS;
+LDAutoRigData.cs,52,,public float[] halfLeft;
+LDAutoRigData.cs,53,,public float[] halfRight;
+LDAutoRigData.cs,55,,public class Branch { public float[] points; }
+LDAutoRigData.cs,56,,public class Bundle { public LDAutoRigData[] parts; }
+LDAutoRigData.cs,57,,public Branch[] paths;
+LDAutoRigData.cs,58,,"public float[] weights, pins, fadeEnd;"
+LDAutoRigData.cs,59,,"public int weightWidth, weightHeight;"
+LDAutoRigData.cs,60,,"public float gain, frequency, damping, phase;"
+LDAutoRigData.cs,128,,"public bool IsCloth => kind == ""hanging"" || kind == ""flared_cloth"" || kind == ""shoulder_cloth"";"
+LDMeshCloth.cs,34,,public const int SupportedVersion = 1;
+LDMeshCloth.cs,36,,public int schemaVersion;
+LDMeshCloth.cs,37,,public string part;
+LDMeshCloth.cs,38,,public string kind;
+LDMeshCloth.cs,39,,public LDAutoRigImage image;
+LDMeshCloth.cs,40,,public string coordinate;
+LDMeshCloth.cs,41,,public string status;
+LDMeshCloth.cs,42,,public string[] warnings;
+LDMeshCloth.cs,43,,public float centerX;
+LDMeshCloth.cs,44,,public int[] fixedCounts;
+LDMeshCloth.cs,45,,public float[] fixedPoints;
+LDMeshCloth.cs,46,,public string tieTo;
+LDMeshCloth.cs,47,,public float tieShare;
+LDMeshCloth.cs,111,固定線のデータ(Layout/autocloth_部品名.json),public TextAsset data;
+LDMeshCloth.cs,114,網の横の分け数,public int gridColumns = 16;
+LDMeshCloth.cs,115,網の縦の分け数,public int gridRows = 14;
+LDMeshCloth.cs,116,不透明とみなす境目,public float alphaThreshold = 0.1f;
+LDMeshCloth.cs,117,小さい絵のかたまりとみなす割合(これより小さいかたまりは、かたまりとして数えない),public float minPartShare = 0.02f;
+LDMeshCloth.cs,120,重さ(下へ引く強さ。100px = 1 の単位/秒²),public float gravity = 25f;
+LDMeshCloth.cs,121,風の強さ(横へ押す強さ。0 = 風なし),public float wind = 2f;
+LDMeshCloth.cs,122,風の移り変わりの速さ(1 = ふつう),public float windSpeed = 1f;
+LDMeshCloth.cs,123,風の波の細かさ(絵の幅にいくつ波があるか),public float windWave = 1.5f;
+LDMeshCloth.cs,124,体の動きの伝わり方(1 = 物理どおり / 0 = 体にぴったりついて行く),public float motionGain = 1f;
+LDMeshCloth.cs,125,空気の抵抗(大きいほど、ふわっと・すぐ止まる),public float airDrag = 2.5f;
+LDMeshCloth.cs,128,縦横の伸びにくさ(1 = 伸びない),public float stretch = 1f;
+LDMeshCloth.cs,129,ななめの伸びにくさ,public float shear = 0.5f;
+LDMeshCloth.cs,130,1 つとばしの伸びにくさ(折れ目の付きにくさ),public float bend = 0.08f;
+LDMeshCloth.cs,131,固定点からの引きひも(1 = 元の距離より遠くへ垂れない / 0 = 使わない),public float tether = 1f;
+LDMeshCloth.cs,134,元の形へ戻る速さ(秒。0 = 戻さない),public float restoreSeconds = 1f;
+LDMeshCloth.cs,135,戻るときの止まり方(1 以上 = 行き過ぎない。プリンのように揺れない),public float restoreDamping = 1.2f;
+LDMeshCloth.cs,136,止まったとみなす速さ,public float quietSpeed = 0.05f;
+LDMeshCloth.cs,137,止まったとみなすまでの時間(秒),public float quietSeconds = 0.3f;
+LDMeshCloth.cs,138,止まった後、描いた形へすべって戻る速さ(秒),public float snapSeconds = 0.4f;
+LDMeshCloth.cs,141,つまんだ時に一緒に上がる横の広さ(絵の幅に対する割合。上の布へは、なだらかに縮めて配る),public float grabRadius = 0.4f;
+LDMeshCloth.cs,142,つまんだ時の形へ寄せる強さ(大きいほど形が固い / 小さいほど布まかせ),public float liftFollow = 0.1f;
+LDMeshCloth.cs,143,固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合),public float pinFade = 0.06f;
+LDMeshCloth.cs,144,作った直後に重さで落ち着かせる時間(秒),public float settleSeconds = 2f;
+LDMeshCloth.cs,147,前の布(この布が脚の奥の後ろの布のとき。横の端をこの布の動きに合わせる。空 = ふつうの布),public LDMeshCloth frontCloth;
+LDMeshCloth.cs,148,横の端を前の布に合わせる幅(その行の布の幅に対する割合。変えたら Play し直す),public float tieShare = 0.18f;
+LDMeshCloth.cs,151,1 フレームを何回に分けて計算するか,public int substeps = 10;
+LDMeshCloth.cs,152,つなぎを直すくり返し回数,public int iterations = 6;
+LDMeshCloth.cs,153,直しの強め(1〜1.9),public float relax = 1.5f;
+LDMeshCloth.cs,154,点の速さの上限(暴れ防止),public float maxSpeed = 40f;
+LDMeshCloth.cs,155,網をシーンビューに出す,public bool showMesh = false;
+LDMeshCloth.cs,157,,"public string status = """";"
+OpenekoCloth.cs,20,,public float stretchResist = 0.9f;
+OpenekoCloth.cs,21,,public float sideLink = 0.6f;
+OpenekoCloth.cs,22,,public float bendResist = 0.3f;
+OpenekoCloth.cs,23,,public float breezeWave = 1.5f;
+OpenekoCloth.cs,24,,public int gridColumns = 12;
+OpenekoCloth.cs,25,,public int gridRows = 12;
+OpenekoCloth.cs,26,,public int iterations = 4;
+OpenekoCloth.cs,28,,public static readonly string[] PresetNames =
+OpenekoCloth.cs,34,,public static readonly string[] PresetNotes =
+OpenekoCloth.cs,119,,public OpenekoClothProfile profile;
+OpenekoCloth.cs,120,,public OpenekoClothSettings settings = new OpenekoClothSettings();
+OpenekoCloth.cs,121,,"public string presetLabel = """";"
+OpenekoCloth.cs,125,,"public int a, b; public byte kind; }"
+OpenekoCloth.cs,135,,public TextAsset autoRig;
+OpenekoCloth.cs,138,,public bool UsingAutoRig => built && rigMobility != null;
+OpenekoClothProfile.cs,15,,public OpenekoClothSettings settings = new OpenekoClothSettings();
+OpenekoClothProfile.cs,16,,"public string memo = """";"
+OpenekoHair.cs,18,,public float bend = 0.35f;
+OpenekoHair.cs,19,,public int strands = 1;
+OpenekoHair.cs,20,,public int jointsPerStrand = 6;
+OpenekoHair.cs,21,,public float variation = 0.3f;
+OpenekoHair.cs,22,,public int gridColumns = 8;
+OpenekoHair.cs,23,,public int gridRows = 16;
+OpenekoHair.cs,24,,public int seed = 1;
+OpenekoHair.cs,26,,public static readonly string[] PresetNames =
+OpenekoHair.cs,31,,public static readonly string[] PresetNotes =
+OpenekoHair.cs,107,,public OpenekoHairProfile profile;
+OpenekoHair.cs,108,,public OpenekoHairSettings settings = new OpenekoHairSettings();
+OpenekoHair.cs,109,,"public string presetLabel = """";"
+OpenekoHair.cs,113,,public HairWeights weights = new HairWeights();
+OpenekoHair.cs,116,,public TextAsset autoRig;
+OpenekoHair.cs,121,,public int AutoBranchCount => branchWeights == null ? 0 : S;
+OpenekoHairProfile.cs,14,,public OpenekoHairSettings settings = new OpenekoHairSettings();
+OpenekoHairProfile.cs,15,,"public string memo = """";"
+OpenekoSwayCore.cs,25,,public SwayRootSide rootSide = SwayRootSide.Top;
+OpenekoSwayCore.cs,26,,public bool autoDetectRoot = true;
+OpenekoSwayCore.cs,27,,public float pinnedRange = 0.08f;
+OpenekoSwayCore.cs,28,,public float pinnedFade = 0.15f;
+OpenekoSwayCore.cs,29,,public AnimationCurve softnessCurve = DefaultCurve();
+OpenekoSwayCore.cs,30,,public float rootHardness = 4f;
+OpenekoSwayCore.cs,33,,public float strength = 1f;
+OpenekoSwayCore.cs,34,,public float stiffness = 0.45f;
+OpenekoSwayCore.cs,35,,public float motionGain = 2f;
+OpenekoSwayCore.cs,36,,public float damping = 0.3f;
+OpenekoSwayCore.cs,37,,public float droop = 0.5f;
+OpenekoSwayCore.cs,38,,public float breeze = 0.02f;
+OpenekoSwayCore.cs,41,,public float tipBounce = 0.3f;
+OpenekoSwayCore.cs,42,,public float airDrag = 0.2f;
+OpenekoSwayCore.cs,43,,public float maxSwing = 0.3f;
+OpenekoSwayCore.cs,44,,public float breezeSpeed = 0.4f;
+OpenekoSwayCore.cs,47,,public float alphaThreshold = 0.1f;
+OpenekoSwayCore.cs,94,,public const float MaxHz = 15f;
+OpenekoSwayCore.cs,147,,"public int cols, rows;"
+OpenekoSwayCore.cs,148,,public Vector3[] rest;
+OpenekoSwayCore.cs,149,,public Vector3[] deformed;
+OpenekoSwayCore.cs,150,,public float[] along;
+OpenekoSwayCore.cs,151,,public float[] across;
+OpenekoSwayCore.cs,152,,"public float[] lineRootPx, lineTipPx;"
+OpenekoSwayCore.cs,153,,public int lineCount;
+OpenekoSwayCore.cs,154,,"public float lenAlongPx, lenAcrossPx;"
+OpenekoSwayCore.cs,155,,"public float acrossMin = 0f, acrossMax = 1f;"
+OpenekoSwayCore.cs,156,,public float lengthLocal = 1f;
+OpenekoSwayCore.cs,157,,public float widthLocal = 1f;
+OpenekoSwayCore.cs,158,,public bool usedAlpha;
+OpenekoSwayCore.cs,159,,public bool alongIsRows;
+OpenekoSwayCore.cs,160,,"public Vector2 alongDirLocal, acrossDirLocal;"
+OpenekoSwayCore.cs,161,,public Vector2 rootCenterLocal;
+OpenekoSwayCore.cs,162,,public string warning;
+OpenekoSwayCore.cs,172,,public Mesh mesh;
+OpenekoSwayCore.cs,354,,public int[] Triangles => pendingTris;
+SwayGizmos.cs,13,,"public static readonly Color Hard = new Color(0.2f, 0.55f, 1f, 1f);"
+SwayGizmos.cs,14,,"public static readonly Color Soft = new Color(1f, 0.3f, 0.2f, 1f);"
+SwayGizmos.cs,15,,"public static readonly Color Pinned = new Color(1f, 1f, 1f, 0.9f);"
+SwayGizmos.cs,16,,"public static readonly Color RootLine = new Color(0.2f, 1f, 0.4f, 1f);"
+SwayGizmos.cs,17,,"public static readonly Color Spine = new Color(1f, 0.85f, 0.2f, 1f);"
+SwayGizmos.cs,27,,public int key; public SwaySpriteMesh sm; }

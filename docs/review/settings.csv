@@ -1,0 +1,270 @@
+﻿ID,設定,値
+Alice,format,"""v2"""
+Alice,normalize,true
+Alice,face_sheet,true
+Alice,side_hair,true
+Alice,side_split_at,"""cheek"""
+Alice,white_cape,true
+Alice,fill_chest,false
+Alice,human_ears,true
+Alice,chest_mark,true
+Alice,hair_shadow,0.22
+Alice,green_in_character,false
+Alice,accessories,"[{""id"": ""A1"", ""part"": ""acc"", ""pair"": false, ""label"": ""赤いカチューシャ""}]"
+Alice,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""首元の赤いリボン""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""腰の帯より下の青いスカート""}]"
+Aya,format,"""v2"""
+Aya,h01_back,true
+Aya,normalize,true
+Aya,green_in_character,false
+Aya,side_hair,true
+Aya,human_ears,true
+Aya,chest_mark,false
+Aya,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Aya,accessories,"[{""id"": ""A1"", ""label"": ""頭襟"", ""part"": ""acc"", ""pair"": false, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""翼"", ""part"": ""wings"", ""pair"": false, ""sheet_right"": true}]"
+Aya,sway,"[{""id"": ""S1"", ""label"": ""赤い胸リボン"", ""part"": ""tie""}, {""id"": ""S2"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Aya,keep_r00_angle,true
+Aya,separate_sway,true
+Aya,separate_accessories,false
+Aya,cloth_sheet,true
+Aya,five_images,true
+Aya,legacy_five,true
+Chen,format,"""v2"""
+Chen,h01_back,true
+Chen,normalize,true
+Chen,green_in_character,false
+Chen,side_hair,true
+Chen,human_ears,true
+Chen,chest_mark,false
+Chen,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Chen,accessories,"[{""id"": ""A1"", ""label"": ""帽子"", ""part"": ""hat"", ""pair"": false, ""on_sheet"": true, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""猫耳"", ""part"": ""ear"", ""pair"": true, ""kind"": ""kemomimi"", ""sheet_right"": true}, {""id"": ""A3"", ""label"": ""尻尾"", ""part"": ""tails"", ""pair"": false, ""sheet_right"": true}]"
+Chen,sway,"[{""id"": ""S1"", ""label"": ""胸の白い蝶結び"", ""part"": ""tie""}, {""id"": ""S2"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Chen,keep_r00_angle,false
+Chen,separate_sway,true
+Chen,separate_accessories,true
+Chen,cloth_sheet,true
+Chen,five_images,true
+Chen,legacy_five,true
+Cirno,format,"""v2"""
+Cirno,h01_back,true
+Cirno,normalize,true
+Cirno,green_in_character,false
+Cirno,side_hair,true
+Cirno,human_ears,true
+Cirno,chest_mark,false
+Cirno,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Cirno,accessories,"[{""id"": ""A1"", ""label"": ""頭のリボン"", ""part"": ""acc"", ""pair"": false, ""on_sheet"": true, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""氷の羽"", ""part"": ""wings"", ""pair"": false, ""sheet_right"": true}]"
+Cirno,sway,"[{""id"": ""S1"", ""label"": ""胸のリボン"", ""part"": ""tie""}, {""id"": ""S2"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Cirno,keep_r00_angle,true
+Cirno,separate_sway,true
+Cirno,separate_accessories,true
+Cirno,cloth_sheet,true
+Cirno,five_images,true
+Cirno,legacy_five,true
+Flandre,format,"""v2"""
+Flandre,h01_back,true
+Flandre,normalize,true
+Flandre,green_in_character,false
+Flandre,side_hair,true
+Flandre,human_ears,true
+Flandre,chest_mark,false
+Flandre,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Flandre,accessories,"[{""id"": ""A1"", ""label"": ""帽子"", ""part"": ""hat"", ""pair"": false, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""翼"", ""part"": ""wings"", ""pair"": false, ""sheet_right"": true}]"
+Flandre,sway,"[{""id"": ""S1"", ""label"": ""黄色いタイ"", ""part"": ""tie""}, {""id"": ""S2"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Flandre,keep_r00_angle,true
+Flandre,separate_sway,true
+Flandre,separate_accessories,false
+Flandre,cloth_sheet,true
+Flandre,five_images,true
+Flandre,legacy_five,true
+Koishi,format,"""v2"""
+Koishi,h01_back,true
+Koishi,normalize,true
+Koishi,green_in_character,true
+Koishi,side_hair,true
+Koishi,human_ears,true
+Koishi,chest_mark,false
+Koishi,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Koishi,accessories,"[{""id"": ""A1"", ""label"": ""帽子"", ""part"": ""hat"", ""pair"": false, ""on_sheet"": true, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""第三の目とコード"", ""part"": ""third_eye"", ""pair"": false, ""sheet_right"": true}]"
+Koishi,sway,"[{""id"": ""S1"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Koishi,keep_r00_angle,false
+Koishi,separate_sway,true
+Koishi,separate_accessories,true
+Koishi,cloth_sheet,true
+Koishi,five_images,true
+Koishi,legacy_five,true
+Kokoro,format,"""v2"""
+Kokoro,h01_back,true
+Kokoro,normalize,true
+Kokoro,green_in_character,false
+Kokoro,side_hair,true
+Kokoro,human_ears,true
+Kokoro,chest_mark,false
+Kokoro,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Kokoro,accessories,"[{""id"": ""A1"", ""label"": ""頭の面"", ""part"": ""head_mask"", ""pair"": false, ""on_sheet"": true, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""浮く面"", ""part"": ""floating_masks"", ""pair"": false, ""sheet_right"": true}]"
+Kokoro,sway,"[{""id"": ""S1"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Kokoro,keep_r00_angle,false
+Kokoro,separate_sway,true
+Kokoro,separate_accessories,true
+Kokoro,cloth_sheet,true
+Kokoro,five_images,true
+Kokoro,legacy_five,true
+Marisa,format,"""v2"""
+Marisa,normalize,true
+Marisa,face_sheet,true
+Marisa,side_hair,true
+Marisa,human_ears,true
+Marisa,chest_mark,true
+Marisa,hair_shadow,0.22
+Marisa,green_in_character,false
+Marisa,accessories,"[{""id"": ""A1"", ""part"": ""hat"", ""label"": ""帽子"", ""pair"": false}]"
+Marisa,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""胸元のリボン""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""スカートとエプロン""}]"
+Marisa,osage,"[{""label"": ""三つ編み"", ""side"": ""R"", ""desc"": ""画面右側の、白いリボンで結んだ三つ編み""}]"
+Meiling,format,"""v2"""
+Meiling,normalize,true
+Meiling,face_sheet,true
+Meiling,side_hair,true
+Meiling,human_ears,true
+Meiling,chest_mark,true
+Meiling,hair_shadow,0.22
+Meiling,green_in_character,true
+Meiling,accessories,"[{""id"": ""A1"", ""part"": ""hat"", ""pair"": false, ""label"": ""星付きの中華帽""}]"
+Meiling,sway,"[{""id"": ""S1"", ""part"": ""skirt"", ""label"": ""腰帯より下の緑のスカート"", ""slit"": true}]"
+Meiling,h01_back,true
+Mokou,format,"""v2"""
+Mokou,normalize,true
+Mokou,face_sheet,true
+Mokou,side_hair,true
+Mokou,human_ears,true
+Mokou,chest_mark,true
+Mokou,hair_shadow,0.22
+Mokou,green_in_character,false
+Mokou,accessories,"[{""id"": ""A1"", ""part"": ""acc"", ""pair"": false, ""label"": ""頭頂の大きな赤いリボン""}]"
+Mokou,sway,[]
+Mokou,h01_back,true
+Openeko,side_hair,true
+Openeko,human_ears,true
+Openeko,accessories,"[{""id"": ""A1"", ""part"": ""ear"", ""label"": ""猫耳"", ""pair"": true, ""kind"": ""kemomimi""}, {""id"": ""A2"", ""part"": ""headset"", ""label"": ""ヘッドセット"", ""pair"": false}]"
+OpenekoFull,side_hair,true
+OpenekoFull,human_ears,true
+OpenekoFull,accessories,"[{""id"": ""A1"", ""part"": ""ear"", ""label"": ""猫耳"", ""pair"": true, ""kind"": ""kemomimi""}, {""id"": ""A2"", ""part"": ""headset"", ""label"": ""ヘッドセット"", ""pair"": false}]"
+OpenekoFull,face_sheet,true
+OpenekoFull,format,"""v2"""
+OpenekoFull,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""ネクタイ""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""スカート""}]"
+Patchouli,format,"""v2"""
+Patchouli,h01_back,true
+Patchouli,normalize,true
+Patchouli,green_in_character,false
+Patchouli,side_hair,true
+Patchouli,human_ears,true
+Patchouli,chest_mark,false
+Patchouli,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Patchouli,accessories,"[{""id"": ""A1"", ""label"": ""帽子"", ""part"": ""hat"", ""pair"": false, ""sheet_right"": false}]"
+Patchouli,sway,"[{""id"": ""S1"", ""label"": ""胸の黄色いリボン"", ""part"": ""tie""}, {""id"": ""S2"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Patchouli,keep_r00_angle,false
+Patchouli,separate_sway,true
+Patchouli,separate_accessories,false
+Patchouli,cloth_sheet,true
+Patchouli,five_images,true
+Patchouli,legacy_five,true
+Reimu,format,"""v2"""
+Reimu,normalize,true
+Reimu,face_sheet,true
+Reimu,side_hair,true
+Reimu,human_ears,true
+Reimu,chest_mark,true
+Reimu,hair_shadow,0.22
+Reimu,green_in_character,false
+Reimu,accessories,"[{""id"": ""A1"", ""part"": ""acc"", ""label"": ""リボン"", ""pair"": false}]"
+Reimu,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""アスコットタイ""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""スカート""}]"
+Reimu_30deg,format,"""v2"""
+Reimu_30deg,h01_back,true
+Reimu_30deg,normalize,true
+Reimu_30deg,green_in_character,false
+Reimu_30deg,side_hair,true
+Reimu_30deg,human_ears,true
+Reimu_30deg,chest_mark,false
+Reimu_30deg,reference_r00,"""既存の博麗霊夢のR00をGeminiに添付し、R00カードの依頼文を貼ってください。戻った斜め立ち絵をこのカードに登録します。"""
+Reimu_30deg,accessories,"[{""id"": ""A1"", ""part"": ""acc"", ""label"": ""リボン"", ""pair"": false}]"
+Reimu_30deg,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""アスコットタイ""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""スカート""}]"
+Reimu_30deg,keep_r00_angle,true
+Reisen,format,"""v2"""
+Reisen,normalize,true
+Reisen,face_sheet,true
+Reisen,side_hair,true
+Reisen,human_ears,true
+Reisen,chest_mark,true
+Reisen,hair_shadow,0.22
+Reisen,green_in_character,false
+Reisen,accessories,"[{""id"": ""A1"", ""part"": ""ear"", ""pair"": true, ""label"": ""ウサギ耳"", ""kind"": ""kemomimi""}]"
+Reisen,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""赤いネクタイ""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""ピンクのプリーツスカート""}]"
+Remilia,format,"""v2"""
+Remilia,h01_back,true
+Remilia,normalize,true
+Remilia,green_in_character,false
+Remilia,side_hair,true
+Remilia,human_ears,true
+Remilia,chest_mark,false
+Remilia,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Remilia,accessories,"[{""id"": ""A1"", ""label"": ""帽子"", ""part"": ""hat"", ""pair"": false, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""翼"", ""part"": ""wings"", ""pair"": false, ""sheet_right"": true}]"
+Remilia,sway,"[{""id"": ""S1"", ""label"": ""赤いタイ"", ""part"": ""tie""}, {""id"": ""S2"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Remilia,keep_r00_angle,false
+Remilia,separate_sway,true
+Remilia,separate_accessories,false
+Remilia,cloth_sheet,true
+Remilia,five_images,true
+Remilia,legacy_five,true
+Sakuya,format,"""v2"""
+Sakuya,normalize,true
+Sakuya,face_sheet,true
+Sakuya,side_hair,true
+Sakuya,human_ears,true
+Sakuya,front_includes_back,true
+Sakuya,jaw_line_scale,0.7
+Sakuya,chest_mark,true
+Sakuya,hair_shadow,0.22
+Sakuya,green_in_character,true
+Sakuya,accessories,"[{""id"": ""A1"", ""part"": ""acc"", ""label"": ""ホワイトブリム"", ""pair"": false}]"
+Sakuya,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""リボンタイ""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""スカートとエプロン""}]"
+Sanae,format,"""v2"""
+Sanae,normalize,true
+Sanae,face_sheet,true
+Sanae,side_hair,true
+Sanae,human_ears,true
+Sanae,chest_mark,true
+Sanae,hair_shadow,0.22
+Sanae,green_in_character,true
+Sanae,accessories,"[{""id"": ""A1"", ""part"": ""acc"", ""pair"": false, ""label"": ""カエル型の髪留め""}]"
+Sanae,sway,"[{""id"": ""S1"", ""part"": ""tie"", ""label"": ""首元の青いリボン""}, {""id"": ""S2"", ""part"": ""skirt"", ""label"": ""青いスカート""}]"
+Sanae,h01_back,true
+Suika,format,"""v2"""
+Suika,h01_back,true
+Suika,normalize,true
+Suika,green_in_character,false
+Suika,side_hair,true
+Suika,human_ears,true
+Suika,chest_mark,false
+Suika,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Suika,accessories,"[{""id"": ""A1"", ""label"": ""角"", ""part"": ""horns"", ""pair"": false, ""on_sheet"": true, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""鎖と分銅"", ""part"": ""chains"", ""pair"": false, ""sheet_right"": true}]"
+Suika,sway,"[{""id"": ""S1"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Suika,keep_r00_angle,false
+Suika,separate_sway,true
+Suika,separate_accessories,true
+Suika,cloth_sheet,true
+Suika,five_images,true
+Suika,legacy_five,true
+Youmu,format,"""v2"""
+Youmu,h01_back,true
+Youmu,normalize,true
+Youmu,green_in_character,false
+Youmu,side_hair,true
+Youmu,human_ears,true
+Youmu,chest_mark,false
+Youmu,reference_r00,"""手元の参考絵をGeminiに添付。最初にR00だけを確認するか、全画像を一括で依頼できます。"""
+Youmu,accessories,"[{""id"": ""A1"", ""label"": ""カチューシャ"", ""part"": ""acc"", ""pair"": false, ""on_sheet"": true, ""sheet_right"": false}, {""id"": ""A2"", ""label"": ""半霊"", ""part"": ""phantom"", ""pair"": false, ""sheet_right"": true}, {""id"": ""A3"", ""label"": ""刀"", ""part"": ""swords"", ""pair"": false, ""sheet_right"": true}]"
+Youmu,sway,"[{""id"": ""S1"", ""label"": ""襟元のタイ"", ""part"": ""tie""}, {""id"": ""S2"", ""label"": ""スカート"", ""part"": ""skirt""}]"
+Youmu,keep_r00_angle,false
+Youmu,separate_sway,true
+Youmu,separate_accessories,true
+Youmu,cloth_sheet,true
+Youmu,five_images,true
+Youmu,legacy_five,true
