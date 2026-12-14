@@ -631,7 +631,8 @@ def cmd_build(cdir):
         thin8 = np.maximum.reduce([L.thin_line_alpha(f, W, H, lc) for f in ([P(face4,'R08.png')] if face4 else rawf(cdir, 'R08'))])
         thin9 = np.maximum.reduce([L.thin_line_alpha(f, W, H, lc) for f in ([P(face4,'R09.png')] if face4 else rawf(cdir, 'R09'))]) if brow_all is not None else None
         crease_extra = {}
-        for side, (ir, la) in zip('LR', zip(L.split_lr(iris, cx), L.split_lr(lash_all, cx))):
+        eye_irises = L.split_lr(iris, cx)
+        for side, (ir, la) in zip('LR', zip(eye_irises, L.split_lr(lash_all, cx))):
             X = np.arange(W)[None, :]; sm = (X < cx) if side == 'L' else (X >= cx)
             up, lo = L.split_lashes(la, thin8 * sm)
             if up is None or ir is None or up[..., 3].max() < .2:
@@ -665,6 +666,15 @@ def cmd_build(cdir):
                     if sc_ > best_[0] * 1.02: best_ = max(best_, (sc_, dy_))
                 if best_[1]:
                     lo = np.roll(lo, best_[1], 0); log.setdefault('下まぶたの線を合わせた', {})[side] = best_[1]
+            if spec.get('eye_anchor',True):
+                import ldanchor
+                up,lo,ir,fit=ldanchor.place(ref,parts['face_base'][...,3],ir,
+                                           eye_irises[1 if side=='L' else 0],up,lo,side)
+                log.setdefault('まつ毛の配置',{})[side]=fit
+                if fit.get('detached'):
+                    problems.append('目 '+side+' のまつ毛と瞳の間隔を確認してください。瞳の位置は保持しました。')
+                if fit.get('status') or fit.get('upper',{}).get('status') in ('uncertain','oversize','empty'):
+                    problems.append('まつ毛 '+side+' の位置を特定できません。顔と瞳の位置を確認してください。元の配置を保持しました。')
             if face4:
                 white,info=ldeye4.auto_white(ref,up,ir,lo,nasal=1 if side=='L' else -1,profile='auto' if spec.get('white_region',True) else 'previous')
                 log['目の自動生成']['白目'][side]=info
