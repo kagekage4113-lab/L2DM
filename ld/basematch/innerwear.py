@@ -424,3 +424,77 @@ def run_char(body, upper_layers, leg_report, cfg, root=None):
         return {}, rep
     rep['採用'] = None
     return {f'innerwear_{k}': v for k, v in layers.items()}, rep
+
+
+# ---------------- C3: 色の変更(生地の色ひとつ) ----------------
+# Unity のシェーダー LD/InnerWear と同じ式(ld/unity/Shaders/LDInnerWear.shader)。ここは色見本と試験用。
+# 明るさ L = 0.299R + 0.587G + 0.114B。陰影 s = L / 生地の明るさ(生地の画素の 75% 点)。
+# 線: L が 生地の明るさ×LINE_HI より暗い所は元の絵を残し、×LINE_LO より暗ければ全部元の絵(間はなめらかに混ぜる)。
+# 影の割合 r = (1 − s) / 影の深さ(生地 0、一番濃い影(5% 点)1、光る所は負)。
+# 新しい明るさ = 基準 − r × 影の幅。影の幅 = max(色の明るさ × 影の深さ, MIN_SHADE)。基準 = max(色の明るさ, 影の幅 + FLOOR)。
+#   白など明るい色では 影の幅 = 色の明るさ × 影の深さ なので、元の陰影の比がそのまま残る(白なら元の絵と同じ明るさ)。
+#   黒など暗い色では、影の幅が MIN_SHADE より狭くならず、基準を影の幅ぶん持ち上げる(黒は濃い灰になる)ので、シワが消えない。
+# 色相と彩度は指定の色。透明度は元の絵のまま。
+LINE_LO, LINE_HI = .25, .5
+MIN_SHADE = .12      # 暗い色でも残す影の幅(明るさ)
+FLOOR = .02          # 一番濃い影の明るさの下限
+SHADE_PCT = 5          # 影の深さ: 線を除いた生地の陰影 s の、この % 点
+
+
+def color_params(rgba, mask=None):
+    """衣装の絵から、色を変える時の数値(Unity へ渡す)。mask: 生地の範囲(無ければ不透明の所全部)。"""
+    a = rgba[..., 3] > .5 if mask is None else (mask & (rgba[..., 3] > .5))
+    L = rgba[..., :3].astype(np.float32) @ np.array([.299, .587, .114], np.float32)
+    base = float(np.percentile(L[a], 75)) if a.any() else 1.
+    s = L[a] / max(base, 1e-3)
+    s = s[s > LINE_HI]
+    depth = float(np.clip(1 - np.percentile(s, SHADE_PCT), .05, .8)) if len(s) else .3
+    med = np.median(rgba[..., :3][a & (L > LINE_HI * base)], 0) if a.any() else np.ones(3)
+    return dict(生地の明るさ=round(base, 4), 線の暗さ_下=LINE_LO, 線の暗さ_上=LINE_HI, 影の深さ=round(depth, 4),
+                影の最小の幅=MIN_SHADE, 影の下限=FLOOR, 元の色='#%02X%02X%02X' % tuple(int(round(float(c) * 255)) for c in med))
+
+
+def hex_rgb(h):
+    h = h.lstrip('#'); return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)], np.float32)
+
+
+def _rgb2hsl(c):
+    mx, mn = float(c.max()), float(c.min()); l = (mx + mn) / 2
+    if mx - mn < 1e-6: return 0., 0., l
+    d = mx - mn; s = d / (2 - mx - mn) if l > .5 else d / (mx + mn)
+    r, g, b = c
+    h = ((g - b) / d + (6 if g < b else 0)) if mx == r else ((b - r) / d + 2 if mx == g else (r - g) / d + 4)
+    return h / 6, s, l
+
+
+def _hsl2rgb(h, s, l):
+    """h,s はひとつの値、l は配列。"""
+    q = np.where(l < .5, l * (1 + s), l + s - l * s); p = 2 * l - q
+    def ch(t):
+        t = t % 1.
+        return np.where(t < 1 / 6, p + (q - p) * 6 * t, np.where(t < .5, q, np.where(t < 2 / 3, p + (q - p) * (2 / 3 - t) * 6, p)))
+    return np.stack([ch(h + 1 / 3), ch(h), ch(h - 1 / 3)], -1)
+
+
+def recolor(rgba, params, color):
+    """生地の色を color('#RRGGBB')に変えた絵。線・陰影・透明度を残す。color=None は元の絵のまま。"""
+    if not color: return rgba.copy()
+    rgb = rgba[..., :3].astype(np.float32)
+    L = rgb @ np.array([.299, .587, .114], np.float32)
+    base = params['生地の明るさ']; s = L / max(base, 1e-3)
+    h, sat, lt = _rgb2hsl(hex_rgb(color))
+    d = max(params['影の深さ'], 1e-3); amp = max(lt * d, params['影の最小の幅']); b0 = max(lt, amp + params['影の下限'])
+    lo = np.clip(b0 - (1 - s) / d * amp, 0, 1)
+    new = _hsl2rgb(h, sat, lo)
+    w = np.clip((params['線の暗さ_上'] - s) / (params['線の暗さ_上'] - params['線の暗さ_下']), 0, 1)[..., None]
+    out = rgba.astype(np.float32).copy(); out[..., :3] = new * (1 - w) + rgb * w
+    return out
+
+
+def unity_color_info(garment_id, color=None, root=None):
+    """Unity の LDInnerWear に渡す数値(out/unity/Layout/innerwear_color.json)。キーは C# の JsonUtility で読める英字。
+    color: spec の innerWear.color。書いてあれば Unity で最初からその色にする(書いていなければ元の絵の色のまま)。"""
+    gm = {m['id']: m for m in registry.load_all('innerwear', root)[0]}[garment_id]
+    g = load_garment(gm); p = color_params(g['rgba'], g['body'] | g['deco'])
+    return dict(id=garment_id, baseLum=p['生地の明るさ'], lineLo=p['線の暗さ_下'], lineHi=p['線の暗さ_上'], depth=p['影の深さ'],
+                minShade=p['影の最小の幅'], floor=p['影の下限'], originalColor=p['元の色'], color=(color or ''))

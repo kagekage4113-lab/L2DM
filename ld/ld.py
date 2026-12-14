@@ -581,7 +581,10 @@ def cmd_build(cdir):
                     lay_iw, rep_iw = bm_iw.run_char(parts['body'], upper_, rep_, iwc)
                     bm_report.save(cdir, 'innerwear', rep_iw)
                     if iwc.get('mode') == 'auto':
-                        if 'innerwear' in lay_iw: parts['innerwear'] = lay_iw['innerwear']
+                        if 'innerwear' in lay_iw:
+                            parts['innerwear'] = lay_iw['innerwear']
+                            # Unity で色を変える時の数値(元の衣装の絵から測る)。色は Unity の LDInnerWear が持つ。絵には焼き込まない
+                            iw_color_ = bm_iw.unity_color_info(rep_iw['採用'], iwc.get('color'))
                     else:
                         bm_report.save_layers(cdir, 'innerwear', {k_[len('innerwear_'):]: v_ for k_, v_ in lay_iw.items()})
                     log['衣装'] = {k_: rep_iw.get(k_) for k_ in ('モード', '指定', '採用', '理由')}
@@ -1061,6 +1064,10 @@ def cmd_build(cdir):
     save_checks(out, ref, comp, hole, parts, mouth, eye, order, composite(skip=('mouth',)))
     L.save_rgba(comp, P(out, 'check_合成.png'))   # 原寸の重ねた結果(比較ツール tools/hair_compare.py が読む)
     export_unity(out, parts, mouth, eye, order, rig, W, H)
+    iwj = P(out, 'unity', 'Layout', 'innerwear_color.json')
+    if 'innerwear' in parts and 'iw_color_' in dir():
+        with open(iwj, 'w', encoding='utf-8') as f_: json.dump(iw_color_, f_, ensure_ascii=False, indent=1)
+    elif os.path.isfile(iwj): os.remove(iwj)
     from autorig.build import generate
     generate(out, spec, log, problems)
     # 今回の出力に無い旧レイヤーだけを除く。書き出しの途中で前回の髪を失わないようにする。
@@ -1253,6 +1260,9 @@ def cmd_install(cdir, project):
     for sub in ('Parts', 'Layout'):
         os.makedirs(P(dst, sub), exist_ok=True)
         for f in os.listdir(P(cdir, 'out', 'unity', sub)): shutil.copy(P(cdir, 'out', 'unity', sub, f), P(dst, sub, f))
+    # 衣装(インナー)を外した時、前の install で入れた衣装の絵と色の数値を残さない(Unity の「12 衣装の色」も配置で確かめる)
+    for sub, f in (('Parts', 'innerwear.png'), ('Layout', 'innerwear_color.json')):
+        if not os.path.isfile(P(cdir, 'out', 'unity', sub, f)) and os.path.isfile(P(dst, sub, f)): os.remove(P(dst, sub, f))
     print('コピーしました:', dst, '\nUnity で新規は「LD > 0 シーンを作る」の後、対象のシーンで「LD > 1〜11 一括セットアップ」を押してください。')
 
 if __name__ == '__main__':

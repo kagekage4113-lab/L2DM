@@ -147,6 +147,25 @@ try:
         check(f"輪郭だけの原型: 塗った脚の枠が 0〜高さ、股が輪郭の位置({Lt['top']}, {Lt['bottom']}, {Lt['crotch']:.1f})",
               Lt['top'] == 0 and Lt['bottom'] == IW.RASTER_H and abs(Lt['crotch'] - .12 * IW.RASTER_H) < 1.5)
 
+    # ---- 色の変更(生地の色ひとつ。線・陰影・透明度を残す)
+    yy, xx = np.mgrid[0:120, 0:160]
+    img = np.zeros((120, 160, 4), np.float32); img[..., 3] = 1; img[:, :10, 3] = 0           # 左は透明
+    shade = .95 - .25 * (xx / 160.)                                                          # 横に陰影
+    img[..., :3] = shade[..., None]; img[50:53, :, :3] = .1                                  # 3px の線
+    pc = IW.color_params(img)
+    check(f"色: 生地の明るさを測る({pc['生地の明るさ']})", .85 < pc['生地の明るさ'] < .96)
+    fab = (img[..., 3] > .5); fab[50:53] = False
+    L0 = img[..., :3] @ np.array([.299, .587, .114], np.float32)
+    for col in ('#FFFFFF', '#111111', '#D02030', '#2850C8'):
+        o = IW.recolor(img, pc, col); Lo = o[..., :3] @ np.array([.299, .587, .114], np.float32)
+        cr = np.corrcoef(L0[fab], Lo[fab])[0, 1]
+        ok = (np.array_equal(o[..., 3], img[..., 3]) and np.allclose(o[50:53, 10:, :3], img[50:53, 10:, :3], atol=1e-4)
+              and cr > .98 and (Lo[fab].max() - Lo[fab].min()) > .08)
+        check(f"色 {col}: 透明度と線はそのまま、陰影の向きが同じ(相関 {cr:.3f})、陰影の幅 {Lo[fab].max() - Lo[fab].min():.3f}", ok)
+    o = IW.recolor(img, pc, '#D02030'); h = o[60:110, 40:150, :3].mean((0, 1))
+    check('色: 赤を指定したら赤くなる', h[0] > h[1] + .2 and h[0] > h[2] + .2)
+    check('色: 色の指定が無ければ元の絵のまま', np.array_equal(IW.recolor(img, pc, None), img))
+
     # ---- 本物の原本があれば: 基準(P01 を L01 に描いた位置)と、自動の位置の差
     real = os.path.join(os.path.dirname(LD), 'LD_claude', 'BaseMatch_Duet')
     if os.path.isdir(os.path.join(real, 'LegBase', 'original')) and registry.load_all('innerwear')[0]:

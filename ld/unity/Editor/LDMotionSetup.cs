@@ -129,6 +129,8 @@ public static class LDMotionSetup
                     saved["hair/" + hair.name] = EditorJsonUtility.ToJson(hair);
                 foreach (var cloth in previous.GetComponentsInChildren<OpenekoCloth>(true))
                     saved["cloth/" + cloth.name] = EditorJsonUtility.ToJson(cloth);
+                foreach (var iw in previous.GetComponentsInChildren<LDInnerWear>(true))
+                    saved["innerwear/" + iw.garmentId] = EditorJsonUtility.ToJson(iw);   // 組み直しても衣装の色を残す(同じ衣装の時だけ)
             }
             if (!reuse) Apply(step, OpenekoBuildAvatar.BuildLDConfirmed);
             var avatar = GameObject.Find("Avatar_LD");
@@ -152,6 +154,13 @@ public static class LDMotionSetup
             Apply("9 つまむ", SetupPoke);
             Apply("10 ズーム", SetupZoom, Camera.main != null);
             Apply("11 影", SetupShadow, rig.shadows != null && rig.shadows.Length > 0);
+            Apply("12 衣装の色", LDInnerWearSetup.Setup, LDInnerWearSetup.Needed(avatar));
+            foreach (var iw in avatar.GetComponentsInChildren<LDInnerWear>(true))
+                if (saved.TryGetValue("innerwear/" + iw.garmentId, out var json))
+                {
+                    var keep = new LDInnerWear.Measured(iw);   // 数値は今の ld.py の値を使い、色だけ前のものにする
+                    EditorJsonUtility.FromJsonOverwrite(json, iw); keep.Restore(iw); iw.Apply();
+                }
             Selection.activeGameObject = avatar;
             EditorSceneManager.MarkSceneDirty(avatar.scene);
             Undo.CollapseUndoOperations(group);
