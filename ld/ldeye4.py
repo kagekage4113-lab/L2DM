@@ -36,7 +36,8 @@ FOLD = dict(band=(.05, .55),  # 二重を探す高さ: 上まつ毛の上の縁�
             min_len=.22, max_len=.95,   # 線の長さ(目幅に対する割合)
             max_thick=.75,              # 線の太さの上限(上まつ毛の厚みに対する割合)
             parallel=.35,               # 上まつ毛の上の縁との距離のばらつきの上限(平均距離に対する割合)
-            one_line=.10)               # 列ごとに2本以上・縦に長い所がこの割合を超えたら、二重ではない(髪の筋の交わりなど)
+            one_line=.10,               # 列ごとに2本以上・縦に長い所がこの割合を超えたら、二重ではない(髪の筋の交わりなど)
+            gap=.70)                    # 線とまつ毛の間に肌が見える列の割合の下限
 
 
 def settings(spec):
@@ -359,6 +360,33 @@ def auto_closed(lash, white, iris):
 
 
 # ------------------------------------------------------------------ 二重
+def _fold_trim(cm):
+    """二重の線を、まつ毛側の縁に沿ったなめらかな曲線(2次式)と、線の太さ(列ごとの太さの中央値)にそろえる。
+    曲線から外れた列や、上へ伸びる所(髪の筋が付いたかぎ形)は落とす。"""
+    cols = np.nonzero(cm.any(0))[0]
+    if len(cols) < 4: return cm
+    yb = np.array([np.nonzero(cm[:, x])[0].max() for x in cols], np.float64)
+    T = max(1, int(round(np.median([cm[:, x].sum() for x in cols]))))
+    keep = np.ones(len(cols), bool)
+    for _ in range(3):
+        c = np.polyfit(cols[keep], yb[keep], 2 if keep.sum() >= 6 else 1)
+        res = np.abs(yb - np.polyval(c, cols))
+        keep = res <= 1.5
+        if keep.sum() < 4: return cm
+    # 曲線からつながっている一番長い列の並びだけを残す
+    best, cur, bs = (0, 0), None, 0
+    for i_, k_ in enumerate(np.r_[keep, False]):
+        if k_ and cur is None: cur = i_
+        if not k_ and cur is not None:
+            if i_ - cur > bs: bs, best = i_ - cur, (cur, i_)
+            cur = None
+    out = np.zeros_like(cm); yc = np.polyval(c, cols)
+    for x, y in list(zip(cols, yc))[best[0]:best[1]]:
+        y1 = int(round(y)); y0 = y1 - T + 1
+        out[max(0, y0):y1 + 1, x] = cm[max(0, y0):y1 + 1, x] | True
+    return out
+
+
 def auto_fold(ref, lash, brow=None, line_color=None, hair=None):
     """R00 の上まつ毛の上に、まつ毛とほぼ平行な細い暗い線があれば二重として拾う。眉と前髪の線は拾わない。
     戻り値: (二重 RGBA or None, 記録)"""
@@ -397,6 +425,13 @@ def auto_fold(ref, lash, brow=None, line_color=None, hair=None):
             why.append('1本の線でない'); continue
         yy = np.array([np.nonzero(cm[:, x])[0].mean() for x in cols])
         dist = topi[cols] - yy
+        # 線とまつ毛の間に、肌(暗くない所)が少なくとも1行あること(まつ毛の上の縁や、まつ毛に付いた筋を二重にしない)
+        gap = 0
+        for x in cols:
+            yb = np.nonzero(cm[:, x])[0].max(); t_ = int(np.floor(topi[x]))
+            seg = np.arange(yb + 1, t_)
+            if len(seg) and ((bg[seg, x] - lum[seg, x] <= .05) & (lash[seg, x, 3] < .2)).any(): gap += 1
+        if gap < FOLD['gap'] * len(cols): why.append('まつ毛とくっついている'); continue
         if dist.mean() <= 0 or dist.std() > FOLD['parallel'] * dist.mean() + 1: why.append('まつ毛と平行でない'); continue
         # 眉の層の下の縁より下であること(眉がある時)
         sc = ww * (1 - dist.std() / max(1, dist.mean()))
@@ -404,6 +439,7 @@ def auto_fold(ref, lash, brow=None, line_color=None, hair=None):
     if best is None:
         return None, dict(理由='二重の線が見えない' + (f"(候補: {'、'.join(sorted(set(why)))})" if why else ''))
     _, cm, r = best
+    cm = _fold_trim(cm)
     lc = np.asarray(line_color if line_color is not None else np.median(ref.rgb[cm], 0), np.float32)
     out = np.zeros((H, W, 4), np.float32); out[..., :3] = np.median(ref.rgb[cm], 0)
     soft = cv2.dilate(cm.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
