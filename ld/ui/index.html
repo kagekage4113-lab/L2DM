@@ -79,7 +79,7 @@ pre{white-space:pre-wrap;background:#1f1d1b;color:#e9e4dc;border-radius:8px;padd
 <header>
   <h1>LD</h1><span class="sub">一枚絵から、動く立ち絵</span>
   <span style="flex:1"></span>
-  <a href="/tune" class="btn" title="顔・髪・部品の範囲を直し、枠割りシートを作る。組み立てた層を手で直す">範囲と補正</a>
+  <a id="tuneLink" href="/tune" class="btn" title="顔・髪・部品の範囲を直し、枠割りシートを作る。組み立てた層を手で直す">範囲と補正</a>
   <span id="hdr" class="row"></span>
 </header>
 <div class="wrap">
@@ -168,6 +168,7 @@ async function saveQuality(e){
 
 
 async function loadChars(){
+  $('#tuneLink').href=CUR ? '/tune?c='+encodeURIComponent(CUR) : '/tune';
   const j=await api('/api/chars');
   $('#chars').innerHTML=j.chars.map(c=>`<div class="c ${c.name===CUR?'on':''}" onclick="openChar('${c.name}')">${esc(c.display)}<small>${c.name}・${c.have}/${c.need}${c.built?'・作成済み':''}${c.review?'・要確認 '+c.review+'件':''}</small></div>`).join('')||'<div class="muted">まだありません</div>';
   return j;

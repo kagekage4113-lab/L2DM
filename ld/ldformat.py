@@ -1576,6 +1576,8 @@ def virtualize(cdir, spec, ref, strong, log, problems):
         eyes = None
         f01 = first('F01')
         ad = None
+        if spec.get('face_split') and L.raw_files(g, 'R08'):
+            problems.append('顔17枠: gemini に部品ごとの R08 があるので、そちらを使い、採用した枠割りの返りは使っていません。枠割りを使う時は R08〜R10 を gemini から外してください')
         if spec.get('face_split') and not L.raw_files(g, 'R08'):
             # 枠割りの顔シート(ldsplit): 画面で「採用」した候補だけを使う。検査しただけの返りや、作り直したひな形には左右されない
             import ldsplit

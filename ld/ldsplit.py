@@ -175,13 +175,13 @@ def prompt(lay, kind, display=''):
 
 
 # ---------------------------------------------------------------- 返ってきたシートを戻す
-def _key(img_rgb):
+def _key(img_rgb, strong=True):
     """緑を抜く(LD の通常の抜き方)。img_rgb: uint8
     一時ファイルは、呼ぶたびに別の一時フォルダー(OS の既定の場所)に作り、終わったら(失敗しても)消す。"""
     with tempfile.TemporaryDirectory(prefix='ldsplit_') as d:
         tmp = os.path.join(d, 'sheet.png')
         Image.fromarray(img_rgb).save(tmp)
-        return L.key(tmp, img_rgb.shape[1], img_rgb.shape[0], strong_despill=True)
+        return L.key(tmp, img_rgb.shape[1], img_rgb.shape[0], strong_despill=strong)
 
 
 def _refine(ref, layer, frame_w, scale):
@@ -234,7 +234,7 @@ def _same_as_template(raw, tmpl, frame):
     return corr > ADOPT['same_corr'] and abs(dg) < ADOPT['same_green'], round(corr, 3), round(dg, 3)
 
 
-def unpack(sheet_path, lay, ref, refine=True, template=None):
+def unpack(sheet_path, lay, ref, refine=True, template=None, strong=True):
     """戻り値: (層の辞書 id→RGBA(R00 の大きさ), 記録, 問題のリスト, 採用を止める理由のリスト)
     template: ひな形の画像(uint8 RGB)。渡すと、描き替えられていない枠を見つける。"""
     W, H = lay['size']
@@ -261,7 +261,7 @@ def unpack(sheet_path, lay, ref, refine=True, template=None):
             m = '未編集: 枠「' + '、'.join(same) + '」がひな形のままです'
             problems.append(m)
             if req: blocks.append('未編集の必須の枠: ' + '、'.join(req))
-    k = _key(raw); A = k[..., 3]
+    k = _key(raw, strong); A = k[..., 3]
     # 枠越え: どの枠にも入らない所(すき間)の絵
     inside = np.zeros((H, W), bool)
     for c in lay['cells']:
@@ -314,6 +314,25 @@ def unpack(sheet_path, lay, ref, refine=True, template=None):
         cells_log[c['id']] = rec
     log['枠ごと'] = cells_log
     return layers, log, problems, blocks
+
+
+def face_preview(layers):
+    """検査用に開眼と笑顔の口を選ぶ。組み立て用のレイヤーには触れない。"""
+    preview = {}
+    for part in ('white', 'iris', 'lash', 'fold', 'brow'):
+        for side in 'LR':
+            key = part + '_' + side
+            if key not in layers:
+                continue
+            x = layers[key]
+            white = layers.get('white_' + side)
+            if part == 'iris' and white is not None:
+                x = x.copy()
+                x[..., 3] *= white[..., 3]
+            preview[key] = x
+    if 'mouth_smile' in layers:
+        preview['mouth_smile'] = layers['mouth_smile']
+    return preview
 
 
 def overlay(ref, layers, path, alpha=.55):
@@ -486,6 +505,8 @@ def adopted(cdir, kind):
     rep['dir'] = d; rep['採用した時刻'] = a.get('at')
     lay = json.load(open(os.path.join(d, 'layout.json'), encoding='utf-8'))
     rep['R00が違う'] = ldregions.sha1(os.path.join(cdir, lay['ref_file'])) != lay.get('ref_sha1')
+    # gemini/ に部品ごとの R08(まつ毛)があると、組み立てはそちらを優先して採用中の顔シートを使わない(ldformat.virtualize)
+    rep['素材のR08が優先'] = kind == 'face' and bool(L.raw_files(os.path.join(cdir, 'gemini'), 'R08'))
     return rep
 
 
@@ -507,7 +528,13 @@ def inspect(cdir, kind, sheet_path, refine=True):
             m = '立ち絵(R00)がひな形を作った時と違います。ひな形を作り直してください'; rep['problems'].append(m); rep['blocks'].append(m)
         ref = L.Ref(ref_file)
         tmpl = np.array(Image.open(os.path.join(d, 'ひな形.png')).convert('RGB')) if os.path.exists(os.path.join(d, 'ひな形.png')) else None
-        layers, log, pr, bl = unpack(os.path.join(d, '返り' + ext), lay, ref, refine, tmpl)
+        # ld.py の組み立てと緑かぶり除去の設定を揃える。検査時に落ちた色は後から戻らない。
+        sp = os.path.join(cdir, 'spec.json')
+        strong = True
+        if kind == 'face' and os.path.isfile(sp):
+            with open(sp, encoding='utf-8') as f:
+                strong = not json.load(f).get('green_in_character', False)
+        layers, log, pr, bl = unpack(os.path.join(d, '返り' + ext), lay, ref, refine, tmpl, strong=strong)
         rep['problems'] += pr; rep['blocks'] += bl; rep['log'] = log
         parts = {}
         for n, x in layers.items():
@@ -517,7 +544,8 @@ def inspect(cdir, kind, sheet_path, refine=True):
             parts[n] = dict(file='layers/' + n + '.png', box=[int(v) for v in b] if b else None, required=cell.get('required', True))
         _write_json(os.path.join(d, 'parts.json'), dict(version=rep['version'], kind=kind, ref_sha1=lay.get('ref_sha1'), ref_size=lay['ref'], parts=parts,
                                                        note='部品IDごとの、R00 と同じ大きさの透明PNG。組み立てへの共通の入力'))
-        overlay(ref, layers, os.path.join(d, '_重ねた確認.png'))
+        preview = face_preview(layers) if kind == 'face' else layers
+        overlay(ref, preview, os.path.join(d, '_重ねた確認.png'))
         if kind == 'face':
             fb_ = face_check(layers, lay); rep['problems'] += fb_; rep['blocks'] += fb_
             rep['log']['書き出し'] = face_to_requests(layers, ref, os.path.join(d, 'requests'), lay)

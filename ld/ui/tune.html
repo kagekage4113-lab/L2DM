@@ -243,7 +243,7 @@ function candUrl(id,f){return fileUrl(`split/${KIND}/候補/${id}/${f}`)}
 function showState(s){
   const a=s.adopted;
   $('#adoptBox').innerHTML = a
-    ? `<div class="${a['R00が違う']?'prob':'ok'}">採用中: ${esc(a.id)}(${esc(a.version||'')}、${esc(a['採用した時刻']||'')})${a['R00が違う']?' 立ち絵が変わったので組み立てでは使われません':''}</div>
+    ? `<div class="${a['R00が違う']||a['素材のR08が優先']?'prob':'ok'}">採用中: ${esc(a.id)}(${esc(a.version||'')}、${esc(a['採用した時刻']||'')})${a['R00が違う']?' 立ち絵が変わったので組み立てでは使われません':''}${a['素材のR08が優先']?' gemini に部品ごとの R08 があるので、組み立てではそちらが使われます(R08〜R10 を外すと採用した返りを使います)':''}</div>
        ${KIND==='face'&&!s.face_split?'<div class="prob">spec の face_split が切れているので、組み立てでは使われていません</div>':''}
        <div class="row"><a href="${candUrl(a.id,'_重ねた確認.png')}" target="_blank"><button>重ねた確認を見る</button></a><button id="unad">採用をやめる</button></div>`
     : `<div class="muted">採用中の返りはありません${KIND==='face'?'(組み立ては従来の F01 を使います)':''}。</div>`;
