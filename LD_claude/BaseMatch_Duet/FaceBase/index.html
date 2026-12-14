@@ -1,0 +1,28 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Face Base｜輪郭比較</title>
+<style>
+body{background:#f5f4ef;color:#192e35;font:15px/1.6 system-ui;margin:4vw auto;padding:0 4vw;max-width:1040px}h1{margin:0}small{letter-spacing:.14em;color:#336e70}main{display:grid;grid-template-columns:4fr 5fr;gap:4vw}section{min-width:0}#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}a{color:inherit;text-decoration:none;font-size:13px}div.pic{position:relative;overflow:hidden;aspect-ratio:6/7;border-radius:10px;background:#00ff00}img{position:absolute}select{width:48%;padding:8px;border-radius:6px;font:inherit}input{width:82%;accent-color:#007568;vertical-align:middle}#stats{font-weight:bold;color:#00685b}#stage{margin:12px 0} @media(max-width:740px){main{display:block}#grid{grid-template-columns:repeat(3,1fr)}}
+</style><small>FACE BASE / 01–11</small><h1>輪郭の比較</h1><p>耳を含む幅と顎の下端を揃えて表示。番号は添付順、分類は仮です。</p>
+<main><section><select id="a" aria-label="A"></select> <select id="b" aria-label="B"></select><div class="pic" id="stage"></div>A <input type="range" aria-label="Bの不透明度" id="mix" value="50"> B<p id="stats"></p>重なりは両方に共通する面積を、どちらかに含まれる面積で割った値です。顎は下端から表示幅の20％分を比較します。</section>
+<section><div id="grid"></div><p>サムネイルを押すと原寸のJPEGを開きます。</p></section></main>
+<script>
+const [rows,pairs]=[[["FB01", "\u6b63\u9762A", "Gemini_Generated_Image_6olufg6olufg6olu.jpeg", 178, 424, 1374, 1306, "31b3f179b8695511e6dc0aa3e7c7a1635825ec9416faa1ac7dac078fbe5960cf"], ["FB02", "\u6b63\u9762B", "Gemini_Generated_Image_ig05c0ig05c0ig05.jpeg", 124, 403, 1482, 1371, "4b660d71542549b631b843e3c01aa503a307e9ad4c491e70c1faa88184305dd3"], ["FB03", "\u4e38\u984e", "Gemini_Generated_Image_reyenureyenureye.jpeg", 218, 250, 1296, 1167, "d460664f66e54c5d005f418e7661db15cb4410abff13919b4da496e7b471476c"], ["FB04", "\u9762\u9577", "Gemini_Generated_Image_r5krzsr5krzsr5kr.jpeg", 205, 280, 1323, 1454, "4f95f56dd7ed94ff455307066f2a251743c3ff84e87bd5124d2e4236006640cf"], ["FB05", "\u4e94\u89d2\u5f62", "Gemini_Generated_Image_nyzikhnyzikhnyzi.jpeg", 34, 302, 1663, 1507, "32e09b06e15ce32519ec6cde88aef33d8272420266902b16da2685bd548f2aff"], ["FB06", "\u6a2a\u5e83\u30fb\u77ed\u984e", "Gemini_Generated_Image_wal2oywal2oywal2.jpeg", 33, 34, 1664, 1466, "8cac7bd13ffa00eb59bbacde1650620767c42cb34f759a503c925d0155a4588d"], ["FB07", "\u4e0b\u81a8\u308c", "Gemini_Generated_Image_u4zg9du4zg9du4zg.jpeg", 125, 356, 1478, 1389, "d68fb64cab595287aef24e146bf9d7a8ce51664ec1c1dec5855828e8825b3a88"], ["FB08", "\u89d2\u984e", "Gemini_Generated_Image_rziqrorziqrorziq.jpeg", 34, 34, 1663, 1509, "da43d0b3f99927ebc919dab0fa1413608f9e83d6943c580eb64a4bee8bf30ed0"], ["FB09", "\u53f3\u5411\u304dA", "Gemini_Generated_Image_rhbl8orhbl8orhbl.jpeg", 120, 223, 1405, 1461, "690069b75edbfb70e2201fb9df26454eddde2b4787daf5d0a787e4ab052d7172"], ["FB10", "\u53f3\u5411\u304dB", "Gemini_Generated_Image_80fv4s80fv4s80fv.jpeg", 200, 411, 1315, 1365, "23bc2a4bf4f7ed47cea3c0996629e11770cd1f9cc8df38a6694247ebc19b8510"], ["FB11", "\u53f3\u5411\u304dC", "Gemini_Generated_Image_sek8npsek8npsek8.jpeg", 115, 357, 1483, 1566, "1d6c3b8042b84c64137c390f749458d063385a8562ff4d9b478fe3c4c56871c5"]], [[98.48, 9, 10, 97.57], [97.4, 5, 8, 86.13], [96.77, 3, 8, 96.5], [96.7, 10, 11, 96.27], [96.34, 3, 6, 94.41], [96.3, 2, 5, 94.27], [95.61, 9, 11, 94.15], [95.02, 3, 5, 85.53], [94.73, 2, 7, 76.46], [94.33, 2, 8, 81.2], [94.31, 1, 2, 91.59], [93.97, 7, 8, 90.09], [93.59, 6, 8, 91.72], [92.87, 5, 7, 81.09], [92.45, 1, 7, 70.04], [92.08, 3, 7, 92.97], [91.82, 5, 6, 80.91], [91.62, 2, 3, 80.63], [90.83, 1, 5, 86.35], [90.24, 6, 7, 96.44], [89.06, 1, 8, 74.38], [88.55, 2, 6, 76.28], [86.53, 1, 3, 73.86], [83.67, 1, 6, 69.87], [83.39, 4, 11, 58.17], [83.29, 4, 9, 61.36], [82.72, 4, 10, 60.11], [82.06, 1, 9, 61.89], [81.15, 1, 10, 60.65], [80.9, 7, 9, 67.9], [80.73, 1, 4, 97.27], [80.11, 7, 10, 66.74], [79.17, 2, 9, 62.53], [78.74, 1, 11, 58.72], [78.42, 2, 10, 61.33], [77.86, 7, 11, 65.15], [77.29, 8, 9, 65.19], [77.19, 5, 9, 63.63], [76.7, 2, 4, 91.44], [76.64, 8, 10, 63.94], [76.52, 5, 10, 62.43], [76.19, 2, 11, 59.45], [75.87, 3, 9, 66.71], [75.65, 4, 7, 70.29], [75.31, 3, 10, 65.49], [74.56, 8, 11, 62.03], [74.41, 5, 11, 60.56], [74.15, 6, 9, 66.63], [74.06, 4, 5, 86.59], [73.68, 6, 10, 65.46], [73.38, 3, 11, 63.61], [72.91, 4, 8, 74.66], [71.92, 6, 11, 63.65], [71.0, 3, 4, 74.14], [68.88, 4, 6, 70.14]]];
+const [a,b,mix,stage,grid,stats]=['a','b','mix','stage','grid','stats'].map(id=>document.getElementById(id));
+function photo([id,label,file,x,y,w,h]){
+ const img=new Image();img.src='original/'+id+'.jpeg';img.alt=id+' '+label;
+ img.style.cssText='width:'+172800/w+'%;left:'+(-100*x/w)+'%;bottom:'+(-100*(2304-y-h)*6/(7*w))+'%';return img;
+}
+rows.forEach((row,i)=>{
+ const title=row[0]+' '+row[1];
+ for(const sel of [a,b])sel.add(new Option(title,i));
+ const link=document.createElement('a'),box=document.createElement('div'),img=photo(row);
+ link.href=img.src;link.target='_blank';box.className='pic';box.append(img);link.append(box,title);grid.append(link);
+});
+function show(){
+ const i=+a.value,j=+b.value;
+ stage.replaceChildren(photo(rows[i]),photo(rows[j]));mix.oninput();
+ const p=pairs.find(r=>r[1]==Math.min(i,j)+1&&r[2]==Math.max(i,j)+1)||[100,0,0,100];
+ stats.textContent='全体 '+p[0]+'%　／　顎 '+p[3]+'%';
+}
+a.value=8;b.value=9;mix.oninput=()=>stage.lastChild.style.opacity=mix.value/100;
+a.onchange=b.onchange=show;show();
+</script></html>
