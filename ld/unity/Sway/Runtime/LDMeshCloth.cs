@@ -45,6 +45,21 @@ namespace Openeko
         public float[] fixedPoints;
         public string tieTo;       // 後ろの布のとき: 横の端をつなぐ前の布の部品名(無ければ空)
         public float tieShare;     // 横の端を前の布に合わせる幅(その行の布の幅に対する割合)
+        public string legSource;   // 脚との接触(試作): 脚の形をどこから取ったか(無ければ空)
+        public int[] legCounts;    // 脚ごとの行の数(画面左の脚から 2 本)
+        public float[] legPoints;  // 行ごとに y, 左の縁, 右の縁(画像 px、左上原点・下が +Y。y は小さい順)
+
+        /// <summary>脚の縁のデータが使えるか(使えなければ null。脚との接触はできない)。</summary>
+        public string CheckLegs()
+        {
+            if (legCounts == null || legPoints == null || legCounts.Length == 0) return "脚の縁のデータがありません";
+            if (legCounts.Length != 2) return "脚の縁が 2 本ではありません";
+            int total = 0;
+            foreach (int c in legCounts) { if (c < 2) return "脚の縁の点が足りません"; total += c; }
+            if (total * 3 != legPoints.Length) return "脚の縁の点の数が合いません";
+            foreach (float f in legPoints) if (float.IsNaN(f) || float.IsInfinity(f)) return "脚の縁に数でない値があります";
+            return null;
+        }
 
         public static LDMeshClothData Parse(TextAsset asset, out string reason)
         {
@@ -147,6 +162,17 @@ namespace Openeko
         [LDLabel("前の布(この布が脚の奥の後ろの布のとき。横の端をこの布の動きに合わせる。空 = ふつうの布)")] public LDMeshCloth frontCloth;
         [LDLabel("横の端を前の布に合わせる幅(その行の布の幅に対する割合。変えたら Play し直す)", 0f, 0.5f)] public float tieShare = 0.18f;
 
+        [Header("脚との接触(試作。スカートの横の端が、脚の外側の縁より内へ入らないようにする)")]
+        [LDLabel("脚との接触(オフ = 今まで通りの計算)")] public bool legContact = false;
+        [LDLabel("強さ(入り込んだ分のどれだけを押し戻すか)", 0f, 1f)] public float contactStrength = 0.7f;
+        [LDLabel("余白(脚の縁から布までのすき間。100px = 1。描いた形がこれより近い所は、描いた形のすき間まで)", 0f, 0.3f)] public float contactMargin = 0.03f;
+        [LDLabel("摩擦(脚に触れている点の、縦の速さを減らす割合)", 0f, 1f)] public float contactFriction = 0.15f;
+        [LDLabel("押し戻す速さの上限(100px = 1 の単位/秒。fps によらない。強い動きのときは一時的に入り込んでよい)")] public float contactMaxSpeed = 6f;
+        [LDLabel("伸びでゆるめる境目(布の縦横のつなぎがこの割合まで伸びた所は、接触で押さない)", 0.01f, 0.3f)] public float contactGiveStretch = 0.05f;
+        [LDLabel("つまみ中の緩和(つまんだ所の近くで、接触を弱める割合)", 0f, 1f)] public float pinchRelax = 0.9f;
+        [LDLabel("離した後、接触を元の強さへ戻す時間(秒)")] public float pinchRelaxSeconds = 0.3f;
+        [LDLabel("判定を表示(シーンビューに脚の外側の縁と、接触する点を描く。赤 = 入り込んでいる)")] public bool showContact = false;
+
         [Header("計算")]
         [LDLabel("1 フレームを何回に分けて計算するか")] public int substeps = 10;
         [LDLabel("つなぎを直すくり返し回数")] public int iterations = 6;
@@ -177,6 +203,8 @@ namespace Openeko
         float quietTime, time, lengthWorld;
         int grab = -1; Vector2 grabXY, grabStart; Vector2[] grabBase; float[] grabW;
         int[] tieIdx; float[] tieW; int steppedFrame = -1;
+        int[] cv = new int[0], cLeg; float[] cSide, cGap, cGive, relaxW; float relaxState;   // 脚との接触(試作)
+        float[][] legY, legX;
         Matrix4x4 prevL2W;
 
         public bool IsRunning { get { return built; } }
@@ -235,12 +263,13 @@ namespace Openeko
             // 固定の重み
             string note = null;
             List<Vector2[]> lines = null;
+            LDMeshClothData legData = null;
             if (data != null)
             {
                 string reason;
                 var d = LDMeshClothData.Parse(data, out reason);
                 if (d != null) reason = d.Check(sp, out note);
-                if (reason == null) lines = d.FixedLines();
+                if (reason == null) { lines = d.FixedLines(); legData = d; }
                 else note = "固定線のデータを使いませんでした(" + reason + ")。根元から 6% を固定にしました";
             }
             else note = "固定線のデータが無いので、根元から 6% を固定にしました";
@@ -303,6 +332,7 @@ namespace Openeko
             BuildLinks(C, R);
             BuildTethers(C);
             BuildTie(C, R);
+            string legNote = BuildContact(legData);
             Bounds b = sr.sprite.bounds;
             lengthWorld = Mathf.Max(1e-4f, b.size.y * Mathf.Abs(transform.lossyScale.y));
 
@@ -310,7 +340,7 @@ namespace Openeko
             drawTris = (int[])baseTris.Clone(); triKey = new float[tn]; triOrder = new int[tn]; lastOrder = new int[tn];
             for (int k = 0; k < tn; k++) lastOrder[k] = k;
             acc = new Vector2[n]; cnt = new float[n]; gAcc = new Vector2[n];
-            grabBase = new Vector2[n]; grabW = new float[n];
+            grabBase = new Vector2[n]; grabW = new float[n]; relaxW = new float[n]; relaxState = 0f;
 
             // 重さで落ち着かせる(戻すばね・風は止める)。落ち着いた形を「描いた形」として見せる
             home = (Vector2[])rest.Clone(); p = (Vector2[])rest.Clone(); q = (Vector2[])rest.Clone();
@@ -323,7 +353,7 @@ namespace Openeko
             ResetShape();
             prevL2W = transform.localToWorldMatrix;
             built = true;
-            status = "動いています(点 " + CountActive() + "、固定 " + CountPinned() + ")" + (note == null ? "" : " / " + note);
+            status = "動いています(点 " + CountActive() + "、固定 " + CountPinned() + ")" + (note == null ? "" : " / " + note) + " / 脚との接触: " + legNote;
             Apply();
         }
 
@@ -615,12 +645,134 @@ namespace Openeko
             quietTime = Mathf.Min(quietTime, frontCloth.quietTime);
         }
 
+        // ------------------------------------------------------------ 脚との接触(試作。Python の meshcloth.py set_legs / _contact と同じ)
+        /// <summary>描いた形で、脚の外側の縁(画面左の脚は左の縁、右の脚は右の縁)より外にある自由な点を、接触する点にする。
+        /// 脚の上・脚の間の布は押さない。データが無い・使えないときは接触する点 0(オンにしても今まで通り)。</summary>
+        string BuildContact(LDMeshClothData d)
+        {
+            cv = new int[0]; legY = null; legX = null;
+            if (d == null) return "データ無し(今まで通り)";
+            string why = d.CheckLegs();
+            if (why != null) return why + "(今まで通り)";
+            int a = sm.Index(0, 0), b = sm.Index(sm.cols, sm.rows);
+            float fx = (rest[b].x - rest[a].x) / (img[b].x - img[a].x), fy = (rest[b].y - rest[a].y) / (img[b].y - img[a].y);
+            var V = new List<int>(); var side = new List<float>(); var leg = new List<int>(); var gap = new List<float>();
+            legY = new float[2][]; legX = new float[2][];
+            int k0 = 0;
+            for (int k = 0; k < 2; k++)
+            {
+                int c = d.legCounts[k];
+                float[] yi = new float[c], outer = new float[c];
+                for (int i = 0; i < c; i++)
+                {
+                    int o = (k0 + i) * 3;
+                    yi[i] = d.legPoints[o]; outer[i] = k == 0 ? d.legPoints[o + 1] : d.legPoints[o + 2];
+                }
+                k0 += c;
+                // ローカル(上が +)へ。小さい順に並べる(画像は下が + なので逆になる)
+                float[] ly = new float[c], lx = new float[c];
+                for (int i = 0; i < c; i++)
+                {
+                    float yy = rest[a].y + (yi[i] - img[a].y) * fy, xx = rest[a].x + (outer[i] - img[a].x) * fx;
+                    int j = fy < 0f ? c - 1 - i : i;
+                    ly[j] = yy; lx[j] = xx;
+                }
+                legY[k] = ly; legX[k] = lx;
+                float sd = k == 0 ? -1f : 1f;
+                for (int v = 0; v < n; v++)
+                {
+                    if (!active[v] || !(inv[v] > 0f)) continue;
+                    float x = img[v].x, y = img[v].y;
+                    if (y < yi[0] || y > yi[c - 1]) continue;
+                    float e = Interp1(y, yi, outer);
+                    float dd = (x - e) * sd;
+                    if (dd > 0f) { V.Add(v); side.Add(sd); leg.Add(k); gap.Add(dd * Mathf.Abs(fx)); }
+                }
+            }
+            cv = V.ToArray(); cSide = side.ToArray(); cLeg = leg.ToArray(); cGap = gap.ToArray();
+            cGive = new float[cv.Length];
+            for (int i = 0; i < cGive.Length; i++) cGive[i] = 1f;
+            return "データあり(接触する点 " + cv.Length + (string.IsNullOrEmpty(d.legSource) ? "" : "、脚の形: " + d.legSource) + ")" + (legContact ? "" : "。今はオフ");
+        }
+
+        /// <summary>xs は小さい順。範囲の外は端の値(numpy の interp と同じ)。</summary>
+        static float Interp1(float x, float[] xs, float[] ys)
+        {
+            int c = xs.Length;
+            if (x <= xs[0]) return ys[0];
+            if (x >= xs[c - 1]) return ys[c - 1];
+            int lo = 0, hi = c - 1;
+            while (hi - lo > 1) { int m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
+            float t = (x - xs[lo]) / (xs[hi] - xs[lo]);
+            return ys[lo] + (ys[hi] - ys[lo]) * t;
+        }
+
+        bool ContactOn { get { return legContact && !settling && cv != null && cv.Length > 0; } }
+
+        /// <summary>接触する点 i の、脚の外側の縁(+ 余白)より内へ入り込んだ長さ(ローカル。入っていなければ負)。</summary>
+        float ContactOver(int i)
+        {
+            int v = cv[i];
+            Vector2 s = rest[v] + (p[v] - home[v]);
+            float e = Interp1(s.y, legY[cLeg[i]], legX[cLeg[i]]);
+            float g = Mathf.Min(contactMargin, cGap[i]);
+            return g - cSide[i] * (s.x - e);
+        }
+
+        /// <summary>入り込んだ点を外へ押し戻す(強さの割合。1 回の上限 = 押し戻す速さの上限 × h)。つまんだ所の近く・布が伸びている所は弱める。</summary>
+        void Contact(float h)
+        {
+            for (int i = 0; i < cv.Length; i++)
+            {
+                float over = ContactOver(i);
+                if (!(over > 0f)) continue;
+                int v = cv[i];
+                float k = Mathf.Clamp01(contactStrength * (1f - pinchRelax * relaxW[v] * relaxState) * cGive[i]);
+                float push = Mathf.Min(over * k, contactMaxSpeed * h);
+                p[v].x += cSide[i] * push;
+            }
+        }
+
+        void ContactFriction()
+        {
+            if (contactFriction <= 0f) return;
+            float f = Mathf.Min(1f, contactFriction);
+            for (int i = 0; i < cv.Length; i++)
+            {
+                if (!(ContactOver(i) > -1e-6f)) continue;
+                int v = cv[i];
+                q[v].y += (p[v].y - q[v].y) * f;
+            }
+        }
+
+        /// <summary>縦横のつなぎが伸びている所の点は、次の計算で接触をゆるめる(つなぎ・固定が先)。伸びが境目の 4 割までは 1、境目で 0。</summary>
+        void ContactGive()
+        {
+            for (int i = 0; i < n; i++) acc[i] = Vector2.zero;   // acc[i].x を点ごとのいちばんの伸びに使う
+            for (int k = 0; k < la.Length; k++)
+            {
+                if (lkind[k] != 0) continue;
+                int a = la[k], b = lb[k];
+                float st = (p[b] - p[a]).magnitude / Mathf.Max(1e-9f, restLen[k]) - 1f;
+                if (st > acc[a].x) acc[a].x = st;
+                if (st > acc[b].x) acc[b].x = st;
+            }
+            float lim = Mathf.Max(1e-6f, contactGiveStretch);
+            for (int i = 0; i < cv.Length; i++)
+            {
+                float t = Mathf.Clamp01((acc[cv[i]].x - 0.4f * lim) / (0.6f * lim));
+                cGive[i] = 1f - t * t * (3f - 2f * t);
+            }
+        }
+
         // ------------------------------------------------------------ 形を戻す・つまむ
         public void ResetShape()
         {
             if (home == null) return;
             p = (Vector2[])home.Clone(); q = (Vector2[])home.Clone();
             grab = -1; quietTime = 0f;
+            relaxState = 0f;
+            if (cGive != null) for (int i = 0; i < cGive.Length; i++) cGive[i] = 1f;
             prevL2W = transform.localToWorldMatrix;
         }
 
@@ -676,6 +828,7 @@ namespace Openeko
                 grabBase[i] = p[i];
             }
             grabW[v] = 1f;
+            if (cv.Length > 0) { Array.Copy(grabW, relaxW, n); relaxState = 1f; }
             grabStart = p[v];
             MoveGrabLocal(Shown(v));
             return true;
@@ -759,6 +912,8 @@ namespace Openeko
         {
             if (dt <= 0f) return;
             if (dt > 0.1f) dt = 0.1f;
+            // 離した後、つまみ中に弱めた接触を、なめらかに元の強さへ戻す
+            if (cv.Length > 0 && grab < 0 && relaxState > 0f) relaxState *= Mathf.Exp(-dt / Mathf.Max(1e-6f, pinchRelaxSeconds));
             if (moved)
             {
                 for (int i = 0; i < n; i++)
@@ -810,7 +965,9 @@ namespace Openeko
                     p[i] = p[i] + (v + gAcc[i] * (h * h)) * inv[i];
                 }
                 Hold();
-                for (int it = 0; it < iters; it++) Project();
+                bool contact = ContactOn;
+                for (int it = 0; it < iters; it++) { if (contact) Contact(h); Project(); }
+                if (contact) { ContactFriction(); ContactGive(); }
                 for (int i = 0; i < n; i++)
                 {
                     float w = pin[i];
@@ -902,8 +1059,22 @@ namespace Openeko
 
         void OnDrawGizmosSelected()
         {
-            if (!showMesh || !built) return;
+            if (!built) return;
             Matrix4x4 m = transform.localToWorldMatrix;
+            if (showContact && legY != null)
+            {
+                Gizmos.color = new Color(1f, 0.1f, 0.1f, 1f);
+                for (int k = 0; k < 2; k++)
+                    for (int i = 0; i + 1 < legY[k].Length; i++)
+                        Gizmos.DrawLine(m.MultiplyPoint3x4(new Vector3(legX[k][i], legY[k][i], 0f)), m.MultiplyPoint3x4(new Vector3(legX[k][i + 1], legY[k][i + 1], 0f)));
+                float rc = 0.012f * LocalToWorldScale();
+                for (int i = 0; i < cv.Length; i++)
+                {
+                    Gizmos.color = ContactOver(i) > 0.01f ? new Color(1f, 0.1f, 0.1f, 1f) : new Color(0f, 0.55f, 1f, 1f);
+                    Gizmos.DrawSphere(m.MultiplyPoint3x4(Shown(cv[i])), rc);
+                }
+            }
+            if (!showMesh) return;
             Gizmos.color = new Color(0.3f, 0.8f, 1f, 0.6f);
             for (int k = 0; k < la.Length; k++)
                 if (lkind[k] == 0) Gizmos.DrawLine(m.MultiplyPoint3x4(Shown(la[k])), m.MultiplyPoint3x4(Shown(lb[k])));

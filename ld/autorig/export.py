@@ -116,6 +116,26 @@ def cloth_to_dict(part, kind, alpha_u8, center_x, fixed_lines, status='ready', w
     )
 
 
+def legs_to_dict(legs, source):
+    """脚との接触に使う脚の縁(autocloth の任意の項目。無くても今まで通り読める)。
+    legs: 脚ごとの dict(y[], left[], right[])。この部品の画像ローカル px。画面左の脚から。
+    平らな配列 legPoints(行ごとに y, 左の縁, 右の縁)と、脚ごとの行の数 legCounts。"""
+    return dict(legSource=source,
+                legCounts=[int(len(L['y'])) for L in legs],
+                legPoints=[_r(v) for L in legs for t in zip(L['y'], L['left'], L['right']) for v in t])
+
+
+def legs_from_dict(d):
+    cnt = d.get('legCounts') or []; pts = d.get('legPoints') or []
+    if len(cnt) != 2 or any(c < 2 for c in cnt) or sum(cnt) * 3 != len(pts):
+        return None
+    out, i = [], 0
+    for c in cnt:
+        a = np.asarray(pts[i * 3:(i + c) * 3], float).reshape(c, 3); i += c
+        out.append(dict(y=a[:, 0], left=a[:, 1], right=a[:, 2]))
+    return out
+
+
 def validate_cloth(d, width=None, height=None, ahash=None):
     if not isinstance(d, dict):
         return 'JSON の形が違います'
@@ -131,4 +151,7 @@ def validate_cloth(d, width=None, height=None, ahash=None):
     cnt = d.get('fixedCounts') or []; pts = d.get('fixedPoints') or []
     if any(c < 2 for c in cnt) or sum(cnt) * 2 != len(pts):
         return '固定線の点の数が合いません'
+    lc = d.get('legCounts') or []; lp = d.get('legPoints') or []
+    if (lc or lp) and (len(lc) != 2 or any(c < 2 for c in lc) or sum(lc) * 3 != len(lp)):
+        return '脚の縁の点の数が合いません'
     return None

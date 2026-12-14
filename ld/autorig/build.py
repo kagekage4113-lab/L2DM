@@ -61,11 +61,37 @@ def _cloth(alpha, data, anchor, choice):
     return result
 
 
-def _mesh_cloth(layout, name, kind, alpha, anchor, path, problems, made, summary):
+def _contact_legs(out, item, size):
+    """脚の原型の選別(out/basematch/leg.json)が残した、スカートの中の脚の縁を、この部品の画像ローカル px にする。
+    無ければ None(脚との接触は使えない。布は今まで通り)。"""
+    try:
+        rep = json.loads((Path(out) / 'basematch' / 'leg.json').read_text(encoding='utf8'))
+    except (OSError, ValueError):
+        return None, None
+    c = rep.get('接触用の脚') or {}
+    legs = c.get('脚') or []
+    if len(legs) != 2:
+        return None, None
+    w, h = size
+    res = []
+    for L in legs:
+        y = L['y0'] + L['step'] * np.arange(len(L['left'])) - item['y']
+        keep = (y >= 0) & (y <= h)
+        if keep.sum() < 2:
+            return None, None
+        res.append(dict(y=y[keep], left=np.asarray(L['left'], float)[keep] - item['x'], right=np.asarray(L['right'], float)[keep] - item['x']))
+    return res, c.get('元', '')
+
+
+def _mesh_cloth(layout, name, kind, alpha, anchor, path, problems, made, summary, legs=None, leg_source=''):
     """スカート・ケープなど広がる布を、網目全体でつまめる布にする(Unity の LDMeshCloth、メニュー LD/13)。
-    試験(止まっているときずれない・つまむと持ち上がる・離してもプリンのように揺れない など)に通ったものだけ書く。"""
+    試験(止まっているときずれない・つまむと持ち上がる・離してもプリンのように揺れない など)に通ったものだけ書く。
+    legs: 脚との接触(試作。既定はオフ)に使う脚の縁。広がる布(スカート)のときだけ。試験の合否には使わない。"""
     try:
         data, tests = cloth_check.make(name, kind, alpha, anchor, sha256(path))
+        if legs is not None and kind == dispatch.FLARED:
+            data.update(export.legs_to_dict(legs, leg_source))
+            summary[name + ' 脚との接触'] = 'データあり(既定はオフ。脚の形: ' + leg_source + ')'
     except (PartError, ValueError, IndexError, ArithmeticError) as exc:
         problems.append(f'{name} のつまめる布を作れませんでした ({exc})')
         summary[name + ' つまめる布'] = '作れない'
@@ -158,7 +184,8 @@ def generate(out, spec, log, problems):
             elif name.startswith('sway_'):
                 choice = dispatch.choose(entries.get(name, {'part': part.get('kind')}), load_alpha(layers / (name + '.png')), box)
                 if choice.kind in cloth_check.KINDS:
-                    _mesh_cloth(layout, name, choice.kind, alpha, anchor, path, problems, cloth_made, summary)
+                    legs, lsrc = _contact_legs(out, item, (w, h)) if choice.kind == dispatch.FLARED else (None, None)
+                    _mesh_cloth(layout, name, choice.kind, alpha, anchor, path, problems, cloth_made, summary, legs, lsrc)
                 res = _cloth(alpha, data, anchor, choice)
                 if choice.status == 'review':
                     problems.append(name + ' の布の種類を確認してください')

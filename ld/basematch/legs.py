@@ -19,6 +19,7 @@ BEND_W = .25       # 裾のつなぎで原型を曲げてよい量: 見えてい
 NEAR_PX = 30       # 描いた脚の横、この px までに残る元の脚の線の名残を消す(腕・手には届かない距離)
 COLOR_DE = 6.     # スカートに隠れた脚の色が、現行とこの色差(Lab の中央値)より違う候補は使わない(元の絵の描き込みを消さない)
 CROTCH_FADE = .10  # 股の上下で、内側の影を中の色へ寄せる長さ(原型の脚の長さの割合)。短いと横の段になる
+CONTACT_STEP = 4   # 布との接触に渡す脚の縁を、この px ごとの行で書く
 MISFIT = .06       # 見えている脚の縁と原型の縁のずれが、原型の脚の長さのこの割合を超えたら「合わない」
 
 
@@ -512,11 +513,13 @@ def run(body_pre, skirt, current_body, mode='compare', root=None, pose='front'):
         return dict(id=i, ok=True, zones=z, defects=d, deform=deform, **(extra or {}))
     results = [pack('current', current_body)]; made = {'current': current_body}
     bases, rejected = registry.load_all('leg', root)
+    contours = {}
     for b in bases:
         if b.get('pose', 'front') != pose and mode != b['id']:
             results.append(dict(id=b['id'], ok=False, why=f"体の向きが違う(原型 {b.get('pose')}、キャラ {pose})")); continue
         try:
             C = load_contour(b); F = fit(C, obs)
+            if F is not None: contours[b['id']] = (C, F)
             if F is None: results.append(dict(id=b['id'], ok=False, why='両脚が見えていない・合わせられない')); continue
             if F['maxres'] > MISFIT * F['s']:
                 results.append(dict(id=b['id'], ok=False, why=f"原型の脚の形が見えている脚と合わない(縁のずれ最大 {F['maxres']:.0f}px)", fit=F)); continue
@@ -536,4 +539,55 @@ def run(body_pre, skirt, current_body, mode='compare', root=None, pose='front'):
     v = select.choose(results, mode)
     rep = dict(モード=mode, 外した原型=rejected, 結果=v,
                採点={r['id']: {k: r.get(k) for k in ('zones', 'defects', 'deform', 'fit', 'why') if r.get(k) is not None} for r in results})
+    rep['接触用の脚'] = contact_legs(obs, contours, v, results)
     return made.get(v['採用'], current_body), rep, made
+
+
+# ---------------------------------------------------------------- 布(スカート)との接触に渡す脚の縁
+def contact_legs(obs, contours, verdict, results):
+    """スカートの中の脚の左右の縁(行ごと、画像 px)。布の端が脚の外側の縁より内へ入らないようにする判定に使う。
+    使う脚の形: 推薦・採用の原型 → 合わせられた原型のうち縁のずれがいちばん小さいもの → 見えている脚を上へまっすぐ延ばした推定。
+    原型で作った縁でも、見えている脚の行はその縁を使う。キャラ名では分けない。"""
+    legs = obs['legs']
+    if len(legs) != 2:
+        return dict(元='無し', 理由='両脚が見えていない')
+    ys = np.arange(obs['top'], obs['bottom'] + 1, CONTACT_STEP, dtype=np.float32)
+    bad = {r['id'] for r in results if not r.get('ok') and 'fit' not in r}
+    pick = None
+    for key in ('推薦', '採用'):
+        i = verdict.get(key)
+        if i in contours and i not in bad:
+            pick = i; break
+    if pick is None and contours:
+        pick = min(contours, key=lambda i: contours[i][1]['rms'])
+    out = []
+    for k, L in enumerate(legs):
+        if pick is not None:
+            C, F = contours[pick]
+            l, r = _leg_edges(C, k, F['s'], F['oy'], F['ox'], F['dx'][k], F['th'][k], ys)
+        else:
+            # 見えている脚の、裾のすぐ下の行の縁を、傾きのまま上へ延ばす(推定)
+            fy = np.array(L['fit'], np.float32)
+            e = np.array([L['edges'][int(y)] for y in L['fit']], np.float32)
+            if len(fy) >= 3:
+                a = np.polyfit(fy, e[:, 0], 1); b_ = np.polyfit(fy, e[:, 1], 1)
+                l, r = np.polyval(a, ys), np.polyval(b_, ys)
+            else:
+                l = np.full(len(ys), e[:, 0].mean()); r = np.full(len(ys), e[:, 1].mean())
+        l = np.asarray(l, np.float32).copy(); r = np.asarray(r, np.float32).copy()
+        for i, y in enumerate(ys):
+            if int(y) in L['edges']:                            # 裾・フリルに切られていない縁だけ
+                el, er = L['edges'][int(y)]; okl, okr = L['ok'][int(y)]
+                if okl: l[i] = el
+                if okr: r[i] = er
+        ok = np.isfinite(l) & np.isfinite(r) & (r > l)
+        if not ok.any():
+            return dict(元='無し', 理由='脚の縁を作れない')
+        i0, i1 = int(np.argmax(ok)), int(len(ok) - 1 - np.argmax(ok[::-1]))
+        seg = slice(i0, i1 + 1)
+        if not ok[seg].all():
+            idx = np.flatnonzero(ok)
+            l[seg] = np.interp(np.arange(i0, i1 + 1), idx, l[idx]); r[seg] = np.interp(np.arange(i0, i1 + 1), idx, r[idx])
+        out.append(dict(y0=float(ys[i0]), step=CONTACT_STEP, left=[round(float(x), 1) for x in l[seg]], right=[round(float(x), 1) for x in r[seg]]))
+    src = f'原型 {pick}' if pick is not None else '見えている脚を上へ延ばした推定'
+    return dict(元=src, 脚=out)

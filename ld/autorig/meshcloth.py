@@ -53,6 +53,16 @@ class Settings:
         self.quiet_seconds = 0.3      # 止まったとみなすまでの時間(秒)
         self.snap_seconds = 0.4       # 止まった後、描いた形へすべるように戻る速さ(秒。計算の小さな行き詰まりを残さない)
         self.alpha_threshold = 0.1    # 不透明とみなす境目
+        # 脚との接触(試作。既定はオフ。オフ・脚のデータが無いときは今まで通りの計算)
+        self.leg_contact = False      # 脚との接触: 布の横の端が、脚の外側の縁より内へ入らないようにする
+        self.contact_strength = 0.7   # 強さ(1 回の直しで、入り込んだ分のどれだけを押し戻すか)
+        self.contact_margin = 0.03    # 余白(脚の縁から布までのすき間。ローカル単位。100px = 1)。描いた形がこれより近い所は、描いた形のすき間まで
+        self.contact_friction = 0.15  # 摩擦(脚に触れている点の、縦の速さを減らす割合)
+        self.contact_max_speed = 6.0  # 押し戻す速さの上限(ローカル単位/秒。100px = 1。fps によらない。強い動きのときは一時的に入り込んでよい)
+        self.contact_give_stretch = 0.05  # 伸びでゆるめる境目(布の縦横のつなぎがこの割合まで伸びた所は、接触で押さない)
+        self.pinch_relax = 0.9        # つまみ中の緩和(つまんだ所の近くで、接触を弱める割合)
+        self.pinch_relax_seconds = 0.3  # 離した後、接触を元の強さへ戻す時間(秒)
+        self.show_contact = False     # 判定を表示(図・シーンビューに脚の縁と、触れている点を描く)
         self.min_part_share = 0.02    # これより小さい絵のかたまり(全体の画素に対する割合)は、かたまりとして数えない
 
 
@@ -212,12 +222,99 @@ class MeshCloth:
         self.home = self.p.copy()
         self.reset()
 
+    # ---- 脚との接触(試作)
+    def set_legs(self, legs):
+        """legs: 脚ごとの dict(y[], left[], right[])。この部品の画像ローカル px(左上原点・下が +Y。y は小さい順)。
+        行ごとの、脚の左右の縁。画面左の脚は左の縁、右の脚は右の縁が「外側の縁」。
+        描いた形で外側の縁より外にある自由な点だけを、接触する点にする(脚の上・脚の間の布は押さない)。"""
+        self.contact_v = np.zeros(0, int)
+        self.legs_local = []
+        if not legs or len(legs) != 2:
+            return 0
+        sm = self.sm
+        a, b = sm.index(0, 0), sm.index(sm.cols, sm.rows)
+        ix0, iy0 = self.img[a]; ix1, iy1 = self.img[b]
+        rx0, ry0 = self.rest[a]; rx1, ry1 = self.rest[b]
+        fx = (rx1 - rx0) / (ix1 - ix0); fy = (ry1 - ry0) / (iy1 - iy0)
+        self._img2loc = (rx0, ix0, fx, ry0, iy0, fy)
+        V, side, leg, gap = [], [], [], []
+        for k, L in enumerate(legs):
+            yi = np.asarray(L['y'], float)
+            outer = np.asarray(L['left'] if k == 0 else L['right'], float)
+            ly = ry0 + (yi - iy0) * fy; lx = rx0 + (outer - ix0) * fx
+            o = np.argsort(ly)                              # np.interp は小さい順
+            self.legs_local.append((ly[o], lx[o]))
+            sd = -1 if k == 0 else 1
+            for v in np.flatnonzero(self.active & (self.inv > 0)):
+                x, y = self.img[v]
+                if y < yi[0] or y > yi[-1]:
+                    continue
+                e = float(np.interp(y, yi, outer))
+                d = (x - e) * sd                             # 外側へ何 px
+                if d > 0:
+                    V.append(v); side.append(sd); leg.append(k); gap.append(d * abs(fx))
+        self.contact_give = np.ones(len(V))
+        self.contact_v = np.array(V, int); self.contact_side = np.array(side, float)
+        self.contact_leg = np.array(leg, int); self.contact_rest_gap = np.array(gap, float)
+        self.relax_state = 0.0; self.relax_w = np.zeros(self.n)
+        return len(V)
+
+    def _contact_on(self):
+        return self.s.leg_contact and not self._settling and getattr(self, 'contact_v', np.zeros(0)).size > 0
+
+    def contact_over(self, p=None):
+        """接触する点ごとの、脚の外側の縁(+ 余白)より内へ入り込んだ長さ(ローカル。入っていなければ負)。"""
+        p = self.p if p is None else p
+        v = self.contact_v
+        S = self.rest[v] + (p[v] - self.home[v])
+        e = np.empty(len(v))
+        for k, (ly, lx) in enumerate(self.legs_local):
+            m = self.contact_leg == k
+            e[m] = np.interp(S[m, 1], ly, lx)
+        gap = np.minimum(self.s.contact_margin, self.contact_rest_gap)
+        return gap - self.contact_side * (S[:, 0] - e)
+
+    def _contact(self, h):
+        """入り込んだ点を、外へ押し戻す(強さの割合。1 回の上限 = 押し戻す速さの上限 × h)。つまんだ所の近く・布が伸びている所は弱める。"""
+        s = self.s
+        over = self.contact_over()
+        m = over > 0
+        if not m.any():
+            return
+        v = self.contact_v[m]
+        k = s.contact_strength * (1.0 - s.pinch_relax * self.relax_w[v] * self.relax_state) * self.contact_give[m]
+        push = np.minimum(over[m] * np.clip(k, 0.0, 1.0), s.contact_max_speed * h)
+        self.p[v, 0] += self.contact_side[m] * push
+
+    def _contact_give(self):
+        """布のつなぎ(縦横)が伸びている所の点は、次の計算で接触をゆるめる(つなぎ・固定が先。布を伸ばしてまで押さない)。
+        伸びが「伸びでゆるめる境目」の 4 割までは 1、境目で 0。"""
+        s = self.s
+        lim = max(1e-6, s.contact_give_stretch)
+        m = self.kind == 0
+        a, b = self.links[m, 0], self.links[m, 1]
+        st = np.linalg.norm(self.p[b] - self.p[a], axis=1) / np.maximum(1e-9, self.rest_len[m]) - 1.0
+        mx = np.zeros(self.n)
+        np.maximum.at(mx, a, st); np.maximum.at(mx, b, st)
+        t = np.clip((mx[self.contact_v] - 0.4 * lim) / (0.6 * lim), 0.0, 1.0)
+        self.contact_give = 1.0 - t * t * (3 - 2 * t)
+
+    def _contact_friction(self):
+        s = self.s
+        if s.contact_friction <= 0:
+            return
+        m = self.contact_over() > -1e-6
+        v = self.contact_v[m]
+        self.q[v, 1] += (self.p[v, 1] - self.q[v, 1]) * min(1.0, s.contact_friction)
+
     # ---- 見せる位置: 描いた形 + (今 − 落ち着いた形)。止まっていれば描いた形のまま
     def shown(self):
         return self.rest + (self.p - self.home)
 
     def reset(self):
         self.p = self.home.copy(); self.q = self.home.copy()
+        if getattr(self, 'contact_v', np.zeros(0)).size:
+            self.contact_give = np.ones(len(self.contact_v)); self.relax_state = 0.0
         self.grab = -1; self.grab_xy = None; self.quiet_time = 0.0
 
     # ---- つまむ
@@ -241,6 +338,8 @@ class MeshCloth:
         w = ramp * (1.0 - t * t * (3 - 2 * t)) * (self.inv > 0)
         w[v] = 1.0
         self.grab_w = w
+        if getattr(self, 'contact_v', np.zeros(0)).size:
+            self.relax_w = w.copy(); self.relax_state = 1.0
         self.grab_base = self.p.copy()
         self.grab_start = self.p[v].copy()
         self.move_grab(self.shown()[v])
@@ -311,6 +410,9 @@ class MeshCloth:
             return
         if dt > 0.1:
             dt = 0.1
+        if getattr(self, 'contact_v', np.zeros(0)).size and self.grab < 0 and self.relax_state > 0:
+            # 離した後、つまみ中に弱めた接触を、なめらかに元の強さへ戻す
+            self.relax_state *= math.exp(-dt / max(1e-6, s.pinch_relax_seconds))
         inv = self.inv
         if delta is not None:
             M = np.asarray(delta, float)
@@ -350,8 +452,14 @@ class MeshCloth:
             self.q = self.p.copy()
             self.p = self.p + (v + g * h * h) * inv[:, None]
             self._hold()
+            contact = self._contact_on()
             for _ in range(max(1, int(s.iterations))):
+                if contact:
+                    self._contact(h)
                 self._project()
+            if contact:
+                self._contact_friction()
+                self._contact_give()
             self.p += (self.rest - self.p) * pin[:, None]
             self.q += (self.rest - self.q) * pin[:, None]
         sp = float(np.abs(self.p - self.q).max()) / h

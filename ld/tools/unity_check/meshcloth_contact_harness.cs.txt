@@ -1,0 +1,57 @@
+using System; using System.IO; using System.Reflection; using System.Collections.Generic; using System.Text;
+using UnityEngine; using Openeko;
+public static class Harness {
+  static object F(object o, string n){ return o.GetType().GetField(n, BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance).GetValue(o); }
+  static string Dump(LDMeshCloth c){ var p=(Vector2[])F(c,"p"); var home=(Vector2[])F(c,"home"); var rest=(Vector2[])F(c,"rest"); var sb=new StringBuilder("["); for(int i=0;i<p.Length;i++){ var s=rest[i]+(p[i]-home[i]); if(i>0) sb.Append(","); sb.Append("["+s.x.ToString("R")+","+s.y.ToString("R")+"]"); } return sb.Append("]").ToString(); }
+  public static void Main(string[] a){
+    string dir=a[0];
+    var inp=(Dictionary<string,object>)MiniJson.Parse(File.ReadAllText(Path.Combine(dir,"input.json")));
+    Func<string,float[]> fa = k => { var l=(List<object>)inp[k]; var r=new float[l.Count]; for(int i=0;i<l.Count;i++) r[i]=Convert.ToSingle(l[i]); return r; };
+    SwaySpriteMesh.Rest=fa("rest"); SwaySpriteMesh.Along=fa("along"); var tf=fa("tris"); SwaySpriteMesh.Tris=Array.ConvertAll(tf, x=>(int)x);
+    SwaySpriteMesh.C=Convert.ToInt32(inp["cols"]); SwaySpriteMesh.R=Convert.ToInt32(inp["rows"]);
+    int w=Convert.ToInt32(inp["w"]), h=Convert.ToInt32(inp["h"]); float ppu=Convert.ToSingle(inp["ppu"]);
+    var al=fa("alpha_bottom_up"); var pix=new Color32[w*h]; for(int i=0;i<pix.Length;i++) pix[i].a=(byte)al[i];
+    var tex=new Texture2D{ width=w, height=h, pix=pix };
+    var sp=new Sprite{ rect=new Rect(0,0,w,h), pixelsPerUnit=ppu, texture=tex, pivot=new Vector2(w/2f,h/2f) }; sp.bounds.size=new Vector3(w/ppu,h/ppu,0);
+    var sr=new SpriteRenderer{ sprite=sp };
+    var c=new LDMeshCloth(); c.srHost=sr; c.data=new TextAsset{ text=File.ReadAllText(Path.Combine(dir,"data.json")) };
+    c.wind=0f;
+    { var py0=(Dictionary<string,object>)MiniJson.Parse(File.ReadAllText(Path.Combine(dir,"py.json"))); c.legContact=Convert.ToBoolean(((Dictionary<string,object>)py0["seq"])["on"]); }
+    Application.isPlaying=true;
+    typeof(LDMeshCloth).GetMethod("OnEnable", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,null);
+    Console.Error.WriteLine("status: "+c.status);
+    var step=typeof(LDMeshCloth).GetMethod("Step", BindingFlags.NonPublic|BindingFlags.Instance);
+    var over=typeof(LDMeshCloth).GetMethod("ContactOver", BindingFlags.NonPublic|BindingFlags.Instance);
+    Action<int,float> run = (k,dx) => { for(int f=0;f<k;f++){ var m=Matrix4x4.identity; m.m03=-dx; step.Invoke(c, new object[]{1f/60f,dx!=0f,m,new Vector2(0,-1)}); } };
+    var py=(Dictionary<string,object>)MiniJson.Parse(File.ReadAllText(Path.Combine(dir,"py.json")));
+    var seq=(Dictionary<string,object>)py["seq"];
+    int side=Convert.ToInt32(seq["side"]); var dr=(List<object>)seq["drag"];
+    var drag=new Vector2(Convert.ToSingle(dr[0]),Convert.ToSingle(dr[1]));
+    var cv=(int[])F(c,"cv");
+    var outp=new StringBuilder("{");
+    outp.Append("\"home\":"+Dump(c));
+    var csb=new StringBuilder("["); for(int i=0;i<cv.Length;i++){ if(i>0) csb.Append(","); csb.Append(cv[i]); } outp.Append(",\"contact\":"+csb.Append("]"));
+    Func<string,Vector2[]> v2 = k => { var l=(List<object>)py[k]; var r=new Vector2[l.Count]; for(int i=0;i<l.Count;i++){ var q=(List<object>)l[i]; r[i]=new Vector2(Convert.ToSingle(q[0]),Convert.ToSingle(q[1])); } return r; };
+    Func<Vector2[],string> dv = arr => { var sb=new StringBuilder("["); for(int i=0;i<arr.Length;i++){ if(i>0) sb.Append(","); sb.Append("["+arr[i].x.ToString("R")+","+arr[i].y.ToString("R")+"]"); } return sb.Append("]").ToString(); };
+    Func<float[],string> df = arr => { var sb=new StringBuilder("["); for(int i=0;i<arr.Length;i++){ if(i>0) sb.Append(","); sb.Append(arr[i].ToString("R")); } return sb.Append("]").ToString(); };
+    // 1) 関数だけ: Python の入り込んだ形を入れる
+    typeof(LDMeshCloth).GetMethod("ResetShape").Invoke(c,null);
+    { var P=(Vector2[])F(c,"p"); var Q=(Vector2[])F(c,"q"); var H=(Vector2[])F(c,"home"); var pp=v2("probe_p"); var pq=v2("probe_q"); var ph=v2("probe_home");
+      for(int i=0;i<P.Length;i++){ P[i]=pp[i]; Q[i]=pq[i]; H[i]=ph[i]; }
+      var ov=new float[cv.Length]; for(int i=0;i<cv.Length;i++) ov[i]=(float)over.Invoke(c,new object[]{i});
+      outp.Append(",\"probe_over\":"+df(ov));
+      typeof(LDMeshCloth).GetMethod("Contact", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,new object[]{1f/600f}); outp.Append(",\"probe_after\":"+dv((Vector2[])F(c,"p")));
+      typeof(LDMeshCloth).GetMethod("ContactFriction", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,null); outp.Append(",\"probe_q_after\":"+dv((Vector2[])F(c,"q")));
+      typeof(LDMeshCloth).GetMethod("ContactGive", BindingFlags.NonPublic|BindingFlags.Instance).Invoke(c,null); outp.Append(",\"probe_give\":"+df((float[])F(c,"cGive")));
+      for(int i=0;i<P.Length;i++) H[i]=v2("probe_home")[i]; }
+    // 2) つまむ(体は動かさない)
+    typeof(LDMeshCloth).GetMethod("ResetShape").Invoke(c,null);
+    var p=(Vector2[])F(c,"p"); var home=(Vector2[])F(c,"home"); var rest=(Vector2[])F(c,"rest");
+    var start=rest[side]+(p[side]-home[side]);
+    c.Grab(new Vector3(start.x,start.y,0), 1e9f);
+    for(int f=0;f<30;f++){ var t=start+drag*((f+1)/30f); c.MoveGrab(new Vector3(t.x,t.y,0)); run(1,0f); }
+    run(30,0f); outp.Append(",\"held\":"+Dump(c));
+    c.Release(); run(60,0f); outp.Append(",\"released\":"+Dump(c));
+    File.WriteAllText(Path.Combine(dir,"cs.json"), outp.Append("}").ToString());
+  }
+}
