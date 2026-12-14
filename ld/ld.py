@@ -651,7 +651,7 @@ def cmd_build(cdir):
                     lo = np.roll(lo, best_[1], 0); log.setdefault('下まぶたの線を合わせた', {})[side] = best_[1]
             auto_w = None
             if EA['white']:
-                auto_w, wrec = ldeye4.auto_white(ref, up, ir, lo)
+                auto_w, wrec = ldeye4.auto_white(ref, up, ir, lo, nasal=1 if side == 'L' else -1)
                 eye_auto_log.setdefault('白目', {})[side] = wrec
                 if auto_w is None:
                     nm_ = '画面左' if side == 'L' else '画面右'

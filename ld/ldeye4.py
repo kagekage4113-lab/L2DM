@@ -148,8 +148,10 @@ def _seeds(lab, vis, iris_m, lash_m, opaque):
     return S, K, rec
 
 
-def auto_white(ref, lash, iris, lower=None, log=None, dbg=None):
+def auto_white(ref, lash, iris, lower=None, log=None, dbg=None, nasal=0):
     """白目を作る。lash: まつ毛の層(上まつ毛。下まつ毛が混ざっていてもよい)、iris: 黒目の層、lower: 下まぶたの線の層(任意)。
+    nasal: 目頭の向き(画像の右が目頭なら +1、左なら -1、分からなければ 0)。目頭側は、見えている白目の端より
+    まつ毛の目頭の端まで形を延ばす(視線を目頭へ寄せた時に黒目が縦に切られないように)。延ばした所は元絵の色のまま。
     戻り値: (白目 RGBA(R00 の大きさ) or None, 記録)。記録の '理由' があれば作れなかった。"""
     rec = {}
     fr, info = eye_frame(lash, iris)
@@ -206,6 +208,9 @@ def auto_white(ref, lash, iris, lower=None, log=None, dbg=None):
     # 目頭・目尻: 見えている白目の端。ただし、まつ毛の端より外へは出さない
     lim = P['corner_out'] * span
     xa = int(max(rx.min(), lx0 - lim)); xb = int(min(rx.max(), lx1 + lim))
+    xa_obs, xb_obs = xa, xb
+    if nasal > 0 and xb < lx1: xb = int(lx1)          # 目頭側(右)を、まつ毛の目頭の端まで
+    if nasal < 0 and xa > lx0: xa = int(lx0)          # 目頭側(左)を、まつ毛の目頭の端まで
     if xb - xa < .35 * span: return None, dict(rec, 理由='目頭・目尻を決められない(白目が見えるのがまつ毛の幅の35%未満)')
     # 下まぶた: 列ごとの白目の下の端を、なめらかにする(黒目の下は、黒目が見えている下の端)
     lo = np.full(w, np.nan)
@@ -290,6 +295,11 @@ def auto_white(ref, lash, iris, lower=None, log=None, dbg=None):
         dist = cv2.distanceTransform((~keep).astype(np.uint8), cv2.DIST_L2, 3)
         wn = np.exp(-dist / 2.)[..., None]
         filled = wn * near_c + (1 - wn) * filled
+    fill = (mask > 0) & ~keep
+    # 目頭へ延ばした所(見えている白目の端より外)は、元絵の色のまま(目頭の肉・肌の色。正面の見た目を変えない)
+    Xc = np.arange(w)[None, :]
+    ext = ((Xc > xb_obs) | (Xc < xa_obs)) & (mask > 0) & ~lash_m
+    keep = keep | ext
     fill = (mask > 0) & ~keep
     col = np.where(keep[..., None], rgbf, filled).astype(np.float32)
     out_l = np.dstack([col, mask]).astype(np.float32)
