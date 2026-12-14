@@ -1,0 +1,32 @@
+{
+ "schemaVersion": 1,
+ "id": "leg_slim_front_v1",
+ "kind": "leg",
+ "shape": "slim",
+ "pose": "front",
+ "mirrorSafe": true,
+ "contour": "contour.json",
+ "landmarks": {
+  "hipLeft": [
+   0.27,
+   0.0
+  ],
+  "hipRight": [
+   0.73,
+   0.0
+  ],
+  "kneeLeft": [
+   0.25,
+   0.5
+  ],
+  "kneeRight": [
+   0.75,
+   0.5
+  ],
+  "crotch": [
+   0.5,
+   0.09
+  ]
+ },
+ "source": "試験用の幾何の原型(Duet が数値で作った輪郭。絵ではない)。仕組みの確認用で、本番の原型はユーザーが用意する"
+}

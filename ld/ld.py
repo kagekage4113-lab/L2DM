@@ -546,7 +546,18 @@ def cmd_build(cdir):
             bf = parts['body'].copy(); bf[..., 3] *= front; parts['body_front'] = bf
             parts['body'] = parts['body'].copy(); parts['body'][..., 3] *= ~(front & ~join)
             log['体の手前'] = dict(画素=int(fm.sum()))
+        body_pre_legs = parts['body']
         parts['body'], lg = ldformat.extend_legs(sk, parts['body'], clean=spec.get('shadows', True), ref_alpha=ref.rgba[..., 3], full=grouped); log['脚'] = lg
+        # 脚の原型(ld/bases/leg)を比べる。既定は比較のみ(結果は今まで通り)。spec の basematch.leg で current / auto / 原型の ID
+        lmode = (spec.get('basematch') or {}).get('leg', 'compare')
+        if lmode != 'current':
+            try:
+                from basematch import legs as bm_legs, report as bm_report
+                nb_, rep_, made_ = bm_legs.run(body_pre_legs, sk, parts['body'], lmode)
+                bm_report.save(cdir, 'leg', rep_); bm_report.save_layers(cdir, 'leg', made_); bm_report.save_layers(cdir, 'input', dict(body_pre=body_pre_legs, skirt=sk)); log['脚の原型の選別'] = rep_['結果']
+                parts['body'] = nb_
+            except Exception as e_:
+                log['脚の原型の選別'] = f'現行維持(比べる途中のエラー: {type(e_).__name__}: {e_})'
         # 脚の延長と袖の分離は元のC2の開口を基準にしてから、表と裏を分ける。
         if lining is not None:
             parts['sway_skirt'], parts['skirt_inside'], slit_columns = lining

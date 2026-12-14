@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "id": "face_round_test_v1",
+ "kind": "face",
+ "shape": "round",
+ "pose": "front",
+ "mirrorSafe": false,
+ "image": "face.png",
+ "neck": "neck.png",
+ "landmarks": {
+  "eyeScreenLeft": [
+   0.22155274192891738,
+   0.2448703334283272
+  ],
+  "eyeScreenRight": [
+   0.768488689142549,
+   0.24214209010176085
+  ],
+  "chin": [
+   0.4950207155357332,
+   0.5812807881773399
+  ],
+  "cheekFoldLeft": null,
+  "cheekFoldRight": null,
+  "neckJoint": null
+ },
+ "skin": [
+  0.9882354140281677,
+  0.9058823585510254,
+  0.8549019694328308
+ ],
+ "neckSkin": [
+  0.9933333992958069,
+  0.8666666746139526,
+  0.8000000715255737
+ ],
+ "source": "試験用: オペねこの顔(face_openeko_front_v1)の、ほおの外側(目の間隔の0.4倍より外)のあごの線を +8px(この画像の大きさで)上下に数値で変形。絵ではない。本番の原型はユーザーが用意する",
+ "note": "座標は画像の左上が (0,0)、右下が (1,1)。左右は画面の左右。"
+}

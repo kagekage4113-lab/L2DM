@@ -572,12 +572,26 @@ def face_from_template(ref, eyeL, eyeR, chin, skin, body_alpha):
         if y_to > yb: nk[yb + 1:y_to + 1, x] = nk[max(0, yb - 2), x]          # まっすぐ下へ(柱のまま)
     return fb, nk, dict(横の倍率=round(float(sx), 3), 縦の倍率=round(float(sy), 3))
 
-def face_from_original(ref, eyeL, eyeR, skin, body_alpha, log, neck_vis=None, skin_m=None, jaw_line_scale=1.0):
+def base_face_meta(base):
+    """顔の原型(ld/bases/face/<id>/base.json)を、face_from_original が使う画素の座標に直す。"""
+    fo = L.load_rgba(os.path.join(base['_dir'], base['image']))
+    no = L.load_rgba(os.path.join(base['_dir'], base['neck'])) if base.get('neck') else np.zeros_like(fo)
+    h, w = fo.shape[:2]; lm = base['landmarks']
+    meta = dict(eyeL=[lm['eyeScreenLeft'][0] * w, lm['eyeScreenLeft'][1] * h], eyeR=[lm['eyeScreenRight'][0] * w, lm['eyeScreenRight'][1] * h],
+                chin=lm['chin'][1] * h, skin=base['skin'])
+    return meta, fo, no
+
+
+def face_from_original(ref, eyeL, eyeR, skin, body_alpha, log, neck_vis=None, skin_m=None, jaw_line_scale=1.0, base=None):
     """オペねこの元の素材(templates/orig_face.png・orig_neck.png)を、そのまま重ねる。
-    合わせるのは 位置・大きさ・色だけ: 目の位置で大まかに合わせ、あごの線が R00 の線に一番重なる大きさ・位置を探す。"""
+    合わせるのは 位置・大きさ・色だけ: 目の位置で大まかに合わせ、あごの線が R00 の線に一番重なる大きさ・位置を探す。
+    base に顔の原型(basematch.registry の1件)を渡すと、その原型で同じ処理をする(複数の原型を比べる時)。"""
     import json
-    meta = json.load(open(os.path.join(TPL, 'orig.json'), encoding='utf-8'))
-    fo = L.load_rgba(os.path.join(TPL, 'orig_face.png')); no = L.load_rgba(os.path.join(TPL, 'orig_neck.png'))
+    if base is not None:
+        meta, fo, no = base_face_meta(base)
+    else:
+        meta = json.load(open(os.path.join(TPL, 'orig.json'), encoding='utf-8'))
+        fo = L.load_rgba(os.path.join(TPL, 'orig_face.png')); no = L.load_rgba(os.path.join(TPL, 'orig_neck.png'))
     tl, tr = np.array(meta['eyeL']), np.array(meta['eyeR']); tm = (tl + tr) / 2
     em = (np.array(eyeL) + np.array(eyeR)) / 2; s0 = (eyeR[0] - eyeL[0]) / (tr[0] - tl[0])
     # あごの線(顔の外形の、目より下の部分。耳は除く)
@@ -1614,6 +1628,20 @@ def virtualize(cdir, spec, ref, strong, log, problems):
                 fbl, nkl = face_from_original(ref, cs[0], cs[1], sk, ba, log, make_neck(ref, skin_m, ba),
                                              skin_m, jaw_line_scale=spec.get('jaw_line_scale', 1.0))
                 tl = {}
+                # 顔の原型(ld/bases/face)を比べる。既定は比較のみ(結果は今まで通り)。spec の basematch.face で current / auto / 原型の ID
+                fmode = (spec.get('basematch') or {}).get('face', 'compare')
+                if fmode != 'current':
+                    from basematch import face as bm_face, report as bm_report
+                    def one(b_):
+                        lg_ = {}
+                        f_, n_ = face_from_original(ref, cs[0], cs[1], sk, ba, lg_, make_neck(ref, skin_m, ba), skin_m,
+                                                    jaw_line_scale=spec.get('jaw_line_scale', 1.0), base=b_)
+                        return f_, n_, lg_
+                    try:
+                        fbl, nkl, rep_ = bm_face.run(one, ref.rgba, cs[0], cs[1], body_top, (fbl, nkl, log), fmode)
+                        bm_report.save_layers(cdir, 'face', rep_.pop('_層', {})); bm_report.save(cdir, 'face', rep_); log['顔の原型の選別'] = rep_['結果']
+                    except Exception as e_:                           # 選別で止めない。今まで通りの顔のまま
+                        log['顔の原型の選別'] = dict(判定='現行維持', 理由=f'選別でエラー: {type(e_).__name__}: {e_}')
             else:
                 fbl, nkl, tl = face_from_template(ref, cs[0], cs[1], chin, sk, ba)
                 fbl, nkl = merge_visible(ref, fbl, skin_m, eyes, ba)
