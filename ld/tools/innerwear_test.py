@@ -166,6 +166,19 @@ try:
     check('色: 赤を指定したら赤くなる', h[0] > h[1] + .2 and h[0] > h[2] + .2)
     check('色: 色の指定が無ければ元の絵のまま', np.array_equal(IW.recolor(img, pc, None), img))
 
+    # ---- 裾を縮める(脚の筒がある衣装だけ。股より上は変えない)
+    tube = np.zeros((100, 60, 4), np.float32); tube[10:90, 10:50] = [.9, .9, .9, 1]; tube[50:90, 28:32, 3] = 0
+    tb = tube[..., 3] > .5
+    gt = dict(rgba=tube, body=tb, deco=np.zeros_like(tb), type='shorts',
+              lm=dict(crotchBottom=np.array([30., 50.], np.float32), hemLeftOuter=np.array([10., 89.], np.float32),
+                      hemRightOuter=np.array([50., 89.], np.float32), waistCenter=np.array([30., 10.], np.float32)))
+    gs = IW.shorten(gt, .5)
+    rows = np.flatnonzero(gs['body'].any(1))
+    check(f'裾: 股から下が半分に縮み(下端 {rows.max()})、股より上は同じ', abs(rows.max() - 69) <= 1 and np.array_equal(gs['rgba'][:50], tube[:50])
+          and abs(float(gs['lm']['hemLeftOuter'][1]) - 69.5) < .01 and float(gs['lm']['waistCenter'][1]) == 10.)
+    gb_ = dict(gt, lm=dict(gt['lm'], hemLeftOuter=np.array([10., 52.], np.float32), hemRightOuter=np.array([50., 52.], np.float32)))
+    check('裾: 脚の筒がある衣装だけを縮める対象にする', IW.has_leg_tubes(gt) and not IW.has_leg_tubes(gb_))
+
     # ---- 本物の原本があれば: 基準(P01 を L01 に描いた位置)と、自動の位置の差
     real = os.path.join(os.path.dirname(LD), 'LD_claude', 'BaseMatch_Duet')
     if os.path.isdir(os.path.join(real, 'LegBase', 'original')) and registry.load_all('innerwear')[0]:

@@ -342,6 +342,34 @@ def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h):
     return dict(見えるmask=visible, 肌=int(skin), 突出=int(prot), 穴=hole)
 
 
+SHORTEN_STEPS = (.9, .8, .7, .6, .5, .4)   # 裾を縮める率(股から裾までの長さに掛ける)。ゆるい順に試す。.4 より短いと別の衣装になる
+TUBE_MIN = .15       # 股から裾までが衣装の高さのこの割合より長い時、脚の筒がある衣装とみなす
+
+
+def has_leg_tubes(g):
+    lm = g['lm']; cr = float(lm['crotchBottom'][1])
+    hem = [float(lm[k][1]) for k in ('hemLeftOuter', 'hemLeftInner', 'hemRightInner', 'hemRightOuter') if lm.get(k) is not None]
+    return bool(hem) and (max(hem) - cr) > TUBE_MIN * g['body'].shape[0]
+
+
+def shorten(g, f):
+    """股(crotchBottom)より下の行を、股へ向けて縦に f 倍へ縮めた衣装。股より上は同じ。印(landmarks)の裾も動かす。"""
+    H, W = g['body'].shape
+    cr = float(g['lm']['crotchBottom'][1])
+    ys = np.arange(H, dtype=np.float32)
+    src_y = np.where(ys <= cr, ys, cr + (ys - cr) / f).astype(np.float32)
+    mx = np.tile(np.arange(W, dtype=np.float32), (H, 1)); my = np.tile(src_y[:, None], (1, W))
+    prem = g['rgba'].copy(); prem[..., :3] *= prem[..., 3:]
+    p = cv2.remap(prem, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    a = p[..., 3:]; rgba = np.dstack([np.where(a > 1e-4, p[..., :3] / np.maximum(a, 1e-4), 0), a]).astype(np.float32)
+    rm = lambda m: cv2.remap(m.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0) > .5
+    lm = {}
+    for k, v in g['lm'].items():
+        if v is None or float(v[1]) <= cr: lm[k] = v
+        else: lm[k] = np.array([v[0], cr + (float(v[1]) - cr) * f], np.float32)
+    return dict(g, rgba=rgba, body=rm(g['body']), deco=rm(g['deco']), lm=lm)
+
+
 def run_char(body, upper_layers, leg_report, cfg, root=None):
     """キャラの脚に衣装を置く。返り値: (層 dict(innerwear=RGBA) か {}, 報告)。
     body: 脚を作った後の体の層。upper_layers: 衣装より手前の層(スカート・体の手前など)の一覧。
@@ -371,9 +399,7 @@ def run_char(body, upper_layers, leg_report, cfg, root=None):
     ba = body[..., 3] > .5
     upper = np.zeros((H, W), bool)
     for u in upper_layers: upper |= u[..., 3] > .5
-    results = []; layers = {}
-    for gm in gms:
-        g = load_garment(gm)
+    def place(g):
         rgba, gb, gd, T, mm = fit(g, leg)
         # 余白つきの脚の画像 → キャラ
         p = leg['pad']; M = np.array([[C['k'], 0, C['X0'] - C['k'] * p], [0, C['k'], C['Y0'] - C['k'] * p]], np.float32)
@@ -395,13 +421,29 @@ def run_char(body, upper_layers, leg_report, cfg, root=None):
             m2 = _char_metrics(g, Tc, o2, b2, ba, upper, legc, hipw_c, C['k'] * leg['H'])
             if not h2.get('形が合わない') and m2['肌'] + m2['突出'] + m2['穴'] < m0['肌'] + m0['突出'] + m0['穴']:
                 out, bodyc, decoc, m0 = o2, b2, d2, m2; sw = h2['最大のずらし率']; hugged_c = True
+        return out, bodyc, T, mm, m0, sw, hugged_c
+
+    results = []; layers = {}
+    for gm in gms:
+        g0 = load_garment(gm)
+        out, bodyc, T, mm, m0, sw, hugged_c = place(g0)
+        # 脚の筒がある衣装(ドロワーズなど)で、裾が止まった絵でスカートの下に見える時は、股から下を縦に縮めて裾を中へ入れる。
+        # 縮める率は見えなくなる一番ゆるい率(フリルの形は縮めて残す)。股より上(腰に沿う所)は変えない。
+        shrink = 1.; tries = []
+        if cfg.get('hemShorten', True) and int(m0['見えるmask'].sum()) > VIS_OK and has_leg_tubes(g0):
+            for f in SHORTEN_STEPS:
+                r_ = place(shorten(g0, f))
+                tries.append(dict(率=f, 見える画素=int(r_[4]['見えるmask'].sum()), 肌=r_[4]['肌'], 突出=r_[4]['突出'], 穴=r_[4]['穴']))
+                if int(r_[4]['見えるmask'].sum()) <= VIS_OK and r_[4]['肌'] + r_[4]['突出'] + r_[4]['穴'] <= m0['肌'] + m0['突出'] + m0['穴'] + OK_PX:
+                    out, bodyc, T, mm, m0, sw, hugged_c = r_; shrink = f; break
+        g = g0
         visible = m0['見えるmask']; skin, prot, hole = m0['肌'], m0['突出'], m0['穴']
         ok_char = int(visible.sum()) <= VIS_OK
         vd, why = verdict(mm)
         res = dict(衣装=gm['id'], 型=g['type'], 脚の形=dict(原型=src[0], 選び方=src[1], 体の脚=adopted_legs),
                    原型への合わせ=dict(mm, 判定=vd, 理由=why),
                    キャラ=dict(拡大=round(C['k'] * T['s'], 4), 本体px=int(bodyc.sum()), 見える画素=int(visible.sum()), 穴px=hole,
-                              体の縁に沿わせ直した=hugged_c, 沿わせのずらし率=sw,
+                              体の縁に沿わせ直した=hugged_c, 沿わせのずらし率=sw, 裾を縮めた率=round(shrink, 3), 裾を縮めた試し=tries,
                               体の腰の肌がのぞくpx=int(skin), 体の外へ出るpx=int(prot)))
         reasons = []
         if vd != '合格': reasons.append('原型への合わせ: ' + why)
