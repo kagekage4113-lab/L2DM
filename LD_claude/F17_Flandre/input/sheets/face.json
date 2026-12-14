@@ -1,0 +1,492 @@
+{
+ "size": [
+  1344,
+  768
+ ],
+ "ref": [
+  864,
+  1152
+ ],
+ "cells": [
+  {
+   "id": "lash_L",
+   "part": "lash_L",
+   "required": true,
+   "label": "lash_L",
+   "visible": true,
+   "ask": "まつ毛と上まぶた・下まぶたの線だけを残す。黒目と白目は緑にする",
+   "region": "eyeL",
+   "refine": true,
+   "frame": [
+    6,
+    6,
+    217,
+    185
+   ],
+   "scale": 1.4358432989690721,
+   "offset": [
+    -440.7996701030928,
+    -361.31609072164946
+   ],
+   "src": [
+    346,
+    270,
+    424,
+    367
+   ],
+   "expect_alpha": 15680.0
+  },
+  {
+   "id": "white_L",
+   "part": "white_L",
+   "required": true,
+   "label": "white_L",
+   "visible": true,
+   "ask": "白目だけを残す。黒目やまつ毛で隠れた所も白目でつなげて描く",
+   "region": "eyeL",
+   "refine": false,
+   "frame": [
+    230,
+    6,
+    441,
+    185
+   ],
+   "scale": 1.4358432989690721,
+   "offset": [
+    -216.7996701030928,
+    -361.31609072164946
+   ],
+   "src": [
+    346,
+    270,
+    424,
+    367
+   ],
+   "expect_alpha": 15680.0
+  },
+  {
+   "id": "iris_L",
+   "part": "iris_L",
+   "required": true,
+   "label": "iris_L",
+   "visible": true,
+   "ask": "黒目(瞳)だけを残す。まつ毛で隠れた上の部分も丸く描き足す",
+   "region": "eyeL",
+   "refine": true,
+   "frame": [
+    454,
+    6,
+    665,
+    185
+   ],
+   "scale": 1.4358432989690721,
+   "offset": [
+    7.200329896907192,
+    -361.31609072164946
+   ],
+   "src": [
+    346,
+    270,
+    424,
+    367
+   ],
+   "expect_alpha": 15680.0
+  },
+  {
+   "id": "iris_R",
+   "part": "iris_R",
+   "required": true,
+   "label": "iris_R",
+   "visible": true,
+   "ask": "黒目(瞳)だけを残す。まつ毛で隠れた上の部分も丸く描き足す",
+   "region": "eyeR",
+   "refine": true,
+   "frame": [
+    678,
+    6,
+    889,
+    185
+   ],
+   "scale": 1.6984975609756099,
+   "offset": [
+    -22.786341463414715,
+    -452.614712195122
+   ],
+   "src": [
+    435,
+    282,
+    515,
+    364
+   ],
+   "expect_alpha": 19040.0
+  },
+  {
+   "id": "white_R",
+   "part": "white_R",
+   "required": true,
+   "label": "white_R",
+   "visible": true,
+   "ask": "白目だけを残す。黒目やまつ毛で隠れた所も白目でつなげて描く",
+   "region": "eyeR",
+   "refine": false,
+   "frame": [
+    902,
+    6,
+    1113,
+    185
+   ],
+   "scale": 1.6984975609756099,
+   "offset": [
+    201.21365853658529,
+    -452.614712195122
+   ],
+   "src": [
+    435,
+    282,
+    515,
+    364
+   ],
+   "expect_alpha": 19040.0
+  },
+  {
+   "id": "lash_R",
+   "part": "lash_R",
+   "required": true,
+   "label": "lash_R",
+   "visible": true,
+   "ask": "まつ毛と上まぶた・下まぶたの線だけを残す。黒目と白目は緑にする",
+   "region": "eyeR",
+   "refine": true,
+   "frame": [
+    1126,
+    6,
+    1337,
+    185
+   ],
+   "scale": 1.6984975609756099,
+   "offset": [
+    425.2136585365853,
+    -452.614712195122
+   ],
+   "src": [
+    435,
+    282,
+    515,
+    364
+   ],
+   "expect_alpha": 19040.0
+  },
+  {
+   "id": "brow_L",
+   "part": "brow_L",
+   "required": true,
+   "label": "brow_L",
+   "visible": true,
+   "ask": "眉だけを残す。前髪で隠れた所も眉の形で描き足す",
+   "region": "browL",
+   "refine": true,
+   "frame": [
+    230,
+    198,
+    441,
+    377
+   ],
+   "scale": 2.5267199999999996,
+   "offset": [
+    -638.0505599999999,
+    -401.79455999999993
+   ],
+   "src": [
+    353,
+    246,
+    418,
+    300
+   ],
+   "expect_alpha": 22908.0
+  },
+  {
+   "id": "fold_L",
+   "part": "fold_L",
+   "required": false,
+   "label": "fold_L",
+   "visible": true,
+   "ask": "二重の線だけを残す",
+   "region": "eyeL",
+   "refine": true,
+   "frame": [
+    454,
+    198,
+    665,
+    377
+   ],
+   "scale": 1.8087896103896102,
+   "offset": [
+    -136.3839999999999,
+    -226.60064415584407
+   ],
+   "src": [
+    346,
+    246,
+    424,
+    323
+   ],
+   "expect_alpha": 19880.0
+  },
+  {
+   "id": "fold_R",
+   "part": "fold_R",
+   "required": false,
+   "label": "fold_R",
+   "visible": true,
+   "ask": "二重の線だけを残す",
+   "region": "eyeR",
+   "refine": true,
+   "frame": [
+    678,
+    198,
+    889,
+    377
+   ],
+   "scale": 2.0529599999999997,
+   "offset": [
+    -191.15599999999984,
+    -316.5967199999999
+   ],
+   "src": [
+    435,
+    262,
+    515,
+    327
+   ],
+   "expect_alpha": 22244.0
+  },
+  {
+   "id": "brow_R",
+   "part": "brow_R",
+   "required": true,
+   "label": "brow_R",
+   "visible": true,
+   "ask": "眉だけを残す。前髪で隠れた所も眉の形で描き足す",
+   "region": "browR",
+   "refine": true,
+   "frame": [
+    902,
+    198,
+    1113,
+    377
+   ],
+   "scale": 2.5267199999999996,
+   "offset": [
+    -190.92863999999986,
+    -428.32511999999986
+   ],
+   "src": [
+    442,
+    260,
+    507,
+    307
+   ],
+   "expect_alpha": 19920.0
+  },
+  {
+   "id": "closed_L",
+   "part": "closed_L",
+   "required": true,
+   "label": "closed_L",
+   "visible": false,
+   "ask": "同じ位置・同じ幅で、閉じた目のまつ毛の線に描き替える",
+   "region": "eyeL",
+   "refine": true,
+   "frame": [
+    454,
+    390,
+    665,
+    569
+   ],
+   "scale": 1.4358432989690717,
+   "offset": [
+    7.200329896907419,
+    22.683909278350654
+   ],
+   "src": [
+    346,
+    270,
+    424,
+    367
+   ],
+   "expect_alpha": 15680.0
+  },
+  {
+   "id": "closed_R",
+   "part": "closed_R",
+   "required": true,
+   "label": "closed_R",
+   "visible": false,
+   "ask": "同じ位置・同じ幅で、閉じた目のまつ毛の線に描き替える",
+   "region": "eyeR",
+   "refine": true,
+   "frame": [
+    678,
+    390,
+    889,
+    569
+   ],
+   "scale": 1.6984975609756092,
+   "offset": [
+    -22.786341463414374,
+    -68.6147121951218
+   ],
+   "src": [
+    435,
+    282,
+    515,
+    364
+   ],
+   "expect_alpha": 19040.0
+  },
+  {
+   "id": "mouth_a",
+   "part": "mouth_a",
+   "required": true,
+   "label": "mouth_a",
+   "visible": false,
+   "ask": "同じ中心で、「あ」の口(大きく開く)に描き替える",
+   "region": "mouth",
+   "refine": true,
+   "frame": [
+    118,
+    582,
+    329,
+    761
+   ],
+   "scale": 4.005775609756097,
+   "offset": [
+    -1512.503726829268,
+    -866.2178341463414
+   ],
+   "src": [
+    413,
+    372,
+    454,
+    396
+   ],
+   "expect_alpha": 16268.0
+  },
+  {
+   "id": "mouth_i",
+   "part": "mouth_i",
+   "required": true,
+   "label": "mouth_i",
+   "visible": false,
+   "ask": "同じ中心で、「い」の口(横に開く)に描き替える",
+   "region": "mouth",
+   "refine": true,
+   "frame": [
+    342,
+    582,
+    553,
+    761
+   ],
+   "scale": 4.005775609756096,
+   "offset": [
+    -1288.5037268292676,
+    -866.2178341463409
+   ],
+   "src": [
+    413,
+    372,
+    454,
+    396
+   ],
+   "expect_alpha": 16268.0
+  },
+  {
+   "id": "mouth_u",
+   "part": "mouth_u",
+   "required": true,
+   "label": "mouth_u",
+   "visible": false,
+   "ask": "同じ中心で、「う」の口(すぼめる)に描き替える",
+   "region": "mouth",
+   "refine": true,
+   "frame": [
+    566,
+    582,
+    777,
+    761
+   ],
+   "scale": 4.005775609756096,
+   "offset": [
+    -1064.5037268292676,
+    -866.2178341463409
+   ],
+   "src": [
+    413,
+    372,
+    454,
+    396
+   ],
+   "expect_alpha": 16268.0
+  },
+  {
+   "id": "mouth_o",
+   "part": "mouth_o",
+   "required": true,
+   "label": "mouth_o",
+   "visible": false,
+   "ask": "同じ中心で、「お」の口(縦に丸く開く)に描き替える",
+   "region": "mouth",
+   "refine": true,
+   "frame": [
+    790,
+    582,
+    1001,
+    761
+   ],
+   "scale": 4.005775609756096,
+   "offset": [
+    -840.5037268292676,
+    -866.2178341463409
+   ],
+   "src": [
+    413,
+    372,
+    454,
+    396
+   ],
+   "expect_alpha": 16268.0
+  },
+  {
+   "id": "mouth_smile",
+   "part": "mouth_smile",
+   "required": true,
+   "label": "mouth_smile",
+   "visible": false,
+   "ask": "同じ中心で、にっこり開いた口に描き替える",
+   "region": "mouth",
+   "refine": true,
+   "frame": [
+    1014,
+    582,
+    1225,
+    761
+   ],
+   "scale": 4.005775609756096,
+   "offset": [
+    -616.5037268292676,
+    -866.2178341463409
+   ],
+   "src": [
+    413,
+    372,
+    454,
+    396
+   ],
+   "expect_alpha": 16268.0
+  }
+ ],
+ "kind": "face",
+ "version": "F17-v1",
+ "ref_sha1": "2a1106f1934b91d0",
+ "ref_file": "source/立ち絵.png"
+}

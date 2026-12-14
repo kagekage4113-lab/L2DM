@@ -1,0 +1,11 @@
+--- a/ld/ld_ui.py
++++ b/ld/ld_ui.py
+@@ -134,7 +134,7 @@
+     P = ldsplit.paths(d, kind)
+     ad = ldsplit.adopted(d, kind)
+     cands = ldsplit.candidates(d, kind)[:8]
+-    slim = lambda r: r and {k: r.get(k) for k in ('id', 'version', '採用できる', 'blocks', 'problems', '採用した時刻', 'R00が違う')}
++    slim = lambda r: r and {k: r.get(k) for k in ('id', 'version', '採用できる', 'blocks', 'problems', '採用した時刻', 'R00が違う', '素材のR08が優先')}
+     return dict(made=os.path.exists(P['layout']),
+                 prompt=open(P['prompt'], encoding='utf-8').read() if os.path.exists(P['prompt']) else '',
+                 version=json.load(open(P['layout'], encoding='utf-8')).get('version') if os.path.exists(P['layout']) else None,

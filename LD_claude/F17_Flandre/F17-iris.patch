@@ -1,0 +1,62 @@
+--- a/ld/ldsplit.py
++++ b/ld/ldsplit.py
+@@ -312,8 +312,59 @@
+             m = f"戻せません: 枠「{c['id']}」を元絵の位置へ戻すと何も残りません"; problems.append(m); blocks.append(m)
+         layers[c['id']] = lay_
+         cells_log[c['id']] = rec
++    if lay.get('kind') == 'face' and lay.get('version') == 'F17-v1':
++        for side in 'LR':
++            n = _remove_iris_ring(*(layers.get(part + '_' + side) for part in ('lash', 'iris', 'white')))
++            if n:
++                cells_log['lash_' + side]['瞳の輪郭を除去px'] = n
++                problems.append(f'まつ毛 {side} に瞳の輪郭が混入していたため分離しました。目の縁を確認してください')
+     log['枠ごと'] = cells_log
+     return layers, log, problems, blocks
++
++
++def _remove_iris_ring(lash, iris, white):
++    """黒目とほぼ同じ空洞を囲む線だけ除去。上まつ毛は残す。画面左右で共通。"""
++    if lash is None or iris is None or white is None:
++        return 0
++    box = L.bbox(iris[..., 3], .5)
++    if not box:
++        return 0
++    x0, y0, x1, y1 = box
++    w, h = x1 - x0, y1 - y0
++    if min(w, h) < 8:
++        return 0
++    pad = max(w, h) // 2
++    roi = np.s_[max(0, y0-pad):y1+pad, max(0, x0-pad):x1+pad]
++    a = lash[roi][..., 3]
++    eye = iris[roi][..., 3] > .5
++    sclera = white[roi][..., 3] > .5
++    # 細い輪の半透明な箇所も拾う。外とつながった通常のまつ毛は対象外。
++    _, labels, stats, _ = cv2.connectedComponentsWithStats((a < .20).astype('uint8'), connectivity=4)
++    iy, ix = np.nonzero(eye)
++    if not len(ix):
++        return 0
++    k = labels[round(iy.mean()), round(ix.mean())]
++    if not k:
++        return 0
++    x, y, bw, bh, area = stats[k]
++    if x <= 0 or y <= 0 or x+bw >= a.shape[1] or y+bh >= a.shape[0]:
++        return 0
++    hole = labels == k
++    if not (.6*w <= bw <= 1.12*w and .55*h <= bh <= 1.12*h):
++        return 0
++    if (hole & eye).sum() < max(.42 * len(ix), .88 * area) or (hole & sclera).sum() < .85 * area:
++        return 0
++    # 白目の上に残る弧と目尻を保護し、穴に沿った左右と下の細線だけを外す。
++    r = max(2, round(.18 * min(w, h)))
++    rim = cv2.dilate(hole.astype('uint8'), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*r+1, 2*r+1))) > 0
++    yy, xx = np.ogrid[:a.shape[0], :a.shape[1]]
++    arc = y + .085*bh*((xx - (x + (bw-1)*.5)) / (.5*bw))**2
++    cut = rim & (yy >= arc) & (a > 0)
++    count = int((cut & (a > .2)).sum())
++    if not count:
++        return 0
++    a[cut] = 0
++    return count
+ 
+ 
+ def face_preview(layers):
