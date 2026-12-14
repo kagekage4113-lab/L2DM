@@ -23,3 +23,14 @@ desktop.ini
 *.tmp
 .env
 .env.*
+
+# Historical snapshots, machine-local settings, SDKs and derived files
+/_old_資料/
+/_使わない/
+/unity_test/_使わない/
+/ld/aqtk1_win/
+/unity_test/Assets/Resources/LDTestVoices/
+/unity_test/Assets/Resources/LDTestVoices.meta
+/chars/*/gemini/_sheet/
+/chars/*/gemini/_使わない/
+/_audit/
