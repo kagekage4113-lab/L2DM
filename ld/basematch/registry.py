@@ -1,4 +1,4 @@
-"""原型(Base)の読み込み。ld/bases/{face,leg}/<id>/base.json を自動で見つける。
+"""原型(Base)の読み込み。ld/bases/{face,leg,innerwear}/<id>/base.json を自動で見つける。
 
 フォルダを足すだけで、コードを変えずに次の選別から候補になる。
 壊れた原型は候補から外し、外した理由を返す(例外で止めない)。
@@ -6,13 +6,15 @@
 import json, os
 
 SCHEMA = 1
-KINDS = ('face', 'leg')
+KINDS = ('face', 'leg', 'innerwear')
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'bases')
 RESERVED = ('F', 'R', 'H', 'C', 'A')       # 依頼画像の ID(F01, R03, H01, C1 …)と同じ形の名前は使わない
-REQUIRED = dict(face=('eyeScreenLeft', 'eyeScreenRight', 'chin'), leg=('hipLeft', 'hipRight', 'kneeLeft', 'kneeRight'))
+REQUIRED = dict(face=('eyeScreenLeft', 'eyeScreenRight', 'chin'), leg=('hipLeft', 'hipRight', 'kneeLeft', 'kneeRight'),
+                innerwear=('waistLeft', 'waistRight', 'waistCenter', 'crotchBottom'))
 SHAPES = dict(face=('standard', 'round', 'long', 'pentagon', 'wide', 'narrow_chin', 'other'),
-              leg=('standard', 'slim', 'long', 'short', 'asymmetric', 'closed', 'wide', 'other'))
-POSES = dict(face=('front', 'left_shallow', 'left_deep', 'right_shallow', 'right_deep'), leg=('front', 'oblique', 'other'))
+              leg=('standard', 'slim', 'long', 'short', 'asymmetric', 'closed', 'wide', 'other'),
+              innerwear=('brief', 'shorts', 'other'))
+POSES = dict(face=('front', 'left_shallow', 'left_deep', 'right_shallow', 'right_deep'), leg=('front', 'oblique', 'other'), innerwear=('front', 'other'))
 
 
 def _is_point(p):
@@ -47,6 +49,7 @@ def validate(meta, folder, kind):
         elif not os.path.isfile(p): bad.append(f'{key} のファイルが無い({f})')
     if kind == 'face' and not meta.get('image'): bad.append('image(顔の透過画像)が無い')
     if kind == 'leg' and not meta.get('contour') and not meta.get('mask'): bad.append('contour(脚の輪郭)か mask(脚だけの画像)が無い')
+    if kind == 'innerwear' and not (meta.get('image') and meta.get('mask')): bad.append('image(衣装の透過画像)か mask(本体の白黒)が無い')
     if not meta.get('source'): bad.append('source(出所)が無い')
     return bad
 

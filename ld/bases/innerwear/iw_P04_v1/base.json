@@ -1,0 +1,57 @@
+{
+ "schemaVersion": 1,
+ "id": "iw_P04_v1",
+ "kind": "innerwear",
+ "shape": "brief",
+ "pose": "front",
+ "mirrorSafe": true,
+ "image": "garment.png",
+ "mask": "body.png",
+ "landmarks": {
+  "waistCenter": [
+   0.5,
+   0.2174
+  ],
+  "waistLeft": [
+   0.0393,
+   0.2138
+  ],
+  "waistRight": [
+   0.9607,
+   0.25
+  ],
+  "crotchBottom": [
+   0.5,
+   0.971
+  ],
+  "crotch": [
+   0.5,
+   0.971
+  ],
+  "hemLeftOuter": [
+   0.0661,
+   0.308
+  ],
+  "hemRightOuter": [
+   0.9339,
+   0.3043
+  ]
+ },
+ "transform": {
+  "原本": "P04.jpeg",
+  "原本の大きさ": [
+   1728,
+   2304
+  ],
+  "切り抜き": [
+   621,
+   1271,
+   1106,
+   1547
+  ],
+  "縮小": 0.5,
+  "式": "garment.png の (u,v) → 原本の画素 (切り抜きx0 + u*幅/縮小, 切り抜きy0 + v*高さ/縮小)"
+ },
+ "colorable": true,
+ "source": "ユーザーが用意した衣装の原本 P04.jpeg(SHA-256 73c474632d9e1828…)を tools/innerwear_import.py で緑抜き・切り抜き。点は本体(飾りを除いた形)から自動で測った"
+}
