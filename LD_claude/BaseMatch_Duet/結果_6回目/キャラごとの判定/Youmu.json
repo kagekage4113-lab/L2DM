@@ -1,0 +1,15 @@
+{
+ "キャラ": "Youmu",
+ "部位": {
+  "face": {
+   "判定": "失敗",
+   "理由": "RuntimeError: cur の組み立てが失敗(rc=1)。/root/work/a5/res/Youmu/_組み立て/cur.log"
+  },
+  "leg": {
+   "判定": "失敗",
+   "理由": "RuntimeError: cur の組み立てが失敗(rc=1)。/root/work/a5/res/Youmu/_組み立て/cur.log"
+  }
+ },
+ "決まった組み立て": "今まで通り",
+ "かかった秒": 2
+}

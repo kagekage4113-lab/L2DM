@@ -9,12 +9,12 @@ spec.json の basematch で "auto" にするだけだと、顔は顔の線、脚
 
   1. 今まで通り(顔も脚も比較のみ)と、顔だけ自動・脚だけ自動を、写しで組み立てる
   2. part_match と同じ数え方で、部品ごとの「周りの一致」「見えている所の一致」と全体の一致を比べる
-  3. どれかの部品が TOL より下がった部位は、今まで通りに戻す
+  3. どれかの部品が TOL より下がった部位は、今まで通りに戻す(判定は「要確認」)
   4. 残った部位をまとめて組み立て、もう一度比べる。そこで悪くなったら、両方を今まで通りに戻す
   5. 決まった組み立ての out/ を、キャラの out/ に写す。判定は out/basematch/全身の判定.json
 
 元絵との一致が測れないキャラ(今まで通りでも全体の一致が MIN_MEASURABLE 未満。向きや大きさが元絵と違う時)は、
-確かめられないので今まで通りにする。キャラ専用の値はない。spec.json は書き換えない。
+確かめられないので今まで通りにする(判定は「要確認」)。比べが動かない部位は「対象外」。キャラ専用の値はない。spec.json は書き換えない。
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -44,6 +44,48 @@ def adopted(cdir, part):
     return v.get('採用') if v.get('判定') == '自動採用' else None
 
 
+def decide(src, work, jobs=2, timeout=1800):
+    """src のキャラを work の中で組み立てて比べ、どの組み立てにするかを決める。src は書き換えない。
+    返り値: (判定, 組み立てたフォルダ {cur, face, leg[, both]}, 決まった組み立ての名前)"""
+    os.makedirs(work, exist_ok=True)
+    rep = dict(キャラ=os.path.basename(os.path.normpath(src)), 許す下がり=a4.TOL, 部位={})
+    with ThreadPoolExecutor(jobs) as ex:
+        fut = {k: ex.submit(build, src, work, k, f, l, timeout) for k, (f, l) in VARIANTS.items()}
+        dirs = {k: f.result() for k, f in fut.items()}
+    mc = a4.measure(dirs['cur'])
+    whole = mc['まとめ']['全体の一致']
+    rep['今まで通りの全体の一致'] = whole
+    keep = {}
+    for part in ('face', 'leg'):
+        vv = a4.verdicts(dirs[part])[part]
+        pick = adopted(dirs[part], part)
+        if vv.get('判定') == '記録なし':
+            rep['部位'][part] = dict(判定='対象外', 理由='この組み立てでは比べが動かない(記録なし)'); continue
+        if pick is None:
+            rep['部位'][part] = dict(判定='現行維持', 理由='部位だけの判定で採用なし', 部位の判定=vv); continue
+        if whole < MIN_MEASURABLE:
+            rep['部位'][part] = dict(判定='要確認', 候補=pick, 理由=f'元絵との一致が測れない(今まで通りの全体 {whole:.3f})ので、全身で確かめられない。今まで通りにした'); continue
+        bad, better = a4.worse_parts(mc, a4.measure(dirs[part]))
+        if bad:
+            rep['部位'][part] = dict(判定='要確認', 候補=pick, 理由='全身で悪くなる部品がある。今まで通りにした', 悪くなった部品=bad, 良くなった部品=better)
+        else:
+            keep[part] = pick
+            rep['部位'][part] = dict(判定='自動採用', 採用=pick, 良くなった部品=better)
+    final = 'cur'
+    if len(keep) == 2:
+        dirs['both'] = build(src, work, 'both', keep['face'], keep['leg'], timeout)   # ID を渡すと、その原型で作る(合格なので警告なし)
+        bad, better = a4.worse_parts(mc, a4.measure(dirs['both']))
+        if bad:
+            for part in keep: rep['部位'][part].update(判定='要確認', 理由='顔と脚を合わせると全身で悪くなる部品がある。今まで通りにした', 悪くなった部品=bad)
+        else: final = 'both'
+    elif keep: final = next(iter(keep))
+    rep['決まった組み立て'] = NAMES[final]
+    return rep, dirs, final
+
+
+NAMES = dict(cur='今まで通り', face='顔だけ採用', leg='脚だけ採用', both='顔と脚を採用')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('char'); ap.add_argument('--jobs', type=int, default=2)
@@ -52,36 +94,8 @@ def main():
     a = ap.parse_args()
     src = os.path.abspath(a.char)
     work = os.path.abspath(a.keep) if a.keep else tempfile.mkdtemp(prefix='basematch_auto_')
-    os.makedirs(work, exist_ok=True)
-    rep = dict(キャラ=os.path.basename(src), 許す下がり=a4.TOL, 部位={})
     try:
-        with ThreadPoolExecutor(a.jobs) as ex:
-            fut = {k: ex.submit(build, src, work, k, f, l, a.timeout) for k, (f, l) in VARIANTS.items()}
-            dirs = {k: f.result() for k, f in fut.items()}
-        mc = a4.measure(dirs['cur'])
-        whole = mc['まとめ']['全体の一致']
-        keep = {}
-        for part, k in (('face', 'face'), ('leg', 'leg')):
-            pick = adopted(dirs[k], part)
-            if pick is None:
-                rep['部位'][part] = dict(判定='現行維持', 理由='部位だけの判定で採用なし', 部位の判定=a4.verdicts(dirs[k])[part]); continue
-            if whole < MIN_MEASURABLE:
-                rep['部位'][part] = dict(判定='現行維持', 候補=pick, 理由=f'元絵との一致が測れない(今まで通りの全体 {whole:.3f})ので、全身で確かめられない'); continue
-            bad, better = a4.worse_parts(mc, a4.measure(dirs[k]))
-            if bad:
-                rep['部位'][part] = dict(判定='現行維持', 候補=pick, 理由='全身で悪くなる部品がある', 悪くなった部品=bad, 良くなった部品=better)
-            else:
-                keep[part] = pick
-                rep['部位'][part] = dict(判定='自動採用', 採用=pick, 良くなった部品=better)
-        final = 'cur'
-        if len(keep) == 2:
-            dirs['both'] = build(src, work, 'both', keep['face'], keep['leg'], a.timeout)   # ID を渡すと、その原型で作る(合格なので警告なし)
-            bad, better = a4.worse_parts(mc, a4.measure(dirs['both']))
-            if bad:
-                for part in keep: rep['部位'][part].update(判定='現行維持', 理由='顔と脚を合わせると全身で悪くなる部品がある', 悪くなった部品=bad)
-            else: final = 'both'
-        elif keep: final = next(iter(keep))
-        rep['決まった組み立て'] = dict(cur='今まで通り', face='顔だけ採用', leg='脚だけ採用', both='顔と脚を採用')[final]
+        rep, dirs, final = decide(src, work, a.jobs, a.timeout)
         out_dst = os.path.join(src, 'out')
         if os.path.isdir(out_dst): shutil.rmtree(out_dst)
         shutil.copytree(os.path.join(dirs[final], 'out'), out_dst)
