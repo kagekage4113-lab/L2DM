@@ -8,10 +8,10 @@ BASE = Path(__file__).resolve().parent
 LIMIT_FILE = BASE / 'quality_limits.json'
 DEFAULTS = {
     'whole': 90, 'outline': 80, 'eye': 66, 'brow': 80, 'mouth': 80,
-    'front': 80, 'side': 75, 'back': 75, 'clothes': 95, 'gaze': 8,
+    'front': 80, 'side': 75, 'back': 75, 'clothes': 95, 'gaze': 8, 'white': 85,
 }
 LABELS = dict(whole='全体', outline='顔の輪郭', eye='目', brow='眉', mouth='口',
-              front='前髪', side='横髪', back='後ろ髪', clothes='衣装・体', gaze='瞳の欠け')
+              front='前髪', side='横髪', back='後ろ髪', clothes='衣装・体', gaze='瞳の欠け', white='白目')
 GROUPS = ['whole','outline','eye_L','eye_R','brow_L','brow_R','mouth','front','side_L','side_R','back','clothes']
 START = '<!-- LD-quality -->'
 END = '<!-- /LD-quality -->'
@@ -83,6 +83,51 @@ def gaze_test(e, iris, white):
     counts = [visible(dx) for dx in offsets]
     return dict(total=len(ix), neutral=base, dx=offsets, visible=counts,
                 loss=round(100 * max(0,base-min(counts)) / base, 2))
+
+
+def visible_white(e, ref, comp, iris):
+    """R00と合成の同じ窓で、両方に見える白目の形を独立に推定。出力の白目で窓を切らない。"""
+    import cv2
+    import numpy as np
+    side = e['name']
+    row = dict(key='white_'+side, label=label('white_'+side), metric='白目の形', score=None,
+               reason='白目の境界を推定できません', missing=True)
+    if iris is None or not iris.any(): return row
+    x, y, w, h = [e[k] for k in ('x','y','w','h')]
+    if x < 0 or y < 0 or y+h>ref.shape[0] or x+w>ref.shape[1]: return row
+    iy, ix = np.nonzero(iris)
+    cx, cy = float(ix.mean()), float(iy.mean())
+    iw, ih = np.ptp(ix)+1, np.ptp(iy)+1
+    yy, xx = np.ogrid[:h,:w]
+    roi = (abs(yy-cy) <= .59*ih) & (abs(xx-cx) <= .44*w)
+    # 頬の色に合わせて暖色寄りの白も対象にする。閾値は元絵・合成で共通。
+    cheek = ref[y+int(.8*h):y+h,x:x+w,:3].astype(np.int16)
+    skin = cheek[cheek.min(2)>175]
+    warmth = np.clip(.45*np.median(skin[:,0]-skin[:,2]), 10, 22) if len(skin)>8 else 15
+    def mask(img):
+        crop = img[y:y+h,x:x+w].astype(np.int16)
+        r,g,b,a = cv2.split(crop)
+        # 明るい無彩色や青灰色。赤みのある肌と瞳のハイライトを避ける。
+        white = (abs(xx-cx) > .26*iw) & (np.minimum(r,np.minimum(g,b)) >= 172) & (np.ptp(crop[:,:,:3],axis=2) <= 34) & (b >= r-warmth)
+        n, lab, stats, cent = cv2.connectedComponentsWithStats((roi & white & (a>190)).astype(np.uint8))
+        keep = np.zeros(n,bool)
+        for i in range(1,n):
+            if stats[i,4] < max(4,.012*iw*ih): continue
+            if abs(cent[i,1]-cy) <= .46*ih and abs(cent[i,0]-cx) < iw*.55+w*.24: keep[i]=True
+        return keep[lab]
+    a, b = mask(ref), mask(comp)
+    if a.sum() < max(12,iw*ih*.04): return row
+    radius = max(1,round(w/72))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*radius+1,)*2)
+    def miss(u,v):
+        return int(np.count_nonzero(u & (cv2.dilate(v.astype(np.uint8),kernel)==0)))
+    lost, extra = miss(a,b), miss(b,a)
+    recall, precision = 1-lost/a.sum(), 1-extra/max(1,b.sum())
+    score = 2*recall*precision/max(1e-9, recall+precision)
+    row.update(score=round(float(score)*100,2), pixels=int(a.sum()), lost=lost, extra=extra,
+               radius=radius, missing=False)
+    del row['reason']
+    return row
 
 
 def measure(cdir, whole=None):
@@ -167,6 +212,7 @@ def measure(cdir, whole=None):
     for e in face['eyes']:
         side = e['name']
         boxes[side] = [e[k] for k in ('x','y','w','h')]
+        rows.append(visible_white(e,ref,comp,eye_layers.get('eye_iris_'+side)))
         g = gaze_test(e,eye_layers.get('eye_iris_'+side),eye_layers.get('eye_white_'+side))
         rows.append(dict(key='gaze_'+side,label=label('gaze_'+side), score=g.get('loss'),metric='欠け',gaze=g,reason=g.get('reason')))
     return dict(rows=rows,boxes=boxes,canvas=[w,h],holes=int((expected & ~actual).sum()),
@@ -198,11 +244,13 @@ def markdown(data):
     for r in data['rows']:
         g = r.get('gaze')
         val = r.get('reason') if r['score'] is None else f"{r['score']:g}%"
+        if 'lost' in r: val += f"（推定不足 {r['lost']}px、余分 {r['extra']}px、許容 {r['radius']}px）"
         if r.get('tolerance'): val += f"（許容 {r['tolerance']}px、色 {r['color']:g}%）"
         if g and 'neutral' in g:
             val += '（正面 {}、左{}px {}、右{}px {}）'.format(g['neutral'],abs(g['dx'][0]),g['visible'][0],g['dx'][1],g['visible'][1])
         lines.append(f"| {r['label']} | {r['metric']} | {val} | {r['limit']:g}%{'以下' if g else '以上'} | {r['status']} |")
     lines += ['', '全体は従来の色一致率。色は書き出し後の見える範囲で元絵とのRGB各成分差が25/255以内の割合。衣装は肌を含む体と布を集計。顔の輪郭・眉・口は近くの線を双方向で照合したF1値。下の単体パーツの値には隠れる領域も含みます。',
+              '白目は元絵と合成から明るい低彩度の領域を別々に推定し、形を双方向で比較したF1値。淡い瞳、髪の重なり、影で誤差が出るため目視も必要。',
               '瞳の欠けは正面の可視画素数に対し、左右に最大4px動かしたときの減少率の大きい方。Unity用の白目とまぶたから推定。',END]
     return '\n'.join(lines)
 

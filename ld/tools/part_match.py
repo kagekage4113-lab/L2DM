@@ -274,7 +274,7 @@ def sheet(ref, comp, rows, path, title):
 
 def table(rows, summ, name):
     L = [f'# {name} 部品ごとの一致率', '',
-         f"- 全体の一致: {summ['全体の一致']}", f"- 層を重ね直した形と build の合成の一致(読み直しの確認): {summ["build合成との一致"]}",
+         f"- 全体の一致: {summ['全体の一致']}", f"- 層を重ね直した形と build の合成の一致(読み直しの確認): {summ['build合成との一致']}",
          *([] if summ['build合成との一致'] is not None else ['- 注意: out/check_合成.png が無いので、層を重ね直して採点した(影の掛け算が入らないため、首や顔の値は低めに出る)。build し直すと正しく測れる']),
          f"- 左右の片方だけある層: {', '.join(summ['左右の片方だけある層']) or 'なし'}",
          f"- 周りの一致が {LOW} 未満: {', '.join(summ['低い部品']) or 'なし'}", '',

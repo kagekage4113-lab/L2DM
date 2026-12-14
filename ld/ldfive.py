@@ -77,11 +77,11 @@ def cards(s):
         rows.append(('C2','衣装と飾り',' ／ '.join(labels(c) for c in groups),sheet(s),
                      (['左右の幅が同じで中央に線がないか'] if len(groups)==2 else [])+['各部品の上下に空白があるか'],False))
     rows += [('H01','髪シート','横長1枚。髪の重複を避けます。',
-              '横長。左から同一縮尺で4枠、互いに広い緑の空白。①顔と体の奥にある後ろ髪。見えている輪郭と色を保ち、顔の後ろを周りの影色の髪で埋める。後ろ姿にはしない。②頭頂と前髪。肩の後ろの髪は含めない。③画面左の横髪。④画面右の横髪。頬の手前の毛束を根元から先まで各一度だけ描き、短い髪を延ばさない。顔、体、C2の飾りは入れない。'+s.get('hair_note',''),
+              '横長。左から同一縮尺で4枠、互いに広い緑の空白。①顔と体の奥にある後ろ髪。見えている輪郭と色を保ち、顔の後ろを周りの影色の髪で埋める。後ろ姿にはしない。②頭頂と前髪。肩の後ろの髪は含めない。③画面左の横髪。④画面右の横髪。③④は頬の手前から垂れる独立した毛束だけ。細長い束はエクステのように元の幅・長さ・曲線を保つ。根元は前髪に隠れる分だけ。こめかみ全体や首・肩に沿って扇状に広がる奥の髪は①だけに残す。顔、体、C2の飾りは入れない。'+s.get('hair_note',''),
               ['後ろ髪・前髪・画面左・画面右の順か'],False),
              ('F01','顔パーツシート','横長1枚。顔の細部はR00と同じ描き方。',
-              '横長。3段を離し、同一倍率で各段を左から次の順に並べる。左右は画面基準。上段4枠は左の上下まつ毛一組／左の瞳／右の瞳／右の上下まつ毛一組。目頭から目尻の幅と上下の間隔、瞳の形と光を保ち、隠れた瞳を補う。中段4枠は左眉／左二重線／右二重線／右眉。ない線の枠は空ける。下段5枠は口のみ、あ／い／う／お／口角を上げた開き笑顔。肌、白目、髪は描かない。',
-              ['上から4・4・5枠で上下のまつ毛が対になっているか'],False)]
+              '横長。3段を離し、同一倍率で各段を左から次の順に並べる。左右は画面基準。上段4枠は左の上下まつ毛一組／左の瞳／右の瞳／右の上下まつ毛一組。目頭から目尻の幅と上下の間隔、瞳の形と光を保ち、隠れた瞳を補う。中段4枠は左眉／左二重線／右二重線／右眉。眉と二重線は同じ高さに一つずつ、重複させない。二重線がない場合は左右の眉2本だけ。下段5枠は口のみ、あ／い／う／お／口角を上げた開き笑顔。肌、白目、髪は描かない。',
+              ['上から4・4・5枠（二重線なしは4・2・5）で上下のまつ毛が対になっているか'],False)]
     return [r if r[0]=='R00' else (*r[:3], '添付R00の線・塗り・質感を保つ。'+KEY+'\n'+r[3], *r[4:]) for r in rows]
 
 
@@ -128,7 +128,93 @@ def legacy(spec, files):
     return present
 
 
-def unpack(path, spec, ref, out, strong, log):
+# C2の列は R00 と同じ座標で描く約束。列全体のずれは、列の中の全部品の輪郭でまとめて測る。
+# 小さいずれ(Geminiが列ごと少し動かした)は列ごと戻し、大きいずれは特徴点と色を再照合し、根拠が不足すれば作り直しを勧める。
+SHIFT_FIX = dict(min_px=1.5, gain=.75, scale=.05, move=24)   # 直す: そのままの線のずれ>min_px、直すと gain 倍以下、倍率差・移動がこの範囲
+SHIFT_ASK = dict(after_px=3.0, scale=.05, move=24)           # 作り直しを勧める: 合わせても after_px 超、または倍率差・移動が範囲外
+
+
+def _align_large_column(cell,ref):
+    """Recover a whole-column scale/offset only with distributed, verifiable matches."""
+    import cv2,numpy as np
+    if not hasattr(cv2,'SIFT_create') or min(cell.size)<16:return None
+    image=np.asarray(cell)
+    h,w=image.shape[:2]
+    ratio=min(1.,1450/h)
+    size=(max(1,round(w*ratio)),max(1,round(h*ratio)))
+    factor=np.float32([w/size[0],h/size[1]])
+    src=cv2.resize(image,size,interpolation=cv2.INTER_AREA)
+    target=cv2.resize(ref.rgba,size,interpolation=cv2.INTER_AREA)
+    fg=src[...,1].astype(float)-np.maximum(src[...,0],src[...,2])<45
+    def describe(rgb,m):
+        gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY);gray[~m]=170
+        k,des=cv2.SIFT_create(nfeatures=6500,contrastThreshold=.012).detectAndCompute(gray,None)
+        return np.array([kp.pt for kp in k]),des
+    a,da=describe(src,fg);b,db=describe((target[...,:3]*255).astype('uint8'),target[...,3]>.5)
+    if min(len(a),len(b))<10:return None
+    pairs=[(p.queryIdx,p.trainIdx) for p,q in cv2.BFMatcher().knnMatch(da,db,k=2) if p.distance<q.distance*.78]
+    if len(pairs)<10:return None
+    i,j=np.array(pairs).T
+    M,ok=cv2.estimateAffinePartial2D(a[i],b[j],ransacReprojThreshold=max(2.5,size[1]*.003),maxIters=4000)
+    if M is None:return None
+    valid=ok.ravel()>0
+    src_pts=a[i[valid]]
+    n=int(valid.sum())
+    if n<10 or len(np.unique(j[valid]))<9 or M[0,0]<.52 or M[0,0]>1.55 or abs(M[1,0])>.05:return None
+    yy,xx=np.where(fg)
+    if not len(xx) or np.any(np.ptp(src_pts,axis=0)<np.array([np.ptp(xx),np.ptp(yy)])*.33):return None
+    # Reject evidence from a single dense ornament or a fit that clips the art.
+    x=xx[::5];y=yy[::5]
+    v=np.stack([x,y,np.ones_like(x)])
+    fit=M@v
+    target_rgb=target[...,:3]*255
+    def error(pos):
+        u,vv=np.rint(pos).astype(int)
+        inside=(u>=0)&(u<size[0])&(vv>=0)&(vv<size[1])
+        if inside.mean()<.99:return None
+        delta=np.max(np.abs(src[y[inside],x[inside]].astype(float)-target_rgb[vv[inside],u[inside]]),axis=-1)
+        return float((delta<33).mean())
+    before=error(v[:2]);after=error(fit)
+    if after is None or after<max(.32,before+.12):return None
+    M[:,:2]*=factor[:,None]/factor[None,:];M[:,2]*=factor
+    result=cv2.warpAffine(image,M,(w,h),flags=cv2.INTER_LINEAR,borderValue=(0,255,0))
+    return Image.fromarray(result),dict(特徴点=n,倍率=round(float(M[0,0]),4),移動=np.round(M[:,2],1).tolist(),
+                  色の一致前後=[round(before,3),round(after,3)],列ごと直した=True)
+
+
+def register_column(cell, ref, strong):
+    """列の画像(RGB)を R00 の大きさで見て、列全体の倍率と移動を測る。戻り値: (直した列, 記録)"""
+    import tempfile, os, numpy as np, cv2, ldlib as L
+    fd, t = tempfile.mkstemp(suffix='.png'); os.close(fd)
+    try:
+        cell.save(t); k = L.key(t, ref.W, ref.H, strong_despill=strong)
+    finally:
+        os.remove(t)
+    r = L.fit_similarity(ref, k)
+    if r is None: return cell, dict(測れない='輪郭が少ない')
+    d0, d1, s, dx, dy, cx, cy = r
+    rec = dict(そのままの線のずれpx=round(d0, 2), 合わせた後px=round(d1, 2), 倍率=round(float(s), 3), 移動=[int(dx), int(dy)])
+    small = abs(s - 1) <= SHIFT_FIX['scale'] and max(abs(dx), abs(dy)) <= SHIFT_FIX['move']
+    if small and d0 > SHIFT_FIX['min_px'] and d1 < SHIFT_FIX['gain'] * d0:
+        # R00 座標での変換を、列の画像の画素へ直して当てる(はみ出す所は背景の緑)
+        fx, fy = cell.width / ref.W, cell.height / ref.H
+        M = np.float32([[s, 0, (cx - s * cx + dx) * fx], [0, s, (cy - s * cy + dy) * fy]])
+        a = cv2.warpAffine(np.asarray(cell), M, cell.size, flags=cv2.INTER_LINEAR, borderValue=(0, 255, 0))
+        cell = Image.fromarray(a); rec['列ごと直した'] = True
+    else:
+        rec['列ごと直した'] = False
+    if d1 > SHIFT_ASK['after_px'] or abs(s - 1) > SHIFT_ASK['scale'] or max(abs(dx), abs(dy)) > SHIFT_ASK['move']:
+        aligned=_align_large_column(cell,ref)
+        if aligned:
+            corrected,fit=aligned
+            rec['大きなずれの再照合']=fit
+            rec['列ごと直した']=True
+            return corrected,rec
+        rec['作り直しを勧める'] = True
+    return cell, rec
+
+
+def unpack(path, spec, ref, out, strong, log, problems=None):
     import tempfile, ldcloth
     cols=columns(spec)
     with Image.open(path) as img, tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -136,14 +222,20 @@ def unpack(path, spec, ref, out, strong, log):
         if abs(w/h/(.75*len(cols))-1)>.15:
             raise SystemExit('C2の縦横比を確認してください。各列は縦3:4です。')
         for i,items in enumerate(cols):
-            cell=img.crop((round(i*w/len(cols)),0,round((i+1)*w/len(cols)),h))
+            cell=img.crop((round(i*w/len(cols)),0,round((i+1)*w/len(cols)),h)).convert('RGB')
+            side=('左','右')[i] if len(cols)>1 else ''
+            cell,rec=register_column(cell,ref,strong)
+            log.setdefault('C2の列の位置',{})['C2'+side]=rec
+            ask=('C2'+side+'（'+labels(items)+'）がR00と同じ位置で描かれていません'
+                 f'（線のずれ{rec["そのままの線のずれpx"]}px、倍率{rec["倍率"]}、移動{rec["移動"]}）。C2の作り直しを勧めます'
+                 if rec.get('作り直しを勧める') else '')
+            if ask and problems is not None: problems.append(ask)
             cell_path=str(Path(tmp)/'column.png')
-            cell.convert('RGB').save(cell_path)
+            cell.save(cell_path)
             info={}
             try: ldcloth.split(cell_path,ref,items,tmp,strong,info)
             except SystemExit as ex:
-                side=('左','右')[i] if len(cols)>1 else ''
-                raise SystemExit('C2'+side+' '+labels(items)+'　'+str(ex).replace('C3','C2')) from ex
+                raise SystemExit('C2'+side+' '+labels(items)+'　'+str(ex).replace('C3','C2')+('\n'+ask if ask else '')) from ex
             log.setdefault('C2の切り分け',{}).update(info['C3'])
         for x in sum(cols,[]):
             file=x['id']+'.png'

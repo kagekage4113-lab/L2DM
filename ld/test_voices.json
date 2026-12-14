@@ -1,0 +1,146 @@
+{
+  "Reimu": {
+    "voice": "f1",
+    "speed": 100,
+    "pitch": 100,
+    "text": "博麗霊夢よ。今日も神社で、ゆっくりしていってね。",
+    "kana": "はくれいれいむよ。きょーもじんじゃで、ゆっくりしていってね。",
+    "provisional": false
+  },
+  "Marisa": {
+    "voice": "f2",
+    "speed": 100,
+    "pitch": 100,
+    "text": "霧雨魔理沙だぜ。得意技はマスタースパークだぜ！",
+    "kana": "きりさめまりさだぜ。とくいわざわ、ますたーすぱーくだぜ。",
+    "provisional": false
+  },
+  "Sanae": {
+    "voice": "f2",
+    "speed": 90,
+    "pitch": 135,
+    "text": "東風谷早苗です。奇跡の力をお見せします。",
+    "kana": "こちやさなえです。きせきのちからお、おみせします。",
+    "provisional": false
+  },
+  "Youmu": {
+    "voice": "f1",
+    "speed": 90,
+    "pitch": 130,
+    "text": "魂魄妖夢です。今日も剣の稽古です。",
+    "kana": "こんぱくよーむです。きょーも、けんのけいこです。",
+    "provisional": false
+  },
+  "Cirno": {
+    "voice": "f2",
+    "speed": 115,
+    "pitch": 120,
+    "text": "あたいはチルノ！ 氷の妖精だよ。あたいったら最強ね！",
+    "kana": "あたいわちるの。こーりのよーせいだよ。あたいったら、さいきょーね。",
+    "provisional": false
+  },
+  "Mokou": {
+    "voice": "f2",
+    "speed": 120,
+    "pitch": 130,
+    "text": "藤原妹紅だ。竹林の案内なら任せてくれ。",
+    "kana": "ふじわらのもこーだ。ちくりんのあんないなら、まかせてくれ。",
+    "provisional": false
+  },
+  "Chen": {
+    "voice": "f1",
+    "speed": 80,
+    "pitch": 160,
+    "text": "橙だよ。今日は藍さまと一緒にお出かけだよ。",
+    "kana": "ちぇんだよ。きょーわらんさまと、いっしょにおでかけだよ。",
+    "provisional": false
+  },
+  "Reisen": {
+    "voice": "f1",
+    "speed": 80,
+    "pitch": 120,
+    "text": "鈴仙・優曇華院・イナバです。お薬を届けに来ました。",
+    "kana": "れいせん、うどんげいん、いなばです。おくすりお、とどけにきました。",
+    "provisional": false
+  },
+  "Koishi": {
+    "voice": "f2",
+    "speed": 75,
+    "pitch": 181,
+    "text": "古明地こいしだよ。ふらっと遊びに来ちゃった。",
+    "kana": "こめいじこいしだよ。ふらっとあそびに、きちゃった。",
+    "provisional": false
+  },
+  "Remilia": {
+    "voice": "f2",
+    "speed": 80,
+    "pitch": 150,
+    "text": "レミリア・スカーレットよ。紅魔館へようこそ。",
+    "kana": "れみりあ、すかーれっとよ。こーまかんえ、よーこそ。",
+    "provisional": false
+  },
+  "Flandre": {
+    "voice": "dvd",
+    "speed": 115,
+    "pitch": 100,
+    "text": "フランドール・スカーレットだよ。一緒に遊ぼうよ。",
+    "kana": "ふらんどーる、すかーれっとだよ。いっしょにあそぼーよ。",
+    "provisional": false
+  },
+  "Sakuya": {
+    "voice": "f1",
+    "speed": 105,
+    "pitch": 125,
+    "text": "十六夜咲夜です。紅茶をお持ちしました。",
+    "kana": "いざよいさくやです。こーちゃお、おもちしました。",
+    "provisional": false
+  },
+  "Meiling": {
+    "voice": "imd1",
+    "speed": 110,
+    "pitch": 155,
+    "text": "紅美鈴です。紅魔館の門番をしています。",
+    "kana": "ほんめいりんです。こーまかんのもんばんお、しています。",
+    "provisional": false
+  },
+  "Patchouli": {
+    "voice": "imd1",
+    "speed": 100,
+    "pitch": 140,
+    "text": "パチュリー・ノーレッジよ。図書館ではお静かに。",
+    "kana": "ぱちゅりー、のーれっじよ。としょかんでわ、おしずかに。",
+    "provisional": false
+  },
+  "Alice": {
+    "voice": "f1",
+    "speed": 110,
+    "pitch": 130,
+    "text": "アリス・マーガトロイドよ。人形劇を始めるわ。",
+    "kana": "ありす、まーがとろいどよ。にんぎょーげきお、はじめるわ。",
+    "provisional": false
+  },
+  "Aya": {
+    "voice": "f1",
+    "speed": 120,
+    "pitch": 125,
+    "text": "射命丸文です。今日は取材にやってきました。",
+    "kana": "しゃめいまるあやです。きょーわしゅざいに、やってきました。",
+    "provisional": true
+  },
+  "Suika": {
+    "voice": "f2",
+    "speed": 105,
+    "pitch": 125,
+    "text": "伊吹萃香だよ。そろそろ宴会を始めようか。",
+    "kana": "いぶきすいかだよ。そろそろえんかいお、はじめよーか。",
+    "provisional": true
+  },
+  "Kokoro": {
+    "voice": "f1",
+    "speed": 90,
+    "pitch": 115,
+    "text": "秦こころです。今日は喜びの舞を披露します。",
+    "kana": "はたのこころです。きょーわよろこびのまいお、ひろーします。",
+    "provisional": true
+  }
+}

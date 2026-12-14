@@ -41,6 +41,12 @@ def raw_files(name, rid):
     return [f for f in sorted(os.listdir(g)) if f.upper().startswith(rid.upper()) and f.lower().rsplit('.', 1)[-1] in EXT
             and not (len(f) > len(rid) and f[len(rid)].isdigit())]   # R1 と R10 を取り違えない
 
+def eye_state(name):
+    folder=cdir(name)
+    if not os.path.isdir(os.path.join(folder,'face4')):return {}
+    import ldfour
+    return ldfour.status(folder)
+
 def requests_info(name):
     spec = spec_of(name); out = []
     for rid, title, purpose, body, check, *c in ld_requests.build(spec):
@@ -184,6 +190,8 @@ class H(BaseHTTPRequestHandler):
                     if os.path.exists(os.path.join(CHARS, n, 'spec.json')) and NAME_OK.match(n):
                         s, R = requests_info(n)
                         R = [r for r in R if not r['optional']]
+                        if any(r['rid']=='F01' and not r['files'] for r in R) and eye_state(n).get('active'):
+                            R=[dict(r,files=['F4']) if r['rid']=='F01' else r for r in R]
                         result = quality_data(n)
                         L_.append(dict(name=n, review=len(result.get('warnings',[])) if result else 0, display=s.get('display', n), have=sum(1 for r in R if r['files']), need=len(R),
                                        built=os.path.exists(os.path.join(CHARS, n, 'out', 'report.md'))))
@@ -194,9 +202,15 @@ class H(BaseHTTPRequestHandler):
                 pending = s.get('separate_sway') and os.path.isfile(rep) and any(
                     os.path.getmtime(os.path.join(d,'gemini',fn)) > os.path.getmtime(rep)
                     for r in R for fn in r['files'])
-                return self.send(200, dict(spec=s, requests=R, needsBuild=bool(pending), quality=quality_data(p[2]), qualityConfig=quality_config(), batch=ld_requests.batch_prompt(s, {r['rid'] for r in R if r['files']}), report=open(rep, encoding='utf-8').read() if os.path.exists(rep) else '',
-                                           job=jobs.get(p[2]), checks=[f for f in ('check_全体.png', 'check_口.png', 'check_あご.png')
-                                                                        if os.path.exists(os.path.join(d, 'out', f))]))
+                four=eye_state(p[2])
+                done={r['rid'] for r in R if r['files']}
+                if four:
+                    import ldfour
+                    pending=pending or ldfour.pending(d)
+                    if four.get('active'):done.add('F01')
+                return self.send(200, dict(spec=s, four=four, requests=R, needsBuild=bool(pending), quality=quality_data(p[2]), qualityConfig=quality_config(), batch=ld_requests.batch_prompt(s,done), report=open(rep, encoding='utf-8').read() if os.path.exists(rep) else '',
+                                           job=jobs.get(p[2]), checks=[f for f in ('check_全体.png', 'check_目.png', 'check_口.png', 'check_あご.png')
+                                                                        if os.path.exists(os.path.join(d, 'out', f)) and (f!='check_目.png' or (four.get('active') and not pending))]))
             if len(p) == 3 and p[:2] == ['api', 'job']:
                 return self.send(200, jobs.get(p[2]) or {})
             if len(p) == 5 and p[:2] == ['api', 'preview']:
@@ -217,6 +231,12 @@ class H(BaseHTTPRequestHandler):
         p = [urllib.parse.unquote(x) for x in urllib.parse.urlparse(self.path).path.split('/') if x]
         try:
             b = self.body()
+            if len(p)==4 and p[:2]==['api','eye4']:
+                import ldfour
+                with lock:
+                    if jobs.get(p[2],{}).get('running'):raise ValueError('作成中です。完了後に操作してください')
+                    result=ldfour.action(cdir(p[2]),p[3],b,decode_data_url)
+                return self.send(200,result)
             if p == ['api', 'quality']:
                 return self.send(200, save_limits(b.get('values')))
             if p == ['api', 'new']:                       # {name, display, image}
@@ -344,8 +364,18 @@ class H(BaseHTTPRequestHandler):
             self.send(400, {'error': str(e)})
 
 if __name__ == '__main__':
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     url = f'http://127.0.0.1:{PORT}/'
+    if os.name == 'nt': ThreadingHTTPServer.allow_reuse_address = False
+    try:
+        srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
+    except OSError:
+        # LD.bat can be opened again while this copy is already serving.
+        import urllib.request
+        with urllib.request.urlopen(url, timeout=2) as response:
+            if b'id="eye4Entry"' not in response.read(): raise
+        if '--no-browser' not in sys.argv: webbrowser.open(url)
+        print('起動中のLDを開きました。')
+        sys.exit(0)
     print('LD の画面:', url, '(このウィンドウを閉じると止まります)')
     if '--no-browser' not in sys.argv: threading.Timer(.8, lambda: webbrowser.open(url)).start()
     try: srv.serve_forever()

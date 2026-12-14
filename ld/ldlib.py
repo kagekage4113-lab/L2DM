@@ -458,7 +458,7 @@ def make_white(lash, curve, H, W, ref=None, iris=None):
     k = lab[int(round(curve['icy'])), int(round(curve['icx']))]
     if k > 0: m = (cv2.dilate((lab == k).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & m
     # 縁は、上下の線からの距離で、なめらかに(ぎざぎざにしない)
-    upv = np.where(np.isfinite(up), up, 0)[None, :]; lov = lo[None, :]
+    upv = np.where(np.isfinite(up), up, 0)[None, :]; lov = np.where(np.isfinite(lo), lo, -np.inf)[None, :]   # 下まぶたが無い列(NaN)は白目なし
     soft = np.clip(Y - (upv - 2) + .5, 0, 1) * np.clip(lov - Y + .5, 0, 1)
     reg = cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
     a = (soft * reg).astype(np.float32)
@@ -773,20 +773,35 @@ def _hue_dist(h, c):
     d = np.abs(h.astype(np.float32) - c) % 256
     return np.minimum(d, 256 - d)
 
-def face_sheet(path, ref, face_box, outdir, strong=True):
-    """シートを読み取り、outdir に R07/R08/R09/R10 の画像を作る。戻り値: (できたか, 記録, 問題のリスト)"""
-    raw = np.array(Image.open(path).convert('RGB'))
-    SH, SW = raw.shape[:2]
-    k = key(path, SW, SH, strong_despill=strong)
-    cells = sheet_cells(k); log = dict(段ごとの数=[len(c) for c in cells]); problems = []
-    # 眉が2組、二重の線がその下に独立した1組の場合。中央2列の下に
-    # 短い線が左右1個ずつある時だけ、外側の眉とその線を採用する。
+def normalize_face_rows(cells, SW, log):
+    """目と口の段を維持し、眉と二重の対応を判別できる場合だけ中段を整える。"""
+    if log['段ごとの数'] == [4, 4, 4, 5]:
+        # 眉と二重が各4本。全列で短線が眉の下に収まる場合だけ重複を除く。
+        brows, folds = cells[1:3]
+        if all(b[0] <= (f[0]+f[2])/2 <= b[2] and f[2]-f[0] < .8*(b[2]-b[0])
+               for b, f in zip(brows, folds)):
+            cells[1:3] = [[brows[0], folds[1], folds[2], brows[-1]]]
+            log['眉と二重の補正'] = '4組から外側の眉2本と内側の二重2本を使用'
     if log['段ごとの数'] == [4, 4, 2, 5]:
         brows, folds = cells[1:3]
         if all(b[0] <= (f[0]+f[2])/2 <= b[2] and f[2]-f[0] < .8*(b[2]-b[0])
                for b, f in zip(brows[1:3], folds)):
             cells[1:3] = [[brows[0], *folds, brows[-1]]]
             log['眉と二重の補正'] = '外側の眉2本と下段の二重2本を使用'
+    if log['段ごとの数'] == [4, 2, 5]:
+        left, right = cells[1]
+        if left[2] < SW/2 < right[0]:
+            cells[1] = [left, None, None, right]
+            log['眉と二重の補正'] = '眉2本のみ。二重の線は省略'
+
+
+def face_sheet(path, ref, face_box, outdir, strong=True):
+    """シートを読み取り、outdir に R07/R08/R09/R10 の画像を作る。戻り値: (できたか, 記録, 問題のリスト)"""
+    raw = np.array(Image.open(path).convert('RGB'))
+    SH, SW = raw.shape[:2]
+    k = key(path, SW, SH, strong_despill=strong)
+    cells = sheet_cells(k); log = dict(段ごとの数=[len(c) for c in cells]); problems = []
+    normalize_face_rows(cells, SW, log)
     if [len(c) for c in cells] != SHEET_LAYOUT:
         problems.append(f'F01: シートの並びが {log["段ごとの数"]} でした({SHEET_LAYOUT} のはず)。頼み直してください')
         return False, log, problems
@@ -877,6 +892,41 @@ def face_sheet(path, ref, face_box, outdir, strong=True):
                 lash[bad] = (sg, x, y, gw, gh)
                 log['まつ毛_' + bad] = dict(一致=round(sc, 3), 倍率=round(sg, 4), 横に伸ばした=round(fx, 2),
                                          x=int(x), y=int(y), 元絵の左右一致=round(corr, 3))
+    # まつ毛だけでは赤い瞳や髪に吸着する。低信頼時に限り、瞳とまつ毛の組を左右独立に探索。
+    paired = {}
+    scores = [log['まつ毛_'+sd]['一致'] for sd in 'LR']
+    if min(scores) < .4 and (max(scores) < .4 or abs(lash['L'][2]-lash['R'][2]) > max_dy):
+        for sd, ib, lb in [('L', 1, 0), ('R', 2, 3)]:
+            a, b = part(cells[0][lb]), part(cells[0][ib])
+            def darkness(t):
+                return (1 - _gray(t[..., :3])) * t[..., 3]
+            h, w = a.shape[:2]
+            region = (fx0-.27*fwid, fy0-.16*fh_, mid+.08*fwid, fy0+.78*fh_) if sd=='L' else (mid-.08*fwid, fy0-.16*fh_, fx1+.27*fwid, fy0+.78*fh_)
+            best = None
+            for ratio in (.46, .54, .62):
+                iw = round(w * ratio)
+                ih = round(iw*b.shape[0]/b.shape[1])
+                if not 0 < ih < h or iw < 1: continue
+                for offset in (-.08, 0, .08):
+                    x0, y0 = round((w-iw)/2 + offset*w), h-ih-round(.04*h)
+                    if y0 < 0: continue
+                    t = darkness(a)
+                    d = t[y0:y0+ih, x0:x0+iw]
+                    np.maximum(d, cv2.resize(darkness(b), (iw, ih), interpolation=cv2.INTER_AREA), out=d)
+                    r = _match_dark(t, dark_ref, region, np.arange(.395, .66, .012)*fwid/w)
+                    if r and (not best or r[0]>best[0]):
+                        sc, ss, x, y = r
+                        best = sc, ss, x, y, w*ss, h*ss, ss*iw/b.shape[1], x+round(ss*x0), y+round(ss*y0)
+            if best: paired[sd] = best
+        if len(paired)==2:
+            l, r = paired['L'], paired['R']
+            if (min(l[0],r[0]) >= .57 and .65 <= l[4]/r[4] <= 1.55
+                    and abs(l[8]-r[8]) <= .22*fwid and .38*fwid < r[7]-l[7] < 1.05*fwid):
+                for sd,(score,s,x,y,w,h,si,xi,yi) in paired.items():
+                    lash[sd] = (s,x,y,w,h)
+                    log['まつ毛_'+sd] = dict(一致=round(score,3),倍率=round(s,4),x=x,y=y,瞳と組で再検出=True)
+            else: paired.clear()
+        else: paired.clear()
     if abs(lash['L'][2] - lash['R'][2]) > max_dy:
         problems.append('F01: 左右のまつ毛の高さが大きくずれています。目と顔の輪郭を確認してください')
     for side, b in (('L', cells[0][0]), ('R', cells[0][3])):
@@ -922,6 +972,10 @@ def face_sheet(path, ref, face_box, outdir, strong=True):
             log['黒目_' + sd + '_色の形'] = dict(一致=round(r[0], 3), 倍率=round(r[1], 4), 左右で同じ倍率=len(sides) == 2)
     for side in ('L', 'R'):
         it = iris[side]
+        if side in paired:
+            si, xi, yi = paired[side][-3:]
+            it.update(s=si, x=xi, y=yi)
+            log.pop('黒目_'+side+'_色の形', None)
         paste('R07', it['b'], it['s'], it['x'], it['y']); log['黒目_' + side] = dict(x=int(it['x']), y=int(it['y']))
     if abs(log['黒目_L']['y'] - log['黒目_R']['y']) > max_dy:
         problems.append('F01: 左右の瞳の高さが大きくずれています。目と顔の輪郭を確認してください')
@@ -930,6 +984,7 @@ def face_sheet(path, ref, face_box, outdir, strong=True):
         r = _match_dark((1 - _gray(p_[..., :3])) * p_[..., 3], dark_ref, (lx - .4 * lw, ly - 1.6 * lh, lx + 1.4 * lw, ly + .2 * lh), np.arange(S * .9, S * 1.1, S * .01))
         if r: paste('R09', b, r[1], r[2], r[3]); log['眉_' + side] = dict(一致=round(r[0], 3), x=int(r[2]), y=int(r[3]))
     for side, b in (('L', cells[1][1]), ('R', cells[1][2])):          # 二重: まつ毛のすぐ上、元絵の線に合わせる
+        if b is None: continue
         s_, lx, ly, lw, lh = lash[side]; p_ = part(b)
         r = _match_chamfer(p_, S, ref, (lx - .1 * lw, ly - .6 * lh, lx + 1.1 * lw, ly + .5 * lh))
         if r: paste('R09', b, S, r[1], r[2]); log['二重_' + side] = dict(線との距離px=round(r[0], 2), x=int(r[1]), y=int(r[2]))
@@ -940,7 +995,7 @@ def face_sheet(path, ref, face_box, outdir, strong=True):
     return True, log, problems
 
 
-def align_cover(ref, x, log=None, name='hat'):
+def align_cover(ref, x, log=None, name='hat', near=False):
     """かぶり物(帽子)の位置合わせ。Gemini が脱いだ形で丸ごと描くと、つばの裏(元絵では頭で隠れている所)があって、
     全体の形では合わない。上半分(てっぺん・バンド・リボン。元絵でも見えている所)だけで、倍率と位置を探す。"""
     b = bbox(x[..., 3], .5)
@@ -950,19 +1005,31 @@ def align_cover(ref, x, log=None, name='hat'):
     # 同色の服に吸着しないよう、帽子の上端を人物上部で探す。
     top = (bbox(ref.rgba[..., 3], .5) or (0, 0, W, H))[1]
     max_y = min(int(H*.7), top + int(.22*(H-top)))
-    for s in np.arange(.5, 1.6, .01):
+    # near: R00 と同じ座標で描かれた素材(5枚方式のC2)。倍率は1の近く、位置は元の近くだけを探し、
+    # 動かさないより はっきり良いときだけ動かす(同じ色の髪や服に吸い付いて縮む誤りを防ぐ)
+    scales = np.arange(.9, 1.101, .01) if near else np.arange(.5, 1.6, .01)
+    pad = int(.08 * max(x1 - x0, y1 - y0)) + 6
+    stay = None
+    for s in scales:
         t = cv2.resize(Tt, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
         if t.shape[1] >= W or t.shape[0] >= H * .7: continue
         m = np.ascontiguousarray((t[..., 3:] > .8).astype(np.float32).repeat(3, 2))
         if m.sum() < 300: continue
-        r = cv2.matchTemplate(np.ascontiguousarray(ref.rgb[:max_y+t.shape[0]]), np.ascontiguousarray(t[..., :3]), cv2.TM_SQDIFF, mask=m)
+        r = cv2.matchTemplate(np.ascontiguousarray(ref.rgb[:(max(max_y, y0 + pad) if near else max_y)+t.shape[0]]), np.ascontiguousarray(t[..., :3]), cv2.TM_SQDIFF, mask=m)
+        if near:
+            ex, ey = x0 + (x1 - x0) * (1 - s) / 2, y0
+            yy, xx = np.mgrid[:r.shape[0], :r.shape[1]]
+            r = np.where((np.abs(xx - ex) <= pad) & (np.abs(yy - ey) <= pad), r, np.inf).astype(np.float32)
+            if abs(s - 1) < 1e-6 and y0 < r.shape[0] and x0 < r.shape[1]:
+                stay = (float(r[y0, x0]) / m.sum(), 1.0, (x0, y0))
         mn, _, ml, _ = cv2.minMaxLoc(r); v = mn / m.sum()
-        if best is None or v < best[0]: best = (v, s, ml)
+        if np.isfinite(v) and (best is None or v < best[0]): best = (v, s, ml)
     if best is None: return x
+    if stay is not None and np.isfinite(stay[0]) and best[0] > .85 * stay[0]: best = stay
     v, s, (mx, my) = best
     F = cv2.resize(T, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR)
     out = np.zeros((H, W, 4), np.float32); h, w = F.shape[:2]
     X0, Y0 = max(mx, 0), max(my, 0); X1, Y1 = min(mx + w, W), min(my + h, H)
     out[Y0:Y1, X0:X1] = F[Y0 - my:Y1 - my, X0 - mx:X1 - mx]
-    if log is not None: log[name + '_上半分で合わせた'] = dict(倍率=round(float(s), 3), x=int(mx), y=int(my), 色の差=round(float(v), 4))
+    if log is not None: log[name + '_上半分で合わせた'] = dict(倍率=round(float(s), 3), x=int(mx), y=int(my), 色の差=round(float(v), 4), **({'元の位置の近くだけ': True, '動かさなかった': best is stay} if near else {}))
     return out

@@ -73,6 +73,18 @@ pre{white-space:pre-wrap;background:#1f1d1b;color:#e9e4dc;border-radius:8px;padd
 .qeyes img{position:absolute;max-width:none;height:auto;display:block}
 
 
+#eye4Dialog{width:min(890px,96vw);max-height:92vh;padding:20px 24px;border:1px solid var(--line);border-radius:15px;color:var(--ink);overflow:auto}
+#eye4Dialog::backdrop{background:#271f1b77}
+#eye4Dialog h3{font-size:16px;margin:0 0 12px}
+#eye4Dialog p{line-height:1.55;margin:8px 0}
+#eye4Dialog details{margin:9px 0}
+.eyeGrid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.eyeGrid section{min-width:0}
+.eyeTemplate{width:100%;max-width:285px;display:block;margin:auto;border-radius:8px}
+.eyeDrop{padding:22px 5px;text-align:center;background:#fff7ef;border:2px dashed #dbb29b;border-radius:10px;line-height:2.3}
+.eyeAdjust{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;align-items:center;margin:6px 0}
+.eyeWarn,#eye4Note{color:#983913;font-size:13px}
+@media(max-width:720px){.eyeGrid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -124,12 +136,15 @@ function qualityPanel(){
     <div class="row"><b>部位別の一致率</b><span>全体 ${q.rows[0].score??'—'}%</span>
     <b class="${warnings?'qalert':'qpass'}">${warnings?'要確認 '+warnings+'件':'判定対象はすべて基準内'}</b></div>
     ${warnings?`<p class="qalert">${q.warnings.map(esc).join('、')}</p>`:''}
+    ${q.rows.some(r=>r.key.startsWith('eye_')&&r.status==='要確認')?'<p class="qalert">目元を確認してください。瞳がまつ毛から離れていたらF01上段の順番・縮尺を確認。目の位置が合って白目だけ違う場合は、素材の再生成は保留してください。</p>':''}
     ${eyeCompare(q)}
+    ${q.rows.some(r=>r.key.startsWith('white_')) ? `<p class="muted">白目は元絵と合成から明るい部分を別々に推定して比較します。淡い瞳や髪、影も拾うため、目頭と目尻を画像で確認してください。</p>
+    ${q.rows.filter(r=>r.lost!=null).map(r=>`<div class="muted">${esc(r.label)}　推定不足 ${r.lost}px　余分 ${r.extra}px　許容 ${r.radius}px</div>`).join('')}` : ''}
     <details ${warnings?'open':''}><summary>測定値と判定</summary>
     <div style="overflow:auto"><table><thead><tr><th>部位</th><th>指標</th><th>測定値</th><th>基準</th><th>判定</th></tr></thead>
     <tbody>${q.rows.map(row).join('')}</tbody></table></div>
     ${q.rows.filter(r=>r.gaze?.neutral).map(r=>`<div class="muted">${esc(r.label)}　正面 ${r.gaze.neutral}px　← ${Math.abs(r.gaze.dx[0])}px 移動時 ${r.gaze.visible[0]}px　→ ${r.gaze.dx[1]}px 移動時 ${r.gaze.visible[1]}px</div>`).join('')}
-    <p class="muted">色は合成後の見える範囲、線は元絵と合成の両方から輪郭の位置を照合。衣装・体には腕や脚も含みます。瞳の欠けは正面から左右に最大4px動かしたときの可視面積の最大減少率（Unity用データから推定）です。警告があってもUnityへコピーできます。</p>
+    <p class="muted">色は合成後の見える範囲、線は元絵と合成の両方から輪郭の位置を照合。衣装・体には腕や脚も含みます。瞳の欠けは正面から左右に最大4px動かしたときの可視面積の最大減少率（Unity用データから推定）です。顔シートを使い両目とも未検出の場合はUnityへのコピーを中止します。</p>
     </details>${settings}</div>`;
 }
 function eyeCompare(q){
@@ -217,9 +232,10 @@ async function openChar(name,openSettings){
   render(openSettings);
   if(DATA.job&&DATA.job.running) pollJob();
 }
-function nextMissing(){const r=DATA.requests.find(r=>!r.optional&&!r.files.length);return r?r.rid:null}
+function registered(r){return !!r.files.length||!!(r.rid==='F01'&&DATA.four?.active)}
+function nextMissing(){const r=DATA.requests.find(r=>!r.optional&&!registered(r));return r?r.rid:null}
 function render(openSettings){
-  const R=DATA.requests.filter(r=>!r.optional), optional=DATA.requests.filter(r=>r.optional), have=R.filter(r=>r.files.length).length, s=DATA.spec;
+  const R=DATA.requests.filter(r=>!r.optional), optional=DATA.requests.filter(r=>r.optional), have=R.filter(registered).length, s=DATA.spec;
   if(!SEL||!DATA.requests.find(r=>r.rid===SEL)) SEL=nextMissing()||R[0].rid;
   $('#hdr').innerHTML=`<span class="muted">${esc(s.display)}</span><span class="prog"><i style="width:${have/R.length*100}%"></i></span><b>${have}/${R.length}</b>`;
   $('#main').innerHTML=`
@@ -245,6 +261,7 @@ function render(openSettings){
   </div>
 
   <h2><span class="n">2</span>パーツを集める <span class="muted" style="font-weight:normal">${have}/${R.length} 枚</span></h2>
+  ${eyeEntry()}
   <div class="panel" style="margin-bottom:12px">
     ${s.five_images?`<p><b>参考絵から全${R.length}枚</b>　C1 は固定する体の下地。${R.some(x=>x.rid==='C2')?'C2 に動く衣装と飾りをまとめます。R00と部品が違う場合は、先に①設定で追加・削除してください。':'衣装や帽子を分ける場合は、①設定で追加して保存してください。'}</p>`:s.cloth_sheet?`<p><b>着衣の体と衣装シート</b>　C1 は服を着たまま。C3 は ${[...(s.accessories||[]).filter(x=>x.on_sheet),...(s.sway||[])].map(x=>esc(x.label)).join('・')} を1枚にまとめます。LDが元の位置で切り分けます。</p>`:s.separate_sway?`<p><b>揺れ物を別画像で登録</b>　C1 は布を外した体。${(s.sway||[]).map(x=>esc(x.id)+' は '+esc(x.label)).join('、')}。各画像を同じ立ち絵から作ります。胸飾りがない場合は①設定で該当する行を外して保存します。${s.separate_accessories?' 飾りも A 番号ごとに分けます。旧 C2 は使いません。':''}</p>`:''}
     ${s.separate_sway&&(have<R.length||DATA.needsBuild)&&DATA.report?'<p>下の比較画像とレポートは前回の結果です。新しい素材を登録してから作り直してください。</p>':''}
@@ -269,11 +286,11 @@ function render(openSettings){
   ${optional.map(r=>`<details ${r.files.length||SEL===r.rid?'open':''}><summary>任意　後ろ髪を差し替える（R04）${r.files.length?'・登録済みのR04を優先':'・H01が合わないときだけ'}</summary>${card(r)}</details>`).join('')}
   <h2><span class="n">3</span>作る</h2>
   <div class="panel">
-    <div class="row"><button class="main" id="bBuild" onclick="build()" ${s.separate_sway&&have<R.length?'disabled':''}>作る(30秒ほど)</button>
-    <span class="muted" id="jobmsg">${s.separate_sway&&have<R.length?'未登録　'+R.filter(r=>!r.files.length).map(r=>esc(r.rid)).join('、'):s.format==='v2'&&have<R.length?'未登録の画像があります。立ち絵を最初に登録してください。':have<R.length?'足りない画像があっても作れます(その部分は無しになります)。R03 顔の土台は必須です。':''}</span></div>
+    <div class="row"><button class="main" id="bBuild" onclick="build()" ${s.separate_sway&&have<R.length?'disabled':''}>作る</button>
+    <span class="muted" id="jobmsg">${s.separate_sway&&have<R.length?'未登録　'+R.filter(r=>!registered(r)).map(r=>esc(r.rid)).join('、'):s.format==='v2'&&have<R.length?'未登録の画像があります。立ち絵を最初に登録してください。':have<R.length?'足りない画像があっても作れます(その部分は無しになります)。R03 顔の土台は必須です。':''}</span></div>
     <div id="joblog"></div>
     <div id="qualityPanel">${qualityPanel()}</div>
-    <div class="checks" style="margin-top:12px">${DATA.checks.map(f=>`<img src="${fileUrl(CUR,'out',f)}?t=${Date.now()}" onclick="zoom(this.src)" style="cursor:zoom-in">`).join('')}</div>
+    <div class="checks" style="margin-top:12px">${DATA.checks.map(f=>`${f==='check_目.png'?'<p><b>目の拡大</b>　上から元絵、組み立て結果、白目とまつ毛。クリックで拡大できます。</p>':''}<img src="${fileUrl(CUR,'out',f)}?t=${Date.now()}" onclick="zoom(this.src)" style="cursor:zoom-in">`).join('')}</div>
     ${DATA.report?`<details><summary>レポート(report.md)</summary><pre id="reportText">${esc(DATA.report)}</pre></details>`:''}
   </div>
 
@@ -308,6 +325,7 @@ async function saveSpec(){
        toast('保存しました。依頼文を作り直しました'); openChar(CUR); }catch(e){toast(e.message)}
 }
 function card(r){
+  if(r.rid==='F01'&&DATA.four?.active)return `<div class="panel"><b>✓ 目4枠　採用中</b><p>白目はまつ毛と元絵に合わせて5種類の曲線から自動作成。眉・口も自動作成。従来の顔素材は保管されています。</p><button onclick="openEye4()">4枠を確認・変更</button></div>`;
   return `<div class="card ${r.rid===SEL?'sel':''} ${r.files.length?'done':''}" data-rid="${r.rid}">
    <span class="badge ${r.files.length?'ok':'no'}">${r.files.length?'✓ '+r.files.length+'枚':'まだ'}</span>
    <div class="t"><span class="rid">${r.rid}</span>${esc(r.title)}</div>
@@ -329,6 +347,14 @@ function bindCards(){
   });
 }
 async function uploadFiles(rid,files){
+  if(rid==='F01'&&DATA.spec.format==='v2'&&DATA.four?.sheet&&files.length===1){
+    const im=new Image();im.src=await readAsDataURL(files[0]);
+    try{await im.decode()}catch(e){return toast('画像が読み込めません')}
+    if(Math.abs(im.naturalWidth/im.naturalHeight-1)<=.03){
+      if(DATA.four.sheetStale)return toast('目4枠のひな形を更新してください');
+      openEye4();await checkEyes(files[0]);return;
+    }
+  }
   files=files.filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));
   if(!files.length) return toast('PNG / JPEG / WebP の画像を入れてください');
   if(DATA.spec.separate_sway && (files.length>1 || DATA.requests.some(r=>r.rid===rid && r.files.length && !r.legacy))) return toast('1枚ずつ登録してください。差し替える画像は先に × で保管できます。');
@@ -341,6 +367,11 @@ async function uploadFiles(rid,files){
 }
 async function removeFile(f,e){ e.stopPropagation(); try{ await api(`/api/remove/${CUR}/${encodeURIComponent(f)}`,{}); toast('外しました(gemini/_使わない/ に移動)'); DATA=await charInfo(CUR); const y=window.scrollY; render(); window.scrollTo(0,y); loadChars(); }catch(err){toast(err.message)} }
 document.addEventListener('paste',e=>{
+  if(eyeDialog.open){
+    const f=[...e.clipboardData.items].find(i=>i.kind==='file')?.getAsFile();
+    if(f){e.preventDefault();checkEyes(f)}
+    return;
+  }
   if(!CUR||!SEL||(e.target.matches&&e.target.matches('input,textarea'))) return;
   const fs=[...e.clipboardData.items].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
   if(!fs.length) return toast('クリップボードに画像がありません(Gemini の画像を右クリック →「画像をコピー」)');
@@ -375,7 +406,108 @@ function pollJob(){
 async function install(){
   try{ const j=await api('/api/install/'+CUR,{project:$('#proj').value.trim()}); toast('Unity にコピーしました'); $('#joblog').innerHTML=`<pre>${esc(j.log)}</pre>`; }catch(e){toast(e.message)}
 }
-loadChars().then(j=>{ if(j.chars.length===1) openChar(j.chars[0].name) });
+// Eye-only sheet. Keep Ctrl+V scoped to this dialog.
+let eyeBusy=false,eyeState=null;
+const eyeDialog=document.createElement('dialog');
+eyeDialog.id='eye4Dialog';
+document.body.appendChild(eyeDialog);
+eyeDialog.addEventListener('cancel',e=>{if(eyeBusy)e.preventDefault()});
+function eyeEntry(){
+ if(DATA.spec.format!=='v2')return '';
+ const st=DATA.four||{};
+ const title=st.stale?'R00変更あり・要再検査':st.active?'目4枠を採用中':st.sheet?'ひな形あり':'従来の顔を使用中';
+ return `<div class="panel row" id="eye4Entry" style="margin-bottom:12px;border-left:4px solid var(--acc)">
+ <button class="main" id="openEye4" onclick="openEye4()">目4枠を開く</button>
+ <div><b>${title}</b>　<span class="muted">まつ毛と瞳だけを依頼。白目・閉じ目・二重・眉・口はLDが作ります。</span>
+ ${st.active?'<div>従来の顔素材は保存済みのままです。'+(DATA.needsBuild?'③ 作るで更新してください。':'')+'</div>':''}</div></div>`;
+}
+function openEye4(){
+ eyeState=DATA.four||{};
+ eyeDialog.showModal(); paintEye4();
+ if(eyeState.sheetStale||(!eyeState.sheet&&!eyeState.active))eyeRequest('make');
+}
+function eyeNotice(msg){
+ const x=$('#eye4Note');if(x)x.textContent=msg;
+}
+async function eyeRequest(cmd,body={}){
+ if(eyeBusy)return;
+ const name=CUR;
+ eyeBusy=true;
+ eyeDialog.querySelectorAll('button,input').forEach(x=>x.disabled=true);
+ eyeNotice(({make:'元絵からひな形を作っています…',check:'貼り付けた画像を検査しています…',adopt:'採用しています…',off:'従来の顔に戻しています…'})[cmd]);
+ try{
+  const res=await api('/api/eye4/'+encodeURIComponent(name)+'/'+cmd,body);
+  if(CUR!==name)return;
+  eyeState=DATA.four=res;
+  if(cmd==='adopt'||cmd==='off'){
+   DATA=await charInfo(name);
+   eyeDialog.close();render();loadChars();
+   $('#bBuild').scrollIntoView({block:'center'});
+   toast(cmd==='off'?'従来の顔に戻しました。③ 作るで更新':'目4枠を採用しました。③ 作るで更新');
+  }else {
+   paintEye4();
+   const entry=$('#eye4Entry');if(entry)entry.outerHTML=eyeEntry();
+   if(cmd==='check')$('#eye4Review').scrollIntoView({block:'nearest'});
+  }
+ }catch(e){paintEye4();eyeNotice(e.message)}
+ finally{eyeBusy=false}
+}
+function paintEye4(){
+ const a=eyeState,m=a.sheetInfo,r=a.lastInfo;
+ const url=(id,f)=>fileUrl(CUR,'face4',id,f);
+ eyeDialog.innerHTML=`<div class="row" style="justify-content:space-between"><div><b style="font-size:18px">目4枠　${esc(DATA.spec.display||CUR)}</b>　${a.active?'採用中':'検査のみ'}</div><button onclick="eyeDialog.close()">閉じる</button></div>
+ <p id="eye4Note" role="status">${a.stale?'元絵が変わりました。ひな形を作り直すか、従来の顔に戻してください。':''}</p>
+ <div class="eyeGrid"><section><h3>1　Geminiに渡す</h3>
+ ${m?`<img id="eye4Template" class="eyeTemplate" src="${url(a.sheet,'F4.png')}" alt="目4枠のひな形">
+ <p>上段は画面左、下段は画面右。左右の列に同じ目が入っていれば正常です。</p>
+ <div class="row"><button class="main" id="eye4Copy" onclick="copyEyes()">画像と依頼文を一括コピー</button><a class="btn" download="${esc(CUR)}_F4.png" href="${url(a.sheet,'F4.png')}">PNG保存</a></div>
+ <div class="row" style="margin-top:6px"><button onclick="copyEyes('img')">画像のみ</button><button onclick="copyEyes('txt')">文のみ</button><a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini ↗</a></div>
+ <details><summary>依頼文を確認</summary><textarea readonly style="width:100%;height:125px">${esc(m.prompt)}</textarea></details>
+ <details><summary>目の位置を調整</summary>
+ <p class="muted">目全体を収めてください。上下左右は画面基準です。</p>
+ ${['L','R'].map(sd=>`<div class="eyeAdjust"><b>${sd==='L'?'左目':'右目'}</b>
+ ${['左端','上端','右端','下端'].map((t,i)=>`<label>${t}<input type="number" id="eye${sd}${i}" value="${m.boxes['eye'+sd][i]}" style="width:100%"></label>`).join('')}</div>`).join('')}
+ <button onclick="adjustEyes()">位置を反映して作り直す</button></details>`:''}
+ <button id="eye4Make" onclick="eyeRequest('make')">${m?'元絵から再推定':'ひな形を作る'}</button></section>
+ <section><h3>2　返りを検査</h3>
+ ${m?`<div class="eyeDrop" id="eye4Drop">この画面で <b>Ctrl+V</b> またはドロップ<br><button onclick="document.querySelector('#eye4File').click()">画像を選ぶ</button><input type="file" id="eye4File" accept="image/*" hidden></div>`:'先に立ち絵を登録してください。'}
+ <p class="muted">正方形の4枠だけを入れます。検査だけでは使用中の顔は変わりません。</p>
+ <div id="eye4Review">${r?`<b style="color:${r.ok?'var(--ok)':'var(--acc)'}">${r.ok?(a.active===a.last?'採用済み':'検査完了・目元を確認'):'採用できません'}</b>
+ ${r.preview?`<div style="margin-top:6px">上が元絵、下が検査時の仮合成（前髪・影を除く）。採用後の最新の目は「③ 作る」の「目の拡大」で確認できます。</div><img style="max-height:300px;max-width:100%;display:block;margin:auto;background:#eee" src="${url(a.last,'preview.png')}" alt="元絵と検査結果">`:''}
+ ${r.notes.map(n=>'<p class="eyeWarn">'+esc(n)+'</p>').join('')}
+ ${r.ok&&a.active!==a.last?'<button class="main" id="eye4Adopt" onclick="eyeRequest(\'adopt\',{id:eyeState.last})">この4枠を採用する</button>':''}`:''}</div>
+ ${a.active?'<hr><button id="eye4Off" onclick="eyeRequest(\'off\')">従来の顔に戻す</button>':''}
+ <p>採用後は③「作る」で反映します。従来の素材は残ります。</p></section></div>`;
+ const drop=$('#eye4Drop');
+ if(drop){
+  drop.ondragover=e=>e.preventDefault();
+  drop.ondrop=e=>{e.preventDefault();checkEyes(e.dataTransfer.files[0])};
+  $('#eye4File').onchange=e=>checkEyes(e.target.files[0]);
+ }
+}
+function adjustEyes(){
+ let boxes={};for(let sd of ['L','R'])boxes['eye'+sd]=[0,1,2,3].map(i=>Number($('#eye'+sd+i).value));
+ eyeRequest('make',{boxes});
+}
+async function checkEyes(f){
+ if(!f||!eyeState.sheet||eyeBusy)return;
+ const sheet=eyeState.sheet,name=CUR;
+ try{const image=await readAsDataURL(f);if(name===CUR&&eyeDialog.open)await eyeRequest('check',{image,sheet})}catch(e){eyeNotice(e.message)}
+}
+async function copyEyes(mode){
+ try{
+ const msg=eyeState.sheetInfo.prompt;
+ if(mode==='txt')await navigator.clipboard.writeText(msg);
+ else{
+  const data={'image/png':fetch($('#eye4Template').src).then(r=>r.blob())};
+  if(!mode)data['text/plain']=new Blob([msg],{type:'text/plain'});
+  await navigator.clipboard.write([new ClipboardItem(data)]);
+ }
+ eyeNotice(mode?'コピーしました。':'コピーしました。貼付先で片方しか入らないときは「画像のみ」「文のみ」を使ってください。')
+ }catch(e){eyeNotice('コピーできません。PNG保存と依頼文を使ってください。')}
+}
+
+loadChars().then(j=>{ const q=new URLSearchParams(location.search), n=q.get('c'); if(j.chars.some(c=>c.name===n))openChar(n).then(()=>{if(q.has('eye4'))openEye4()}); else if(j.chars.length===1)openChar(j.chars[0].name) });
 </script>
 </body>
 </html>

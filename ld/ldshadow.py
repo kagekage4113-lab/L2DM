@@ -113,3 +113,47 @@ def flatten(layer, recv_vis_rest, lit, outline_lum=.55):
     k = np.clip(lit_l / np.maximum(lum, 1e-3), 1, 1.6)
     x[..., :3] = np.where(inner[..., None], np.clip(x[..., :3] * k[..., None], 0, 1), x[..., :3])
     return x
+
+def skirt_profile(layer, ref, body, caster, visible, measurement, log):
+    """左右で裾の影の深さが異なる時、肌の明暗の境界を列別に測る。
+    裾直下が暗く、その下が連続して明るい列だけを採用。動かす影には肌の絵を転写しない。
+    """
+    if not measurement['measured'] or measurement['rmin']>.89: return
+    yb = caster_bottom(caster>.5,SMOOTH['skirt']).astype(int)
+    width=measurement['width']
+    if width<7: return
+    H,W = visible.shape
+    dy = np.arange(1,len(measurement['prof']))[:,None]
+    row = np.clip(yb+dy,0,H-1)
+    x = np.arange(W)
+    lit = body[row,x,:3] @ LUMA
+    ratio = (ref.rgb[row,x] @ LUMA)/np.maximum(lit,.01)
+    valid = visible[row,x] & (lit>.70) & (yb>0) & (row<H-1)
+    dark = valid & (ratio<.87) & (ratio>.5)
+    bright = valid & (ratio>.935)
+    # 終端をハイライト一画素で誤認しない。
+    run=bright[:-3]&bright[1:-2]&bright[2:-1]&bright[3:]
+    chosen=run.any(0)&(dark[2:7].sum(0)>=4)
+    depth=run.argmax(0)+1
+    chosen &= (depth>=.46*width)&(depth<=1.65*width)
+    cols=x[chosen]
+    if len(cols)<20: return
+    good=[]
+    for group in np.split(cols,np.flatnonzero(np.diff(cols)>4)+1):
+        if len(group)>=8: good.append(group)
+    if len(good)<2: return
+    medians=[float(np.median(depth[g])) for g in good]
+    if max(medians)-min(medians)<max(3,.14*width): return
+    use=np.concatenate(good)
+    edge=np.interp(x,use,depth[use]+yb[use]).astype(np.float32)
+    edge=cv2.GaussianBlur(edge[None,:],(0,0),2.0)[0]
+    # 裾の移動に備え脚の端にも少し広げる。スリット列は呼び出し側で除外する。
+    weights=np.zeros(W,np.float32)
+    for g in good:
+        weights=np.maximum(weights,np.clip(1-np.maximum(g[0]-x,x-g[-1])/max(8,width*.75),0,1))
+    Y=np.arange(H)[:,None]
+    profile=np.clip((edge-Y)/max(3,.18*width),0,1)
+    alpha=layer[:,:,3]
+    ok=(yb>0)&(Y>=yb-6)&(Y<yb+len(measurement['prof']))
+    alpha[:]=np.where(ok,alpha+(profile-alpha)*weights,alpha)
+    log['裾の影の深さpx']=medians

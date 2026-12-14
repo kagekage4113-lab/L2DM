@@ -1,7 +1,7 @@
 // メニュー「Openeko > Setup Lip Sync」: 口パクに必要な部品を、Avatarにまとめて付ける。
 //  - Avatar/Voice を作り、AudioSource + uLipSync + OpenekoLipSync を付ける
 //  - 口の差分Sprite(mouth_*.png)を自動で割り当てる
-//  - テスト音声(Natural.wav)を割り当てる → 再生中(Play)に T キーで鳴らせる
+//  - キャラ別のテスト音声(未設定時はNatural.wav)を割り当てる → 再生中(Play)に T キーで鳴らせる
 using UnityEditor;
 using UnityEngine;
 
@@ -30,6 +30,8 @@ public static class OpenekoSetupLipSync
         if (mouthSr == null) { Debug.LogError("Avatar の中に mouth が見つかりません。"); return; }
 
         var old = root.transform.Find("Voice");
+        var prior = old ? old.GetComponent<Openeko.OpenekoLipSync>() : null;
+        AudioClip custom = prior && OpenekoRoot.IsLD ? prior.testClip : null;
         if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
 
         var voice = new GameObject("Voice");
@@ -50,7 +52,8 @@ public static class OpenekoSetupLipSync
         ol.mouth = mouthSr;
         ol.closed = S("mouth_closed");
         ol.a = S("mouth_a"); ol.i = S("mouth_i"); ol.u = S("mouth_u"); ol.e = S("mouth_e"); ol.o = S("mouth_o");
-        ol.testClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Openeko/TestAudio/Natural.wav");
+        var fallback = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Openeko/TestAudio/Natural.wav");
+        ol.testClip = OpenekoLD.LDTestVoice.Resolve(root.scene.path, custom ? custom : fallback);
 
         Selection.activeGameObject = voice;
         Debug.Log("Openeko: 口パクを設定しました。再生(Play)して、Gameビューをクリックしてから T キーを押すと、テスト音声で口が動きます。");

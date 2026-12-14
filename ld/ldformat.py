@@ -473,6 +473,9 @@ def skin_color(ref, box):
     sk = a & (c[..., 0] > .8) & (c[..., 1] > .65) & (c[..., 2] > .55) & (c[..., 0] - c[..., 2] < .35)
     return np.median(c[sk], 0)
 
+# 顔の肌の塊を選ぶ値: 肌の多い順に何個まで見るか、一番多い塊の何割以上の大きさを候補にするか、
+# 目とみなす暗さ(明るさ 0〜1)、乗り換える塊に要る暗い所の割合と、肌の一番多い塊の何倍あれば乗り換えるか
+FACE_PICK = dict(candidates=3, min_share=.25, dark=.35, eye_share=.04, eye_ratio=2.0)
 def face_box_from_skin(ref, body_top):
     rgb = ref.rgb; a = ref.rgba[..., 3]
     skin = (a > .9) & (rgb[..., 0] > .8) & (rgb[..., 1] > .65) & (rgb[..., 2] > .55) & (rgb[..., 0] - rgb[..., 2] < .35)
@@ -483,6 +486,22 @@ def face_box_from_skin(ref, body_top):
     warm = skin & (rgb[..., 0] > rgb[..., 2] + .05)
     counts = np.bincount(lab[warm], minlength=n)
     i = 1 + int(np.argmax(counts[1:] if counts.max() > 0 else st[1:, 4]))
+    # 顔には目がある。肌色に近い帽子・服(パチュリーの帽子など)を顔と取り違えないよう、
+    # 肌の多い大きな塊の中で、外形の内側の暗い所(目)の割合を比べ、肌の一番多い塊よりはっきり多い塊があればそちらを顔にする
+    order = 1 + np.argsort(-(counts[1:] if counts.max() > 0 else st[1:, 4]))
+    big = [int(j) for j in order[:FACE_PICK['candidates']] if st[j, 4] >= FACE_PICK['min_share'] * st[i, 4]]
+    if len(big) > 1:
+        lum = rgb[..., 0] * .299 + rgb[..., 1] * .587 + rgb[..., 2] * .114
+        def eye_share(j):
+            hull = np.zeros(skin.shape, np.uint8)
+            ys_, xs_ = np.nonzero(lab == j)
+            cv2.fillConvexPoly(hull, cv2.convexHull(np.stack([xs_, ys_], 1).astype(np.int32)), 1)
+            hull = cv2.erode(hull, np.ones((7, 7), np.uint8)).astype(bool)
+            return float((hull & (a > .9) & (lum < FACE_PICK['dark'])).sum()) / max(1, int(hull.sum()))
+        sh = {j: eye_share(j) for j in big}
+        j = max(sh, key=sh.get)
+        if j != i and sh[j] >= FACE_PICK['eye_share'] and sh[j] >= FACE_PICK['eye_ratio'] * sh[i]:
+            i = j
     m = lab == i
     ys, xs = np.nonzero(m)
     return (int(np.percentile(xs, 1)), int(ys.min()), int(np.percentile(xs, 99)), int(ys.max())), m
@@ -1526,7 +1545,7 @@ def fill_chest(body, ref, neck_left, neck_right):
     b[..., :3] = np.where(w[..., None] > 0, ref.rgb, b[..., :3]); b[..., 3] = np.maximum(b[..., 3], w)
     return b, int((w > .5).sum())
 
-def virtualize(cdir, spec, ref, strong, log, problems):
+def virtualize(cdir, spec, ref, strong, log, problems, face4=None):
     """v2 の画像があれば、gemini/_sheet/ に R01〜/A〜/S〜 を作る。戻り値: 胸の目印 [(x,y),(x,y)] か None"""
     g = os.path.join(cdir, 'gemini'); out = os.path.join(g, '_sheet'); os.makedirs(out, exist_ok=True)
     first = lambda rid: (L.raw_files(g, rid) or [None])[-1]
@@ -1534,7 +1553,7 @@ def virtualize(cdir, spec, ref, strong, log, problems):
     c1 = first('C1')
     grouped = spec.get('cloth_sheet') and spec.get('separate_sway')
     sheet = ldfive.active_sheet(spec,lambda rid:L.raw_files(g,rid))
-    if sheet: ldfive.unpack(sheet,spec,ref,out,strong,log)
+    if sheet: ldfive.unpack(sheet,spec,ref,out,strong,log,problems)
     c3 = first('C3') if grouped and not sheet else None
     if c3:
         ldcloth.split(c3,ref,ld_requests.cloth_items(spec),out,strong,log)
@@ -1590,9 +1609,14 @@ def virtualize(cdir, spec, ref, strong, log, problems):
         fbox, skin_m = face_box_from_skin(ref, body_top or ref.H * .45)
         eyes = None
         f01 = first('F01')
-        if f01 and not L.raw_files(g, 'R08'):
-            ok, slog, sp = L.face_sheet(f01, ref, fbox, out, strong); log['顔シート'] = slog; problems += sp
-        parts = [os.path.join(out, r + '.png') for r in ('R07', 'R08', 'R09')]
+        if not face4 and f01 and not L.raw_files(g, 'R08'):
+            import ldsplitface
+            grid = ldsplitface.unpack(f01, ref, out)
+            ok, slog, sp = grid or L.face_sheet(f01, ref, fbox, out, strong)
+            if not ok:
+                raise SystemExit('／'.join(sp) + '。F01を確認してください。前の合成とUnity出力は保持します。')
+            log['顔シート'] = slog; problems += sp
+        parts = [os.path.join(face4 or out, r + '.png') for r in ('R07', 'R08', 'R09')]
         if all(os.path.exists(p) for p in parts):
             eyes = np.zeros((ref.H, ref.W), bool)
             for p in parts: eyes |= L.key(p, ref.W, ref.H, strong_despill=strong)[..., 3] > .15
@@ -1601,9 +1625,9 @@ def virtualize(cdir, spec, ref, strong, log, problems):
             if ml['found']:
                 mm = np.zeros_like(eyes); y = int((ml['yl'] + ml['yr']) / 2)
                 mm[y - 6:y + 8, int(ml['x0']) - 4:int(ml['x1']) + 5] = True; eyes |= mm
-        use_tpl = os.path.exists(os.path.join(TPL, 'face.json')) and os.path.exists(os.path.join(out, 'R07.png')) and spec.get('face_template', True)
+        use_tpl = os.path.exists(os.path.join(TPL, 'face.json')) and os.path.exists(os.path.join(face4 or out, 'R07.png')) and spec.get('face_template', True)
         if use_tpl and not L.raw_files(g, 'R03'):
-            ir = L.key(os.path.join(out, 'R07.png'), ref.W, ref.H, strong_despill=strong)[..., 3] > .5
+            ir = L.key(os.path.join(face4 or out, 'R07.png'), ref.W, ref.H, strong_despill=strong)[..., 3] > .5
             n_, lab_, st_, cen_ = cv2.connectedComponentsWithStats(ir.astype(np.uint8))
             cs = sorted([tuple(cen_[i]) for i in range(1, n_) if st_[i, 4] > 30], key=lambda c: -st_[[i for i in range(1, n_) if tuple(cen_[i]) == c][0], 4])[:2]
             cs = sorted(cs)
@@ -1627,3 +1651,67 @@ def virtualize(cdir, spec, ref, strong, log, problems):
             nk = make_neck(ref, skin_m, ba)
             if nk is not None: save_on_green(nk, os.path.join(out, 'R02.png')); log['首'] = 'R00 から作った(頼んでいない)'
     return dots
+
+
+def fit_open_neck(ref, body, face, neck, log):
+    """襟の上に、既存の首より明らかに太い肌が数行続く場合だけ幅を取り直す。"""
+    H,W = body.shape[:2]
+    bb = L.bbox(body[...,3], .5)
+    fb = L.bbox(face[...,3], .5)
+    nb = L.bbox(neck[...,3], .5)
+    if not bb or not fb or not nb: return None
+    bt=bb[1]; fw=fb[2]-fb[0]
+    if not 0<bt<H: return None
+    old=np.flatnonzero(neck[bt-1,:,3]>.5)
+    if len(old)<5: return None
+    cx=int(np.median(old))
+    skin=(ref.rgb[:,:,0]>.47)&(ref.rgb[:,:,0]>ref.rgb[:,:,2]+.05)&(ref.rgb[:,:,0]>ref.rgb[:,:,1]+.025)
+    skin &= ref.opaque & (face[...,3]<.35) & (body[...,3]<.35)
+    spans=[]
+    for y in range(max(0,bt-int(.08*fw)),min(H,bt+int(.12*fw))):
+        if not skin[y,cx]: continue
+        lo,hi=cx,cx
+        while lo>0 and skin[y,lo-1]: lo-=1
+        while hi<W-1 and skin[y,hi+1]: hi+=1
+        if .14*fw <= hi-lo+1 <= .42*fw and hi-lo+1>=1.38*len(old):
+            spans.append((lo,hi,y))
+    if len(spans)<max(4,.03*fw): return None
+    a,b,ym=np.median(spans,0).astype(int)
+    if a<4 or b>W-5 or abs((a+b)/2-cx)>.1*fw: return None
+    if sum(abs(l-a)+abs(r-b)<.055*fw for l,r,_ in spans)<max(4,.025*fw): return None
+    # 両端が布に囲まれた開口部をたどる。斜めのV字は最下点が首の中心からずれる。
+    base=body[...,3]>.45
+    bottom=None
+    for y in range(ym,min(H,bt+int(.43*fw))):
+        if base[y,a:b+1].all():
+            bottom=y
+            break
+    if bottom is None or bottom-ym<3: return None
+    # 柱と襟の間を一枚の首でつなぎ、上端と下端は顔・上衣の下へ延長する。
+    out=np.zeros_like(neck)
+    row=ref.rgb[ym,a-2:b+3].copy()
+    row[3:-3]=np.median(ref.rgb[ym,a+3:b-2],axis=0)
+    for y in range(nb[1],nb[3]):
+        left,right=a-2,b+2
+        if bt<=y<bottom:
+            start,end=max(0,a-int(.14*fw)),min(W,b+1+int(.14*fw))
+            gaps=np.flatnonzero(~base[y,start:end])+start
+            if len(gaps) and y<bottom:
+                run=np.split(gaps,np.flatnonzero(np.diff(gaps)>1)+1)
+                near=[v for v in run if v[-1]>=a and v[0]<=b]
+                if near:
+                    gap=max(near,key=len)
+                    if gap[0]>start: left=min(left,int(gap[0])-2)
+                    if gap[-1]<end-1: right=max(right,int(gap[-1])+2)
+        left=max(0,left); right=min(W-1,right)
+        xs=np.arange(left,right+1)
+        rgb=row[np.clip(xs-a+2,0,len(row)-1)].copy()
+        if y <= bottom:
+            actual=skin[y,xs] | ((face[y,xs,3]<.25)&ref.opaque[y,xs] & (np.abs(xs-cx)<.55*(b-a)) & (ref.rgb[y,xs,0]>.28) & (ref.rgb[y,xs,0]>ref.rgb[y,xs,2]+.035))
+            actual &= ((ref.rgb[y,xs] @ np.float32([.299,.587,.114]))>.53) | (xs<=a) | (xs>=b)
+            rgb[actual]=ref.rgb[y,xs[actual]]
+        out[y,xs,:3]=rgb
+        out[y,xs,3]=1
+        out[y,[left,right],3]=.35
+    log['襟の開口に合わせた首']=dict(旧幅=int(len(old)),肌幅=int(b-a+1),中心=float((a+b)/2),襟の底=int(bottom))
+    return out
