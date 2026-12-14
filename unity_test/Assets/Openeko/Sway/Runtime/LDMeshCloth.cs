@@ -157,6 +157,8 @@ namespace Openeko
         [LDLabel("つまんだ時の形へ寄せる強さ(大きいほど形が固い / 小さいほど布まかせ)", 0f, 1f)] public float liftFollow = 0.1f;
         [LDLabel("固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)", 0f, 0.5f)] public float pinFade = 0.06f;
         [LDLabel("作った直後に重さで落ち着かせる時間(秒)")] public float settleSeconds = 2f;
+        [LDLabel("落ち着かせる時間の上限(秒。上の時間の後も、まだ動いていれば止まるまで続ける)")] public float settleMaxSeconds = 10f;
+        [LDLabel("落ち着いたとみなす速さ(止まり切らないまま描いた形にすると、動かし始めに垂れて戻る)")] public float settleSpeed = 0.005f;
 
         [Header("後ろの布(体を囲むスカートの、脚の奥の側)")]
         [LDLabel("前の布(この布が脚の奥の後ろの布のとき。横の端をこの布の動きに合わせる。空 = ふつうの布)")] public LDMeshCloth frontCloth;
@@ -200,7 +202,8 @@ namespace Openeko
         int[] tv, tt; float[] tlen;
         int[] baseTris, drawTris; float[] triKey; int[] triOrder; int[] lastOrder;
         Vector2[] acc; float[] cnt; Vector2[] gAcc;
-        float quietTime, time, lengthWorld;
+        float quietTime, time, lengthWorld, lastSpeed;
+        bool posed;
         int grab = -1; Vector2 grabXY, grabStart; Vector2[] grabBase; float[] grabW;
         int[] tieIdx; float[] tieW; int steppedFrame = -1;
         int[] cv = new int[0], cLeg; float[] cSide, cGap, cGive, relaxW; float relaxState;   // 脚との接触(試作)
@@ -347,11 +350,17 @@ namespace Openeko
             grab = -1; quietTime = 0f; time = 0f;
             settling = true;
             int frames = Mathf.RoundToInt(Mathf.Max(0f, settleSeconds) * 60f);
-            for (int f = 0; f < frames; f++) Step(1f / 60f, false, Matrix4x4.identity, new Vector2(0f, -1f));
+            int framesMax = Mathf.Max(frames, Mathf.RoundToInt(Mathf.Max(0f, settleMaxSeconds) * 60f));
+            for (int f = 0; f < framesMax; f++)
+            {
+                Step(1f / 60f, false, Matrix4x4.identity, new Vector2(0f, -1f));
+                if (f + 1 >= frames && lastSpeed < settleSpeed) break;   // 止まるまで落ち着かせる(Python の meshcloth と同じ)
+            }
             settling = false;
             home = (Vector2[])p.Clone();
             ResetShape();
             prevL2W = transform.localToWorldMatrix;
+            posed = false;   // 最初のフレームで、体の姿勢(呼吸・ゆれ・別のシーンからの続きの時刻)を受け取る。その差は「動き」にしない
             built = true;
             status = "動いています(点 " + CountActive() + "、固定 " + CountPinned() + ")" + (note == null ? "" : " / " + note) + " / 脚との接触: " + legNote;
             Apply();
@@ -980,6 +989,7 @@ namespace Openeko
             for (int i = 0; i < n; i++)
                 speed = Mathf.Max(speed, Mathf.Max(Mathf.Abs(p[i].x - q[i].x), Mathf.Abs(p[i].y - q[i].y)));
             speed /= h;
+            lastSpeed = speed;
             bool moving = windy || moved || grab >= 0 || speed > quietSpeed;
             quietTime = moving ? 0f : quietTime + dt;
         }
@@ -998,6 +1008,7 @@ namespace Openeko
             if (!built) return;
             Matrix4x4 now = transform.localToWorldMatrix;
             Matrix4x4 w2l = now.inverse;
+            if (!posed) { prevL2W = now; posed = true; }   // 作った時(OnEnable)から最初のフレームまでの姿勢の変化は、布をはね上げる動きにしない
             Matrix4x4 delta = w2l * prevL2W;
             bool moved = !NearlyIdentity(delta);
             // 大きく飛んだ(瞬間移動など)ときは、形を戻す

@@ -45,6 +45,8 @@ class Settings:
         self.lift_follow = 0.1        # つまんだ時の形へ寄せる強さ(1 回の計算ごと。大きいほど形が固く、小さいほど布まかせ)
         self.pin_fade = 0.06          # 固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)
         self.settle_seconds = 2.0     # 作った直後に、重さで落ち着かせる時間(秒)。落ち着いた形を「描いた形」として見せる
+        self.settle_max_seconds = 10.0  # 落ち着かせる時間の上限(秒)。settle_seconds の後も、まだ動いていれば止まるまで続ける
+        self.settle_speed = 0.005     # 落ち着いたとみなす速さ(ローカル単位/秒)。止まり切らないまま「描いた形」にすると、動かし始めに垂れて戻る
         self.substeps = 10            # 1 フレームを何回に分けて計算するか
         self.iterations = 6           # つなぎを直すくり返し回数
         self.relax = 1.5              # 直しの強め(1〜1.9。大きいほど早く伸びが消える)
@@ -210,14 +212,19 @@ class MeshCloth:
         self._follow_prep(thr)
         # 状態
         self.grab = -1; self.grab_xy = None; self.grab_w = None
-        self.quiet_time = 0.0
+        self.quiet_time = 0.0; self.speed = 0.0
         self.time = 0.0
         self.xn = self.img[:, 0] / max(1.0, W)                  # 横の位置(0〜1。風の波に使う)
         self.home = rest.copy()
         self.p = rest.copy(); self.q = rest.copy()
         self._settling = True
-        for _ in range(int(round(max(0.0, s.settle_seconds) * 60))):
+        n0 = int(round(max(0.0, s.settle_seconds) * 60))
+        n1 = max(n0, int(round(max(0.0, s.settle_max_seconds) * 60)))
+        for f in range(n1):
             self.step(1 / 60)
+            if f + 1 >= n0 and self.speed < s.settle_speed:
+                break
+        self.settle_frames = f + 1 if n1 > 0 else 0
         self._settling = False
         self.home = self.p.copy()
         self.reset()
@@ -463,6 +470,7 @@ class MeshCloth:
             self.p += (self.rest - self.p) * pin[:, None]
             self.q += (self.rest - self.q) * pin[:, None]
         sp = float(np.abs(self.p - self.q).max()) / h
+        self.speed = sp
         moving = windy or delta is not None or self.grab >= 0 or sp > s.quiet_speed
         self.quiet_time = 0.0 if moving else self.quiet_time + dt
 
