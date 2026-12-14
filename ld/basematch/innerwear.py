@@ -274,6 +274,7 @@ def compose(leg_rgba, garment_rgba):
 # ---------------------------------------------------------------- キャラの脚へ(C2)
 ORDER_IW = 10.2      # 描く順: 体(10)の上、肩掛け(10.5)・前のスカート(11)・体の手前(12)の下
 HOLE_EDGE = .02     # 穴を数える時、原型の脚の縁からこの幅(腰の幅に対する割合)の内側だけを見る
+GAP_NEAR = .25      # 股より下で脚の間のすき間とみなす区間: 中心が股の真下から腰の幅のこの割合以内
 HOLE_BELOW = .1     # 穴を数える行: 衣装の上端から、衣装の下端のこの割合(脚の高さに対する)下まで
 VIS_OK = 20          # 自動で使う条件: 止まった絵で、スカートなどの上の層に隠れずに見える衣装の画素がこれ以下(元の絵に無いものを足さない)
 
@@ -309,6 +310,7 @@ def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h):
     見える: 止まった絵で上の層(スカートなど)に隠れずに見える衣装。
     肌/突出: 衣装の本体の横の縁を沿わせる行で、体の縁との差(TOL_PX を許す)。
     穴: 原型の脚の形(縁から少し内側)の中で、衣装の上端から股の少し下までに、体も衣装も無い所。
+        股より下で体の脚が左右とも見えている行は、2本の脚の間(元の絵どおりのすき間)を数えない。
         スカートが上がると、衣装と脚の間のすき間として見える(体の脚が現行のままで、スカートの中に腰が無い時など)。
         縁の細いずれ(原型と採用した脚の曲げの差)は数えない。"""
     H, W = ba.shape
@@ -328,18 +330,33 @@ def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h):
         while r < W - 1 and row[r + 1]: r += 1
         skin += max(0, xs[0] - l - TOL_PX) + max(0, r - xs[-1] - TOL_PX)
         prot += max(0, l - xs[0] - TOL_PX) + max(0, xs[-1] - r - TOL_PX)
-    hole = 0
+    hole = 0; holem = np.zeros((H, W), bool)
     gy = np.flatnonzero(ga.any(1))
     if len(gy):
         er = max(2, int(round(HOLE_EDGE * hipw_c)))
         inner = cv2.erode(legc.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1))).astype(bool)
         band = np.zeros((H, W), bool); band[gy.min():min(H, int(gy.max() + HOLE_BELOW * leg_h)) + 1] = True
+        k_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1))
         holem = inner & band & ~ba & ~ga
+        # 股より下で、体の左右の脚が両方ある行は、その2本の内側の間(太ももの間のすき間)を数えない。
+        # 脚の間が空いているのは元の絵どおりで、原型の脚の内側の線と、採用した脚の内側の線の差でしかない
+        cx_ = Tc['tx'] + Tc['s'] * float(g['lm']['crotchBottom'][0]); cy_ = Tc['ty'] + Tc['s'] * float(g['lm']['crotchBottom'][1])
+        cxi = int(round(cx_))
+        bo = cv2.morphologyEx(ba.astype(np.uint8), cv2.MORPH_OPEN, k_).astype(bool)   # 脚の間の細い線・点は脚に数えない
+        for y in range(max(0, int(np.ceil(cy_))), H):
+            if not holem[y].any(): continue
+            # 体の無い区間のうち、左右とも体(脚)に挟まれて、股の真下に一番近いもの = 2本の脚の間
+            row = bo[y]; d = np.diff(np.r_[1, row.astype(np.int8), 1])
+            st = np.flatnonzero(d == -1); en = np.flatnonzero(d == 1)          # 体の無い区間 [st, en)
+            gaps = [(a, b) for a, b in zip(st, en) if a > 0 and b < W]
+            if not gaps: continue
+            a, b = min(gaps, key=lambda ab: abs((ab[0] + ab[1]) / 2 - cx_))
+            if abs((a + b) / 2 - cx_) <= GAP_NEAR * hipw_c: holem[y, a:b] = False
         # 体の縁に沿った細いすき間(採用した脚と原型の曲げの差)は数えない: 縁の幅より太い所だけ
         k_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1))
         holem = cv2.morphologyEx(holem.astype(np.uint8), cv2.MORPH_OPEN, k_).astype(bool)
         hole = int(holem.sum())
-    return dict(見えるmask=visible, 肌=int(skin), 突出=int(prot), 穴=hole)
+    return dict(見えるmask=visible, 穴mask=holem, 肌=int(skin), 突出=int(prot), 穴=hole)
 
 
 SHORTEN_STEPS = (.9, .8, .7, .6, .5, .4)   # 裾を縮める率(股から裾までの長さに掛ける)。ゆるい順に試す。.4 より短いと別の衣装になる

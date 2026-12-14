@@ -119,7 +119,7 @@ try:
     out = np.zeros((H_, W_, 4), np.float32); out[150:220, 125:275, 3] = 1     # 衣装
     bodyc = out[..., 3] > .5
     Tc = dict(s=1., tx=0., ty=0.)
-    Gd = dict(type='brief', landmarks={}, H=1, W=1)
+    Gd = dict(type='brief', landmarks={}, H=1, W=1, lm=dict(crotchBottom=np.array([200., 220.], np.float32)))
     IW_side = IW.side_rows
     IW.side_rows = lambda g: ((150, 200), (150, 200))
     try:
@@ -132,6 +132,12 @@ try:
         thin = legc.copy(); thin[:, 120:123] = False; thin[:, 277:280] = False   # 縁が 3px 細いだけ
         m = IW._char_metrics(Gd, Tc, out, bodyc, thin, np.zeros_like(full), legc, 160., 300.)
         check(f"キャラ: 体の縁が少し細いだけなら穴にしない({m['穴']}px)", m['穴'] == 0)
+        legs2 = legc.copy(); legs2[220:, 205:218] = False                     # 股より下で太ももの間が空く(原型の内側の線とずれた所)
+        m = IW._char_metrics(Gd, Tc, out, bodyc, legs2, np.zeros_like(full), legc, 160., 300.)
+        check(f"キャラ: 股より下の太ももの間のすき間は穴にしない({m['穴']}px)", m['穴'] == 0)
+        legs3 = legs2.copy(); legs3[220:250, 125:160] = False                  # 太ももの外側が欠ける(体が足りない)
+        m = IW._char_metrics(Gd, Tc, out, bodyc, legs3, np.zeros_like(full), legc, 160., 300.)
+        check(f"キャラ: 太ももの外側が欠けるのは穴のまま({m['穴']}px)", m['穴'] > 300)
         upper = np.zeros_like(full); upper[100:210] = True
         m = IW._char_metrics(Gd, Tc, out, bodyc, full, upper, legc, 160., 300.)
         check(f"キャラ: 上の層に隠れない衣装を数える({int(m['見えるmask'].sum())}px)", int(m['見えるmask'].sum()) == 10 * 150)
