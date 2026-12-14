@@ -148,7 +148,7 @@
   {
    "name": "body",
    "png": "body",
-   "x": 147,
+   "x": 234,
    "y": 382,
    "scale": 1.0,
    "flip": false,
@@ -171,7 +171,7 @@
    "name": "face_base",
    "png": "face_base",
    "x": 333,
-   "y": 147,
+   "y": 148,
    "scale": 1.0,
    "flip": false,
    "order": 120,
@@ -214,8 +214,8 @@
   {
    "name": "hat",
    "png": "hat",
-   "x": 371,
-   "y": 99,
+   "x": 352,
+   "y": 96,
    "scale": 1.0,
    "flip": false,
    "order": 300,
@@ -225,41 +225,41 @@
   {
    "name": "ear_L",
    "png": "ear_L",
-   "x": 98,
-   "y": 350,
+   "x": 281,
+   "y": 120,
    "scale": 1.0,
    "flip": false,
-   "order": 60,
+   "order": 300,
    "active": true,
    "parent": "head"
   },
   {
    "name": "ear_R",
    "png": "ear_R",
-   "x": 494,
-   "y": 350,
+   "x": 492,
+   "y": 119,
    "scale": 1.0,
    "flip": false,
-   "order": 60,
+   "order": 300,
    "active": true,
    "parent": "head"
   },
   {
    "name": "tails",
    "png": "tails",
-   "x": 538,
+   "x": 99,
    "y": 437,
    "scale": 1.0,
    "flip": false,
    "order": 60,
    "active": true,
-   "parent": "head"
+   "parent": "body"
   },
   {
    "name": "hat_back",
    "png": "hat_back",
-   "x": 377,
-   "y": 141,
+   "x": 359,
+   "y": 122,
    "scale": 1.0,
    "flip": false,
    "order": 40,
@@ -278,10 +278,54 @@
    "parent": "body"
   },
   {
+   "name": "sway_tie",
+   "png": "sway_tie",
+   "x": 356,
+   "y": 443,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "sway_skirt",
+   "png": "sway_skirt",
+   "x": 161,
+   "y": 678,
+   "scale": 1.0,
+   "flip": false,
+   "order": 110,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "body_front",
+   "png": "body_front",
+   "x": 149,
+   "y": 677,
+   "scale": 1.0,
+   "flip": false,
+   "order": 120,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "skirt_back",
+   "png": "skirt_back",
+   "x": 171,
+   "y": 680,
+   "scale": 1.0,
+   "flip": false,
+   "order": 80,
+   "active": true,
+   "parent": "body"
+  },
+  {
    "name": "hair_front_base",
    "png": "hair_front_base",
    "x": 313,
-   "y": 144,
+   "y": 145,
    "scale": 1.0,
    "flip": false,
    "order": 210,
@@ -292,7 +336,7 @@
    "name": "hair_front_1",
    "png": "hair_front_1",
    "x": 313,
-   "y": 229,
+   "y": 230,
    "scale": 1.0,
    "flip": false,
    "order": 220,
@@ -303,7 +347,7 @@
    "name": "hair_front_2",
    "png": "hair_front_2",
    "x": 393,
-   "y": 229,
+   "y": 230,
    "scale": 1.0,
    "flip": false,
    "order": 220,
@@ -314,7 +358,7 @@
    "name": "hair_front_3",
    "png": "hair_front_3",
    "x": 468,
-   "y": 229,
+   "y": 230,
    "scale": 1.0,
    "flip": false,
    "order": 220,
@@ -358,12 +402,23 @@
    "name": "hair_side_R_root",
    "png": "hair_side_R_root",
    "x": 438,
-   "y": 148,
+   "y": 146,
    "scale": 1.0,
    "flip": false,
    "order": 178,
    "active": true,
    "parent": "head"
+  },
+  {
+   "name": "shadow_skirt",
+   "png": "shadow_skirt",
+   "x": 158,
+   "y": 997,
+   "scale": 1.0,
+   "flip": false,
+   "order": 105,
+   "active": false,
+   "parent": "body"
   },
   {
    "name": "shadow_chin",
@@ -402,7 +457,7 @@
    "name": "shadow_hair_front_3",
    "png": "shadow_hair_front_3",
    "x": 466,
-   "y": 228,
+   "y": 230,
    "scale": 1.0,
    "flip": false,
    "order": 125,
@@ -412,31 +467,53 @@
   {
    "name": "shadow_hat",
    "png": "shadow_hat",
-   "x": 367,
-   "y": 136,
+   "x": 348,
+   "y": 117,
    "scale": 1.0,
    "flip": false,
    "order": 215,
    "active": false,
    "parent": "head"
+  },
+  {
+   "name": "forearm_L",
+   "png": "forearm_L",
+   "x": 147,
+   "y": 652,
+   "scale": 1.0,
+   "flip": false,
+   "order": 121,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "forearm_R",
+   "png": "forearm_R",
+   "x": 544,
+   "y": 652,
+   "scale": 1.0,
+   "flip": false,
+   "order": 121,
+   "active": true,
+   "parent": "body"
   }
  ],
  "pivots": {
   "body": [
    434.0,
-   533.32
+   721.4
   ],
   "neck": [
    434.0,
-   409.82
+   409.76
   ],
   "head": [
    434.0,
-   387.59
+   387.62
   ],
   "face": [
    434.0,
-   272.5
+   273.0
   ]
  }
 }

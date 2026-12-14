@@ -3,8 +3,8 @@
     {
       "key": "whole",
       "label": "全体",
-      "pixels": 370726,
-      "score": 95.8,
+      "pixels": 370727,
+      "score": 95.9,
       "metric": "色",
       "limit": 90,
       "status": "基準内"
@@ -12,10 +12,10 @@
     {
       "key": "outline",
       "label": "顔の輪郭",
-      "pixels": 718,
-      "score": 69.65,
+      "pixels": 744,
+      "score": 77.28,
       "metric": "線",
-      "color": 37.47,
+      "color": 37.5,
       "tolerance": 2,
       "limit": 80,
       "status": "要確認"
@@ -53,7 +53,7 @@
       "key": "brow_R",
       "label": "眉（画面右）",
       "pixels": 40,
-      "score": 99.08,
+      "score": 99.1,
       "metric": "線",
       "color": 30.0,
       "tolerance": 2,
@@ -75,7 +75,7 @@
       "key": "front",
       "label": "前髪",
       "pixels": 28103,
-      "score": 93.09,
+      "score": 93.16,
       "metric": "色",
       "limit": 80,
       "status": "基準内"
@@ -84,7 +84,7 @@
       "key": "side_L",
       "label": "横髪（画面左）",
       "pixels": 5258,
-      "score": 84.27,
+      "score": 84.25,
       "metric": "色",
       "limit": 75,
       "status": "基準内"
@@ -93,7 +93,7 @@
       "key": "side_R",
       "label": "横髪（画面右）",
       "pixels": 5280,
-      "score": 84.36,
+      "score": 84.41,
       "metric": "色",
       "limit": 75,
       "status": "基準内"
@@ -101,8 +101,8 @@
     {
       "key": "back",
       "label": "後ろ髪",
-      "pixels": 11427,
-      "score": 95.51,
+      "pixels": 11467,
+      "score": 95.61,
       "metric": "色",
       "limit": 75,
       "status": "基準内"
@@ -110,7 +110,7 @@
     {
       "key": "clothes",
       "label": "衣装・体",
-      "pixels": 274891,
+      "pixels": 274892,
       "score": 97.39,
       "metric": "色",
       "limit": 95,
@@ -179,7 +179,7 @@
     864,
     1152
   ],
-  "holes": 619,
+  "holes": 618,
   "outside": 240,
   "warnings": [
     "顔の輪郭"

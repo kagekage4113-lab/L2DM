@@ -245,6 +245,17 @@
    "parent": "body"
   },
   {
+   "name": "skirt_back",
+   "png": "skirt_back",
+   "x": 206,
+   "y": 610,
+   "scale": 1.0,
+   "flip": false,
+   "order": 80,
+   "active": true,
+   "parent": "body"
+  },
+  {
    "name": "sway_cape",
    "png": "sway_cape",
    "x": 247,

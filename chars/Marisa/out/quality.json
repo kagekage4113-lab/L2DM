@@ -3,8 +3,8 @@
     {
       "key": "whole",
       "label": "全体",
-      "pixels": 382138,
-      "score": 93.6,
+      "pixels": 382139,
+      "score": 93.5,
       "metric": "色",
       "limit": 90,
       "status": "基準内"
@@ -112,8 +112,8 @@
     {
       "key": "clothes",
       "label": "衣装・体",
-      "pixels": 241903,
-      "score": 96.97,
+      "pixels": 241908,
+      "score": 96.89,
       "metric": "色",
       "limit": 95,
       "status": "基準内"
@@ -181,8 +181,8 @@
     864,
     1152
   ],
-  "holes": 737,
-  "outside": 1162,
+  "holes": 736,
+  "outside": 1164,
   "warnings": [
     "前髪"
   ]

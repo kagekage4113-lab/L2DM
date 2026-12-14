@@ -23,3 +23,7 @@ desktop.ini
 *.tmp
 .env
 .env.*
+
+# BaseMatch の入れる・戻すの手元の控え (ld/tools/basematch_apply.py)
+chars/*/out_basematch前/
+chars/*/out_basematch後/

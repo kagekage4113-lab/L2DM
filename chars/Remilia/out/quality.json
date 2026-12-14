@@ -3,8 +3,8 @@
     {
       "key": "whole",
       "label": "全体",
-      "pixels": 308237,
-      "score": 94.9,
+      "pixels": 309002,
+      "score": 96.0,
       "metric": "色",
       "limit": 90,
       "status": "基準内"
@@ -12,10 +12,10 @@
     {
       "key": "outline",
       "label": "顔の輪郭",
-      "pixels": 447,
-      "score": 98.9,
+      "pixels": 309,
+      "score": 99.09,
       "metric": "線",
-      "color": 20.36,
+      "color": 29.45,
       "tolerance": 2,
       "limit": 80,
       "status": "基準内"
@@ -23,8 +23,8 @@
     {
       "key": "eye_L",
       "label": "目（画面左）",
-      "pixels": 913,
-      "score": 46.33,
+      "pixels": 919,
+      "score": 46.25,
       "metric": "色",
       "limit": 66,
       "status": "要確認"
@@ -32,7 +32,7 @@
     {
       "key": "eye_R",
       "label": "目（画面右）",
-      "pixels": 915,
+      "pixels": 923,
       "score": 50.16,
       "metric": "色",
       "limit": 66,
@@ -74,8 +74,8 @@
     {
       "key": "front",
       "label": "前髪",
-      "pixels": 12022,
-      "score": 49.02,
+      "pixels": 11833,
+      "score": 51.0,
       "metric": "色",
       "limit": 80,
       "status": "要確認"
@@ -83,39 +83,35 @@
     {
       "key": "side_L",
       "label": "横髪（画面左）",
-      "pixels": 0,
-      "score": null,
-      "metric": "色",
-      "reason": "対象なし",
-      "missing": false,
-      "limit": 75,
-      "status": "対象外"
-    },
-    {
-      "key": "side_R",
-      "label": "横髪（画面右）",
-      "pixels": 0,
-      "score": null,
-      "metric": "色",
-      "reason": "対象なし",
-      "missing": false,
-      "limit": 75,
-      "status": "対象外"
-    },
-    {
-      "key": "back",
-      "label": "後ろ髪",
-      "pixels": 6490,
-      "score": 33.19,
+      "pixels": 1307,
+      "score": 73.68,
       "metric": "色",
       "limit": 75,
       "status": "要確認"
     },
     {
+      "key": "side_R",
+      "label": "横髪（画面右）",
+      "pixels": 1360,
+      "score": 72.57,
+      "metric": "色",
+      "limit": 75,
+      "status": "要確認"
+    },
+    {
+      "key": "back",
+      "label": "後ろ髪",
+      "pixels": 5151,
+      "score": 81.62,
+      "metric": "色",
+      "limit": 75,
+      "status": "基準内"
+    },
+    {
       "key": "clothes",
       "label": "衣装・体",
-      "pixels": 194388,
-      "score": 98.97,
+      "pixels": 194358,
+      "score": 99.01,
       "metric": "色",
       "limit": 95,
       "status": "基準内"
@@ -183,13 +179,14 @@
     864,
     1152
   ],
-  "holes": 1291,
-  "outside": 567,
+  "holes": 526,
+  "outside": 310,
   "warnings": [
     "目（画面左）",
     "目（画面右）",
     "前髪",
-    "後ろ髪",
+    "横髪（画面左）",
+    "横髪（画面右）",
     "瞳の欠け（画面左）"
   ]
 }

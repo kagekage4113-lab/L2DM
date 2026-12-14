@@ -3,7 +3,7 @@
     {
       "key": "whole",
       "label": "全体",
-      "pixels": 243987,
+      "pixels": 243986,
       "score": 90.3,
       "metric": "色",
       "limit": 90,
@@ -111,7 +111,7 @@
       "key": "clothes",
       "label": "衣装・体",
       "pixels": 163983,
-      "score": 92.82,
+      "score": 92.8,
       "metric": "色",
       "limit": 95,
       "status": "要確認"
@@ -179,8 +179,8 @@
     864,
     1152
   ],
-  "holes": 1856,
-  "outside": 3034,
+  "holes": 1857,
+  "outside": 3035,
   "warnings": [
     "目（画面左）",
     "目（画面右）",

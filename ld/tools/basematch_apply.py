@@ -8,11 +8,14 @@ apply  … キャラの今の out/ を out_basematch前/ に名前を変えて�
           out_basematch前/ が既にある時(入れたまま)は何もしない。
 revert … 入れた out/(out/basematch/全身の判定.json がある物)を out_basematch後/ に名前を変えて残し、
           out_basematch前/ を out/ に戻す。どちらも消さない(要らなければ手で消す)。
+入れる前に out/ が無かったキャラは、戻すと out/ が無い状態に戻る。
+out_basematch前/・out_basematch後/ は手元の控え(.gitignore で外している)。リポジトリでは、入れる前の out/ は git の履歴にある。
 spec.json と元の素材(source・gemini)は触らない。
 """
 import os, shutil, sys
 
 BEFORE, AFTER = 'out_basematch前', 'out_basematch後'
+MISSING = '.入れる前はoutが無かった'
 
 
 def apply(res_dir, char):
@@ -22,6 +25,8 @@ def apply(res_dir, char):
     out, before = os.path.join(char, 'out'), os.path.join(char, BEFORE)
     if os.path.exists(before): sys.exit(f'{before} が既にある。先に revert するか、確かめてから手で片付ける')
     if os.path.exists(out): os.rename(out, before)
+    else:                                      # 前に out が無かった時は、無かったことを印で残す(戻す時に out を無くす)
+        os.makedirs(before); open(os.path.join(before, MISSING), 'w').close()
     shutil.copytree(src, out)
     print(f'入れた: {out}(前の out は {before})')
 
@@ -32,6 +37,8 @@ def revert(char):
     if not os.path.isfile(os.path.join(out, 'basematch', '全身の判定.json')): sys.exit(f'{out} は入れた組み立てではない。手で確かめる')
     if os.path.exists(after): sys.exit(f'{after} が既にある。手で片付けてからもう一度')
     os.rename(out, after); os.rename(before, out)
+    if os.path.isfile(os.path.join(out, MISSING)) and os.listdir(out) == [MISSING]:
+        os.remove(os.path.join(out, MISSING)); os.rmdir(out)     # 入れる前は out が無かった
     print(f'戻した: {out}(入れていた物は {after})')
 
 

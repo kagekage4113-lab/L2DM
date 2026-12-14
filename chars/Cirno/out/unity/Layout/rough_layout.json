@@ -256,6 +256,17 @@
    "parent": "body"
   },
   {
+   "name": "skirt_back",
+   "png": "skirt_back",
+   "x": 216,
+   "y": 486,
+   "scale": 1.0,
+   "flip": false,
+   "order": 80,
+   "active": true,
+   "parent": "body"
+  },
+  {
    "name": "hair_front_base",
    "png": "hair_front_base",
    "x": 291,

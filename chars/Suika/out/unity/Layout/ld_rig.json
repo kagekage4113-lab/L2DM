@@ -1,0 +1,146 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    500.73044049967126,
+    357.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    397.7758142758143,
+    357.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    374.16628701594533,
+    277.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    479.0095338983051,
+    277.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 1.65
+  }
+ ],
+ "ears": [],
+ "chest": {
+  "L": [
+   402.22,
+   464.6
+  ],
+  "R": [
+   460.78,
+   464.6
+  ],
+  "armL": [
+   343.5,
+   502
+  ],
+  "armR": [
+   519.5,
+   502
+  ],
+  "note": "腕の目印は上腕。前腕は肘支点で回転。"
+ },
+ "canvas": [
+  864,
+  1152
+ ],
+ "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   431.0,
+   621.1
+  ],
+  "neck": [
+   431.0,
+   402.88
+  ],
+  "head": [
+   431.0,
+   385.06
+  ],
+  "face": [
+   431.0,
+   293.0
+  ]
+ },
+ "sway": [
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    432.5,
+    627.32
+   ],
+   "length": 311,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ],
+ "elbows": [
+  {
+   "name": "forearm_L",
+   "pivot": [
+    312,
+    576
+   ],
+   "side": 1
+  },
+  {
+   "name": "forearm_R",
+   "pivot": [
+    550,
+    576
+   ],
+   "side": -1
+  }
+ ]
+}

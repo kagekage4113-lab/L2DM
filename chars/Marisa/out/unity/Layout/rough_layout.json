@@ -258,11 +258,22 @@
   {
    "name": "body_front",
    "png": "body_front",
-   "x": 321,
+   "x": 281,
    "y": 734,
    "scale": 1.0,
    "flip": false,
    "order": 120,
+   "active": true,
+   "parent": "body"
+  },
+  {
+   "name": "skirt_back",
+   "png": "skirt_back",
+   "x": 222,
+   "y": 736,
+   "scale": 1.0,
+   "flip": false,
+   "order": 80,
    "active": true,
    "parent": "body"
   },
