@@ -305,14 +305,15 @@ def _body_edges(ba, bodyc):
     return (L, R) if n else None
 
 
-def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h):
+def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h, allow=None):
     """キャラの上での検査。
     見える: 止まった絵で上の層(スカートなど)に隠れずに見える衣装。
     肌/突出: 衣装の本体の横の縁を沿わせる行で、体の縁との差(TOL_PX を許す)。
     穴: 原型の脚の形(縁から少し内側)の中で、衣装の上端から股の少し下までに、体も衣装も無い所。
         股より下で体の脚が左右とも見えている行は、2本の脚の間(元の絵どおりのすき間)を数えない。
         スカートが上がると、衣装と脚の間のすき間として見える(体の脚が現行のままで、スカートの中に腰が無い時など)。
-        縁の細いずれ(原型と採用した脚の曲げの差)は数えない。"""
+        縁の細いずれ(原型と採用した脚の曲げの差)は数えない。
+    allow: (左, 右) の行ごとの画素。衣装を横に広げた(widen)行は、広げた分だけ体の外へ出てよい(突出に数えない)。"""
     H, W = ba.shape
     ga = out[..., 3] > .5
     visible = ga & ~upper
@@ -329,7 +330,8 @@ def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h):
         r = cxr
         while r < W - 1 and row[r + 1]: r += 1
         skin += max(0, xs[0] - l - TOL_PX) + max(0, r - xs[-1] - TOL_PX)
-        prot += max(0, l - xs[0] - TOL_PX) + max(0, xs[-1] - r - TOL_PX)
+        aL, aR = (float(allow[0][y]), float(allow[1][y])) if allow is not None else (0., 0.)
+        prot += max(0, l - xs[0] - TOL_PX - aL) + max(0, xs[-1] - r - TOL_PX - aR)
     hole = 0; holem = np.zeros((H, W), bool)
     gy = np.flatnonzero(ga.any(1))
     if len(gy):
@@ -357,6 +359,127 @@ def _char_metrics(g, Tc, out, bodyc, ba, upper, legc, hipw_c, leg_h):
         holem = cv2.morphologyEx(holem.astype(np.uint8), cv2.MORPH_OPEN, k_).astype(bool)
         hole = int(holem.sum())
     return dict(見えるmask=visible, 穴mask=holem, 肌=int(skin), 突出=int(prot), 穴=hole)
+
+
+# ---------------- はみ出し: 体が衣装の外に出る所を見つけて、衣装を横に広げる ----------------
+# ドロワーズなど脚の筒がある衣装(has_leg_tubes)だけを見る。脚の筒がある衣装は、原型の脚より太い脚(おしり・太もも)に当てると、体の縁が衣装の外に出る。
+# 腰の帯だけを見る肌/突出では見つからないので、衣装の上端から裾の外の角までの行を全部見る。
+OVER_TOP = .06       # はみ出しを数え始める行: 衣装の上端から、上端〜股のこの割合だけ下(帯の上端の、上着とのつなぎ目は数えない)
+OVER_REACH = .2      # 衣装の本体の左右の端からこの割合(衣装の幅に対する)より外の体は数えない(腕・手)
+OVER_TOL = 2         # 衣装の縁から、この画素までの体は数えない(縁のちらつき)
+PUFF = .02           # 広げる時、体の縁より外に出すゆとり(衣装の幅に対する割合)
+HILL = .3            # 広げる量を縦につなぐ余弦の山の半幅(衣装の高さに対する割合)。山を削らず、布がふくらむ形でつなぐ
+JUMP = .04           # 体の外側の縁を股の行から上下へたどる時、1 行でこれ(衣装の幅に対する割合)より跳んだら止める(胴・腕につながる所)
+WIDEN_WARN = .12     # 片側の広げが衣装の幅のこの割合を超えたら、衣装の作り直し(ふくらみを増やした絵)を勧める
+
+
+def _garment_frame(g, Tc, bodyc):
+    P = lambda k: None if g['lm'].get(k) is None else (Tc['tx'] + Tc['s'] * float(g['lm'][k][0]), Tc['ty'] + Tc['s'] * float(g['lm'][k][1]))
+    cx, cy = P('crotchBottom'); top = Tc['ty'] + Tc['s'] * float(g['lm']['waistCenter'][1])
+    rows = np.flatnonzero(bodyc.any(1)); gx = np.flatnonzero(bodyc.any(0))
+    hl, hr = P('hemLeftOuter'), P('hemRightOuter')
+    yl = hl[1] if hl else float(rows.max()); yr = hr[1] if hr else float(rows.max())
+    return dict(cx=cx, cy=cy, top=top, yl=yl, yr=yr, gx0=int(gx.min()), gx1=int(gx.max()), gw=float(gx.max() - gx.min()), gh=float(rows.max() - rows.min()))
+
+
+def overflow(g, Tc, out, bodyc, ba):
+    """体が衣装の外に出る画素(はみ出し)。衣装の上端(帯のつなぎ目を除く)から、その側の裾の外の角の行まで。
+    股より上は、衣装の中心を通る体の区間。股より下は、衣装に重なる左右の脚の区間。腕など離れた区間と、遠い所は数えない。
+    返り値: (印 0 無し/1 腰・おしり/2 太ももの外側/3 太ももの内側, dict(腰, 太もも外, 太もも内, 計))。"""
+    H, W = ba.shape
+    m = np.zeros((H, W), np.uint8)
+    if not bodyc.any(): return m, dict(腰=0, 太もも外=0, 太もも内=0, 計=0)
+    F = _garment_frame(g, Tc, bodyc); cx, cy = F['cx'], F['cy']
+    ga = cv2.dilate((out[..., 3] > .5).astype(np.uint8), np.ones((2 * OVER_TOL + 1,) * 2, np.uint8)).astype(bool)
+    lo, hi = F['gx0'] - OVER_REACH * F['gw'], F['gx1'] + OVER_REACH * F['gw']
+    for y in range(max(0, int(np.ceil(F['top'] + OVER_TOP * (cy - F['top'])))), min(H - 1, int(max(F['yl'], F['yr']))) + 1):
+        d = np.diff(np.r_[0, ba[y].astype(np.int8), 0]); st = np.flatnonzero(d == 1); en = np.flatnonzero(d == -1)
+        cov = ga[y]
+        for a, b in zip(st, en):
+            if b <= lo or a >= hi: continue
+            if y < cy:
+                if not (a <= cx < b or (cov[a:b].any() and b - a > 4)): continue
+            elif not cov[a:b].any(): continue
+            mid = (a + b) / 2
+            for x in range(max(a, int(np.ceil(lo))), min(b, int(hi) + 1)):
+                if cov[x]: continue
+                left = x < cx if y < cy else mid < cx
+                if (left and y > F['yl']) or ((not left) and y > F['yr']): continue
+                m[y, x] = 1 if y < cy else (2 if (x < mid) == left else 3)
+    keep = cv2.morphologyEx((m > 0).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
+    m[~keep] = 0
+    c = dict(腰=int((m == 1).sum()), 太もも外=int((m == 2).sum()), 太もも内=int((m == 3).sum()))
+    c['計'] = c['腰'] + c['太もも外'] + c['太もも内']
+    return m, c
+
+
+def widen(g, Tc, out, bodyc, decoc, ba, band=BAND):
+    """体の縁が衣装の外に出ている行だけ、衣装の左右の縁を(体の縁 + PUFF)まで外へ広げる(縮めはしない)。縦は動かさない。
+    腰の帯は腰に当てたまま(上端で 0、帯の下端で全部。なめらかに)。広げる量は余弦の山の包みで縦につなぐ。
+    体の縁は股の行から上下へたどり、胴・腕へ跳ぶ所で止める。裾より下(フリル)は裾と同じだけ動く。
+    行の中は、左の縁と右の縁の間を一次式で伸ばす(hug と同じ)。"""
+    H, W = ba.shape
+    if not bodyc.any(): return out, bodyc, decoc, dict(最大の広げ率=0., 作り直しを勧める=False, _allow=None)
+    F = _garment_frame(g, Tc, bodyc); cx, cy, top = F['cx'], F['cy'], F['top']
+    el = np.full(H, np.nan, np.float32); er = el.copy()
+    for y in np.flatnonzero(bodyc.any(1)):
+        xs = np.flatnonzero(bodyc[y]); el[y], er[y] = xs[0], xs[-1]
+    lo, hi = F['gx0'] - OVER_REACH * F['gw'], F['gx1'] + OVER_REACH * F['gw']
+    y_top, y_bot = max(0, int(np.ceil(top))), min(H - 1, int(max(F['yl'], F['yr'])))
+    BL = np.full(H, np.nan, np.float32); BR = BL.copy()
+    for y in range(y_top, y_bot + 1):
+        if not np.isfinite(el[y]): continue
+        d = np.diff(np.r_[0, ba[y].astype(np.int8), 0]); st = np.flatnonzero(d == 1); en = np.flatnonzero(d == -1) - 1
+        rs = [(a, b) for a, b in zip(st, en) if b >= lo and a <= hi and bodyc[y, a:b + 1].any()]
+        if rs: BL[y] = min(a for a, b in rs); BR[y] = max(b for a, b in rs)
+    jump = JUMP * F['gw']; c0 = int(round(cy))
+    for E in (BL, BR):
+        ok = np.zeros(H, bool)
+        for rng in (range(c0, y_top - 1, -1), range(c0, y_bot + 1)):
+            prev = None
+            for y in rng:
+                if y < 0 or y >= H or not np.isfinite(E[y]): break
+                if prev is not None and abs(E[y] - prev) > jump: break
+                ok[y] = True; prev = E[y]
+        E[~ok] = np.nan
+    pad = PUFF * F['gw']
+    dL = np.zeros(H, np.float32); dR = np.zeros(H, np.float32)
+    for y in range(y_top, y_bot + 1):
+        if not np.isfinite(el[y]): continue
+        if y <= F['yl'] and np.isfinite(BL[y]) and BL[y] < el[y] - OVER_TOL: dL[y] = (BL[y] - pad) - el[y]
+        if y <= F['yr'] and np.isfinite(BR[y]) and BR[y] > er[y] + OVER_TOL: dR[y] = (BR[y] + pad) - er[y]
+    if not (dL.any() or dR.any()): return out, bodyc, decoc, dict(最大の広げ率=0., 作り直しを勧める=False, _allow=None)
+    R = max(2., HILL * F['gh']); yy_ = np.arange(H, dtype=np.float32)
+    def hill(d):
+        a = np.abs(d); m = np.zeros(H, np.float32)
+        for y in np.flatnonzero(a > 0):
+            t = np.clip(np.abs(yy_ - y) / R, 0, 1); m = np.maximum(m, a[y] * .5 * (1 + np.cos(np.pi * t)))
+        return m
+    bend = top + band * (cy - top)
+    wt = np.clip((yy_ - top) / max(1., bend - top), 0, 1); wt = wt * wt * (3 - 2 * wt)
+    dL, dR = -hill(dL) * wt, hill(dR) * wt
+    for d, yh in ((dL, F['yl']), (dR, F['yr'])):
+        yh = int(min(H - 1, max(0, yh))); d[yh + 1:] = d[yh]
+    X = np.arange(W, dtype=np.float32)[None, :].repeat(H, 0); mx = X.copy()
+    worst = 0.
+    for y in np.flatnonzero((out[..., 3] > .01).any(1)):
+        if dL[y] == 0 and dR[y] == 0: continue
+        if np.isfinite(el[y]): a0, b0 = float(el[y]), float(er[y])
+        else:
+            xs = np.flatnonzero(out[y, :, 3] > .5)
+            if len(xs) < 3: continue
+            a0, b0 = float(xs[0]), float(xs[-1])
+        a1, b1 = a0 + dL[y], b0 + dR[y]
+        if not (b1 - a1 > 2 and b0 - a0 > 2): continue
+        if np.isfinite(el[y]): worst = max(worst, max(-dL[y], dR[y]) / max(1., F['gw']))
+        x = X[y]; mx[y] = np.where(x < a1, x - dL[y], np.where(x > b1, x - dR[y], a0 + (x - a1) * (b0 - a0) / (b1 - a1)))
+    my = np.arange(H, dtype=np.float32)[:, None].repeat(W, 1)
+    prem = out.copy(); prem[..., :3] *= prem[..., 3:]
+    p = cv2.remap(prem, mx, my, cv2.INTER_LINEAR, borderValue=0)
+    al = p[..., 3:]; o2 = np.dstack([np.where(al > 1e-4, p[..., :3] / np.maximum(al, 1e-4), 0), al]).astype(np.float32)
+    rb = cv2.remap(bodyc.astype(np.float32), mx, my, cv2.INTER_LINEAR) > .5
+    rd = cv2.remap(decoc.astype(np.float32), mx, my, cv2.INTER_LINEAR) > .5
+    return o2, rb, rd, dict(最大の広げ率=round(float(worst), 3), 作り直しを勧める=bool(worst > WIDEN_WARN), _allow=(np.ceil(-dL) + 1, np.ceil(dR) + 1))
 
 
 SHORTEN_STEPS = (.9, .8, .7, .6, .5, .4)   # 裾を縮める率(股から裾までの長さに掛ける)。ゆるい順に試す。.4 より短いと別の衣装になる
@@ -438,6 +561,19 @@ def run_char(body, upper_layers, leg_report, cfg, root=None):
             m2 = _char_metrics(g, Tc, o2, b2, ba, upper, legc, hipw_c, C['k'] * leg['H'])
             if not h2.get('形が合わない') and m2['肌'] + m2['突出'] + m2['穴'] < m0['肌'] + m0['突出'] + m0['穴']:
                 out, bodyc, decoc, m0 = o2, b2, d2, m2; sw = h2['最大のずらし率']; hugged_c = True
+        # 体(おしり・太もも)が衣装の外に出ていたら、腰の帯は腰に当てたまま、衣装を横に広げて覆う。
+        # はみ出しが減り、肌/突出/穴が OK_PX より増えない時だけ使う
+        # brief(脚の筒が無い衣装)は、裾の外の角の横に脚の肌が出るのが元の形なので数えない(腰の横は肌/突出で見る)
+        ov0 = overflow(g, Tc, out, bodyc, ba)[1] if has_leg_tubes(g) else dict(腰=0, 太もも外=0, 太もも内=0, 計=0)
+        ov = ov0; wd = dict(最大の広げ率=0., 作り直しを勧める=False, 広げた=False)
+        if cfg.get('widen', True) and ov0['計'] > OK_PX:
+            o3, b3, d3, w3 = widen(g, Tc, out, bodyc, decoc, ba)
+            _, ov3 = overflow(g, Tc, o3, b3, ba)
+            m3 = _char_metrics(g, Tc, o3, b3, ba, upper, legc, hipw_c, C['k'] * leg['H'], allow=w3.pop('_allow'))
+            if ov3['計'] < ov0['計'] and m3['肌'] + m3['突出'] + m3['穴'] <= m0['肌'] + m0['突出'] + m0['穴'] + OK_PX:
+                out, bodyc, decoc, m0, ov = o3, b3, d3, m3, ov3; wd = dict(w3, 広げた=True)
+            else: w3.pop('_allow', None)
+        m0 = dict(m0, はみ出し=ov, はみ出し_広げる前=ov0, 広げ=wd)
         return out, bodyc, T, mm, m0, sw, hugged_c
 
     results = []; layers = {}
@@ -450,8 +586,8 @@ def run_char(body, upper_layers, leg_report, cfg, root=None):
         if cfg.get('hemShorten', True) and int(m0['見えるmask'].sum()) > VIS_OK and has_leg_tubes(g0):
             for f in SHORTEN_STEPS:
                 r_ = place(shorten(g0, f))
-                tries.append(dict(率=f, 見える画素=int(r_[4]['見えるmask'].sum()), 肌=r_[4]['肌'], 突出=r_[4]['突出'], 穴=r_[4]['穴']))
-                if int(r_[4]['見えるmask'].sum()) <= VIS_OK and r_[4]['肌'] + r_[4]['突出'] + r_[4]['穴'] <= m0['肌'] + m0['突出'] + m0['穴'] + OK_PX:
+                tries.append(dict(率=f, 見える画素=int(r_[4]['見えるmask'].sum()), 肌=r_[4]['肌'], 突出=r_[4]['突出'], 穴=r_[4]['穴'], はみ出し=r_[4]['はみ出し']['計']))
+                if int(r_[4]['見えるmask'].sum()) <= VIS_OK and r_[4]['肌'] + r_[4]['突出'] + r_[4]['穴'] + r_[4]['はみ出し']['計'] <= m0['肌'] + m0['突出'] + m0['穴'] + m0['はみ出し']['計'] + OK_PX:
                     out, bodyc, T, mm, m0, sw, hugged_c = r_; shrink = f; break
         g = g0
         visible = m0['見えるmask']; skin, prot, hole = m0['肌'], m0['突出'], m0['穴']
@@ -461,13 +597,18 @@ def run_char(body, upper_layers, leg_report, cfg, root=None):
                    原型への合わせ=dict(mm, 判定=vd, 理由=why),
                    キャラ=dict(拡大=round(C['k'] * T['s'], 4), 本体px=int(bodyc.sum()), 見える画素=int(visible.sum()), 穴px=hole,
                               体の縁に沿わせ直した=hugged_c, 沿わせのずらし率=sw, 裾を縮めた率=round(shrink, 3), 裾を縮めた試し=tries,
-                              体の腰の肌がのぞくpx=int(skin), 体の外へ出るpx=int(prot)))
+                              体の腰の肌がのぞくpx=int(skin), 体の外へ出るpx=int(prot),
+                              はみ出しpx=m0['はみ出し'], 広げる前のはみ出しpx=m0['はみ出し_広げる前'], 横に広げた=m0['広げ']['広げた'],
+                              最大の広げ率=m0['広げ']['最大の広げ率'], 作り直しを勧める=m0['広げ']['作り直しを勧める']))
         reasons = []
         if vd != '合格': reasons.append('原型への合わせ: ' + why)
         if not ok_char: reasons.append(f"止まった絵でスカートの外に {int(visible.sum())}px 見える(元の絵に無い)")
         if hole > OK_PX: reasons.append(f'衣装と脚の間に体の無い所が {hole}px ある(スカートが上がると見える。' + ('体の脚が現行のままで、スカートの中に腰が無い' if adopted_legs == 'current' else '脚の原型と体がずれている') + ')')
         if skin > OK_PX: reasons.append(f'体の腰の肌が衣装の横から {skin}px のぞく(脚の形が原型と違う)')
         if prot > OK_PX: reasons.append(f'衣装が体の外へ {prot}px 出る')
+        ov = m0['はみ出し']
+        if ov['計'] > OK_PX: reasons.append(f"体が衣装の外にはみ出す {ov['計']}px(腰 {ov['腰']}、太ももの外 {ov['太もも外']}、内 {ov['太もも内']})")
+        if m0['広げ']['作り直しを勧める']: reasons.append(f"衣装を片側で幅の {m0['広げ']['最大の広げ率']:.0%} 広げた(ふくらみを増やした絵を勧める)")
         res['判定'] = '合格' if not reasons else '要確認'; res['理由'] = '、'.join(reasons)
         results.append(res); layers[gm['id']] = out
     rep = dict(モード=mode, 指定=gid, 結果=results)

@@ -185,6 +185,30 @@ try:
     gb_ = dict(gt, lm=dict(gt['lm'], hemLeftOuter=np.array([10., 52.], np.float32), hemRightOuter=np.array([50., 52.], np.float32)))
     check('裾: 脚の筒がある衣装だけを縮める対象にする', IW.has_leg_tubes(gt) and not IW.has_leg_tubes(gb_))
 
+    # ---- はみ出し: 体(おしり・太もも)が衣装の外に出る所を数え、衣装を横に広げて覆う
+    Hh = Ww = 400
+    gw_ = dict(type='shorts', lm=dict(waistCenter=np.array([200., 100.], np.float32), crotchBottom=np.array([200., 220.], np.float32),
+                                     hemLeftOuter=np.array([150., 300.], np.float32), hemRightOuter=np.array([250., 300.], np.float32)))
+    Ti = dict(s=1., tx=0., ty=0.)
+    bc = np.zeros((Hh, Ww), bool); bc[100:220, 150:251] = True; bc[220:301, 150:199] = True; bc[220:301, 202:251] = True
+    ow = np.zeros((Hh, Ww, 4), np.float32); ow[bc] = (1, 1, 1, 1)
+    bw = np.zeros((Hh, Ww), bool); bw[60:110, 160:241] = True; bw[110:220, 144:257] = True; bw[220:380, 142:200] = True; bw[220:380, 201:259] = True
+    bw[60:250, 272:286] = True                       # 離れた腕は数えない
+    _, c0 = IW.overflow(gw_, Ti, ow, bc, bw)
+    check(f'はみ出し: 衣装より太い腰と太ももを数え、離れた腕は数えない(腰 {c0["腰"]}、太もも外 {c0["太もも外"]})', c0['腰'] > 500 and c0['太もも外'] > 500)
+    o2, b2, d2, w2 = IW.widen(gw_, Ti, ow, bc, np.zeros_like(bc), bw)
+    _, c1 = IW.overflow(gw_, Ti, o2, b2, bw)
+    xs0 = np.flatnonzero(b2[100]); xs1 = np.flatnonzero(b2[101])
+    check(f'はみ出し: 横に広げると 0 になる({c1["計"]}px)、腰の帯の上端は動かない({xs0[0]}〜{xs0[-1]})',
+          c1['計'] == 0 and abs(int(xs0[0]) - 150) <= 1 and abs(int(xs0[-1]) - 250) <= 1)
+    check(f'はみ出し: 広げは片側で幅の {w2["最大の広げ率"]:.0%}、作り直しは勧めない', 0 < w2['最大の広げ率'] < IW.WIDEN_WARN and not w2['作り直しを勧める'])
+    bj = bw.copy(); bj[150:154, 257:330] = True      # 腰の横につながった腕(体の縁が跳ぶ)は追わない
+    _, _, _, w3 = IW.widen(gw_, Ti, ow, bc, np.zeros_like(bc), bj)
+    check(f'はみ出し: 腰につながった腕へは広げない({w3["最大の広げ率"]:.3f} と {w2["最大の広げ率"]:.3f})', abs(w3['最大の広げ率'] - w2['最大の広げ率']) < .01)
+    ok_ = np.zeros((Hh, Ww), bool); ok_[60:110, 160:241] = True; ok_[110:220, 152:249] = True; ok_[220:380, 152:198] = True; ok_[220:380, 203:249] = True
+    o4, b4, _, w4 = IW.widen(gw_, Ti, ow, bc, np.zeros_like(bc), ok_)
+    check('はみ出し: 体が衣装の中に収まっていれば何もしない', IW.overflow(gw_, Ti, ow, bc, ok_)[1]['計'] == 0 and np.array_equal(o4, ow) and w4['最大の広げ率'] == 0)
+
     # ---- 本物の原本があれば: 基準(P01 を L01 に描いた位置)と、自動の位置の差
     real = os.path.join(os.path.dirname(LD), 'LD_claude', 'BaseMatch_Duet')
     if os.path.isdir(os.path.join(real, 'LegBase', 'original')) and registry.load_all('innerwear')[0]:
