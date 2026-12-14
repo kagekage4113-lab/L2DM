@@ -59,9 +59,13 @@ FACE17 = [
     ('mouth_smile', 'mouth', False, '同じ中心で、にっこり開いた口に描き替える'),
 ]
 FACE17_ROWS = [6, 4, 2, 5]
+# 4枠の顔シート(Duet_Eye4): 目は上まつ毛と黒目の4枠だけ。白目・二重・閉じ目は組み立てで元絵とこの4枠から作る。
+# spec.json の "eye_auto": {"four": true} の時だけ使う(F17 の検査・採用の決まりは変えない)
+FACE4_DROP = {'white_L', 'white_R', 'fold_L', 'fold_R', 'closed_L', 'closed_R'}
+FACE4_ROWS = [4, 2, 5]
 OPTIONAL = {'fold_L', 'fold_R'}     # 元の絵に無いことがある枠(空でも採用を止めない)
 NO_REFINE = {'white_L', 'white_R'}  # 隠れた所を描き足す塗りの部品。元絵の色で位置を合わせると別の白い所へ動くので、枠の変換だけで戻す(F01 の固定17枠と同じ)
-VERSION = dict(face='F17-v1', hair='H01-v1', c2='C2-v1')    # シートの版(枠の並びと部品IDの組)。並びを変えたら上げる
+VERSION = dict(face='F17-v1', hair='H01-v1', c2='C2-v1', face4='F11-4枠-v1')    # シートの版(枠の並びと部品IDの組)。並びを変えたら上げる
 # 採用を止める条件の目安
 ADOPT = dict(aspect=.03,          # 縦横比の違い(これを超えたら止める)
              same_corr=.95,       # 枠の中身がひな形とこれ以上似ていて
@@ -73,19 +77,27 @@ HAIR_ASK = dict(hair_front='前髪だけを残す。おでこ・眉・目・飾�
                 hair_back='後ろ髪と頭頂だけを残す。顔・前髪・横髪・体・飾りで隠れた所を描き足す')
 
 
+def face_four(spec):
+    """spec.json の eye_auto で 4枠を選んでいるか"""
+    ea = (spec or {}).get('eye_auto')
+    return isinstance(ea, dict) and bool(ea.get('four'))
+
+
 def cells_for(kind, regions, spec=None):
     """戻り値: [{id, label, src(R00 の箱), visible, ask}] と 段ごとの数"""
     R = {r['id']: r for r in regions}
     if kind == 'face':
         miss = [k for k in ('eyeL', 'eyeR', 'browL', 'browR', 'mouth') if k not in R]
         if miss: raise ValueError('顔の範囲が足りません: ' + '、'.join(miss))
+        four = face_four(spec)
         out = []
         for cid, rid, vis, ask in FACE17:
+            if four and cid in FACE4_DROP: continue
             b = list(R[rid]['box'])
             if cid.startswith('fold'):            # 二重: 目の上半分の少し上
                 h = b[3] - b[1]; b = [b[0], b[1] - int(.25 * h), b[2], b[1] + int(.55 * h)]
             out.append(dict(id=cid, label=cid, src=b, visible=vis, ask=ask, region=rid, optional=cid in OPTIONAL, refine=cid not in NO_REFINE))
-        return out, FACE17_ROWS
+        return out, (FACE4_ROWS if four else FACE17_ROWS)
     if kind == 'hair':
         hs = [r for r in regions if r.get('group') == 'hair']
         out = [dict(id=r['id'], label=r.get('label', r['id']), src=list(r['box']), visible=True,
@@ -500,8 +512,10 @@ def _box_of(layers, names, ref, src=None, pad=0.):
 def face_check(layers, lay):
     """F01 の固定17枠と同じ条件で、目の部品がそろっているかを見る。戻り値: 採用を止める理由のリスト"""
     blocks = []
+    four = (lay or {}).get('version') == VERSION['face4']
     for side in 'LR':
         need = {'iris_' + side: '黒目', 'white_' + side: '白目', 'lash_' + side: 'まつ毛'}
+        if four: need.pop('white_' + side)          # 4枠の版: 白目は組み立てで作る(F17 の決まりは変えない)
         masks = {}
         for n, label in need.items():
             if n not in layers: continue
@@ -527,7 +541,8 @@ def face_to_requests(layers, ref, outdir, lay=None, mouths_hi=None):
     rgb = {k: _on_green(ref, layers, v) for k, v in (('R07', ['iris_L', 'iris_R']), ('R08', ['lash_L', 'lash_R']),
                                                        ('R09', ['brow_L', 'brow_R']),
                                                        ('white', ['white_L', 'white_R']), ('fold', ['fold_L', 'fold_R']))}
-    rec = dict(固定17枠=True, 版=(lay or {}).get('version', VERSION['face']), 白目='F17の白目枠(white_L・white_R)',
+    four = (lay or {}).get('version') == VERSION['face4']
+    rec = dict(固定17枠=True, 版=(lay or {}).get('version', VERSION['face']), 白目='組み立てで元絵から作る(4枠の版)' if four else 'F17の白目枠(white_L・white_R)',
                重複除去px={}, 閉じ線={})
     boxes = {}
     for side in 'LR':
@@ -595,7 +610,8 @@ def make_for(cdir, kind):
     spec = json.load(open(os.path.join(cdir, 'spec.json'), encoding='utf-8')) if os.path.exists(os.path.join(cdir, 'spec.json')) else {}
     cells, rows = cells_for(kind, data['regions'], spec)
     sheet, lay = make(ref, cells, rows)
-    lay.update(kind=kind, version=VERSION[kind], ref_sha1=data['ref']['sha1'], ref_file=data['ref']['file'])
+    ver = VERSION['face4'] if kind == 'face' and face_four(spec) else VERSION[kind]
+    lay.update(kind=kind, version=ver, ref_sha1=data['ref']['sha1'], ref_file=data['ref']['file'])
     p = paths(cdir, kind)
     Image.fromarray(sheet).save(p['sheet']); Image.fromarray(guide(sheet, lay)).save(p['guide'])
     _write_json(p['layout'], lay)
@@ -685,7 +701,7 @@ def inspect(cdir, kind, sheet_path, refine=True):
             rep['log']['書き出し'] = face_to_requests(layers, ref, os.path.join(d, 'requests'), lay, mouths_hi=mh)
             rec_ = json.load(open(os.path.join(d, 'requests', '顔シート.json'), encoding='utf-8'))
             rep['log']['閉じ線'] = rec_.get('閉じ線'); rep['log']['元絵の両眼軸'] = rec_.get('元絵の両眼軸')
-            for sd in 'LR':
+            for sd in ('' if lay.get('version') == VERSION['face4'] else 'LR'):     # 4枠の版は閉じ目の枠が無い(組み立てで作る)
                 if sd not in rec_.get('閉じ線', {}):
                     rep['problems'].append(f'閉じ目: 枠「closed_{sd}」から閉じた線を読めませんでした。まばたきは目の形からの推定になります')
             if not rec_.get('元絵の両眼軸'):

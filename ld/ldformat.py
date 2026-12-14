@@ -1589,14 +1589,16 @@ def virtualize(cdir, spec, ref, strong, log, problems):
             elif not all(os.path.exists(os.path.join(ad['dir'], 'requests', r + '.png')) for r in ('R07', 'R08', 'R09', 'R10')):
                 problems.append('顔17枠: 採用した返りに R07〜R10 のどれかがありません。従来の F01 を使います'); ad = None
         GRID = ('grid_white', 'grid_fold')
+        four = isinstance(spec.get('eye_auto'), dict) and bool(spec['eye_auto'].get('four'))
         if ad is not None:
             rq = os.path.join(ad['dir'], 'requests')
             for rid in ('R07', 'R08', 'R09', 'R10') + GRID:     # 前回の物が残らないよう、採用品で上書きする(無い物は消す)
                 src_, dst_ = os.path.join(rq, rid + '.png'), os.path.join(out, rid + '.png')
-                if os.path.exists(src_): shutil.copy(src_, dst_)
+                if four and rid in GRID: src_ = ''      # 4枠の試験: 白目・二重の枠は採用品にあっても使わない(流用しない)
+                if src_ and os.path.exists(src_): shutil.copy(src_, dst_)
                 elif os.path.exists(dst_): os.remove(dst_)
             rec_ = os.path.join(rq, '顔シート.json')      # 白目・二重・閉じ線・両眼軸(F01 の固定17枠と同じ形)。あれば同じ処理の道へ
-            if os.path.exists(rec_) and all(os.path.exists(os.path.join(out, n + '.png')) for n in GRID):
+            if os.path.exists(rec_) and (four or all(os.path.exists(os.path.join(out, n + '.png')) for n in GRID)):
                 log['顔シート'] = json.load(open(rec_, encoding='utf-8'))
             log['顔シート(枠割り)'] = dict(採用した候補=ad['id'], 版=ad.get('version'), 採用した時刻=ad.get('採用した時刻'),
                                      白目と閉じ目='F01の固定17枠と同じ処理' if '顔シート' in log else '旧い候補のため従来の処理')

@@ -56,7 +56,7 @@ def _sample(img, sx, sy):
     return s
 
 
-def layer(img, mode, cv, T, e, gaze=0., smile=0., white=None, d=DEF):
+def layer(img, mode, cv, T, e, gaze=0., smile=0., white=None, d=DEF, ink=True):
     """1つの層を、シェーダーと同じ式でずらして切り抜く。戻り値: RGBA(ストレート)"""
     H, W = img.shape[:2]
     py, px = np.mgrid[0:H, 0:W].astype(np.float32); py += .5; px += .5     # 画素の中心
@@ -93,7 +93,7 @@ def layer(img, mode, cv, T, e, gaze=0., smile=0., white=None, d=DEF):
     if mode == 3: a = a * (1 - shut)
     s = _sample(img, sx - .5, sy - .5)
     s[..., 3] *= np.clip(a, 0, 1)
-    if mode == 2 and shut > 0 and wq > z:      # 閉じ際だけ、まつ毛の中央の色でカーブをなぞる
+    if mode == 2 and shut > 0 and wq > z and ink:      # 閉じ際だけ、まつ毛の中央の色でカーブをなぞる
         span = (wq - z) * W; mid = .5 * (z + wq) * W; t = (px - mid) / span
         cc = cv[int(np.floor(mid))]
         ink = img[int(np.clip(cc[2] - 1.5, 0, H - 1)), int(np.floor(mid))]

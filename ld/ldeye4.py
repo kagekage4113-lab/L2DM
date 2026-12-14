@@ -4,9 +4,11 @@
 キャラ名・ID・ファイル名では分けない。画像から測れるもの(目の幅・角度・線の太さ・色・左右差)だけで決める。
 左右は画面から見た向き(L=画面左)。座標は R00 の画素。
 
-  auto_white(ref, lash, iris, lower=None)  … 白目の RGBA(R00 と同じ大きさ)と記録。作れない時は (None, 記録) で理由を返す
+  auto_white(ref, lash, iris, lower=None, nasal=0)
+                                           … 白目の RGBA(R00 と同じ大きさ)と記録。作れない時は (None, 記録) で理由を返す
+                                             (元絵とまつ毛の位置が合わない時も作らない。nasal=目頭の向き +1=画面右)
   auto_closed(lash, white, iris)           … 閉じ線(ldsplitface._closed_stroke と同じ形: 中心=R00 の y、反り)
-  auto_fold(ref, lash, brow, line_color)   … 二重の線の RGBA。拾えない時は (None, 記録)
+  auto_fold(ref, lash, brow, line_color, hair) … 二重の線の RGBA。眉(R09)と髪の層の所は拾わない。拾えない時は (None, 記録)
   settings(spec)                           … spec.json の "eye_auto" を読む(無ければ全部オフ = 今までと同じ)
 
 どれも元絵(R00)は測るだけ。白目の色だけは、R00 で白目として見えている画素の色をそのまま使い、
@@ -33,7 +35,8 @@ CLOSE = dict(depth=.42,    # 閉じ線の中心: 目頭と目尻を結ぶ線か�
 FOLD = dict(band=(.05, .55),  # 二重を探す高さ: 上まつ毛の上の縁から、目幅のこの割合の帯
             min_len=.22, max_len=.95,   # 線の長さ(目幅に対する割合)
             max_thick=.75,              # 線の太さの上限(上まつ毛の厚みに対する割合)
-            parallel=.35)               # 上まつ毛の上の縁との距離のばらつきの上限(平均距離に対する割合)
+            parallel=.35,               # 上まつ毛の上の縁との距離のばらつきの上限(平均距離に対する割合)
+            one_line=.10)               # 列ごとに2本以上・縦に長い所がこの割合を超えたら、二重ではない(髪の筋の交わりなど)
 
 
 def settings(spec):
@@ -148,14 +151,33 @@ def _seeds(lab, vis, iris_m, lash_m, opaque):
     return S, K, rec
 
 
+def _aligned(rgba, lash, need=.6):
+    """まつ毛の層が、元絵の暗い線の上にあるか。まつ毛の濃い画素のうち、元絵でも暗い(まわりの肌とまつ毛の色の中間より暗い)割合。
+    顔の部品の絵(F01・F17)と元絵(R00)の位置・大きさが合わないと低くなる"""
+    lm = lash[..., 3] > .7
+    if lm.sum() < 20: return True, None
+    ys, xs = np.nonzero(lm); pad = 10
+    y0, y1 = max(0, ys.min() - pad), min(lm.shape[0], ys.max() + pad + 1)
+    x0, x1 = max(0, xs.min() - pad), min(lm.shape[1], xs.max() + pad + 1)
+    L = _lab(np.ascontiguousarray(rgba[y0:y1, x0:x1, :3]))[..., 0]
+    ll = _lab(np.ascontiguousarray(lash[y0:y1, x0:x1, :3]))[..., 0]
+    m = lm[y0:y1, x0:x1]
+    sk = float(np.percentile(L, 90)); line = float(np.median(ll[m]))
+    agree = float((L[m] < sk - .5 * (sk - line)).mean())
+    return agree >= need, round(agree, 3)
+
+
 def auto_white(ref, lash, iris, lower=None, log=None, dbg=None, nasal=0):
     """白目を作る。lash: まつ毛の層(上まつ毛。下まつ毛が混ざっていてもよい)、iris: 黒目の層、lower: 下まぶたの線の層(任意)。
     nasal: 目頭の向き(画像の右が目頭なら +1、左なら -1、分からなければ 0)。目頭側は、見えている白目の端より
     まつ毛の目頭の端まで形を延ばす(視線を目頭へ寄せた時に黒目が縦に切られないように)。延ばした所は元絵の色のまま。
     戻り値: (白目 RGBA(R00 の大きさ) or None, 記録)。記録の '理由' があれば作れなかった。"""
     rec = {}
+    ok, agree = _aligned(ref.rgba, lash)
+    rec['まつ毛と元絵の重なり'] = agree
+    if not ok: return None, dict(rec, 理由='元絵とまつ毛の位置が合わない(元絵の別の所の色を使ってしまうため)')
     fr, info = eye_frame(lash, iris)
-    if fr is None: return None, dict(理由=info)
+    if fr is None: return None, dict(rec, 理由=info)
     rec.update(info)
     loc = lambda a, it=cv2.INTER_LINEAR: fr.to_local(np.ascontiguousarray(a, np.float32), it)
     R = loc(ref.rgba); la = loc(lash[..., 3]); ia = loc(iris[..., 3])
@@ -368,6 +390,11 @@ def auto_fold(ref, lash, brow=None, line_color=None, hair=None):
         cols = np.nonzero(cm.any(0))[0]
         th = area / max(1, len(cols))
         if th > FOLD['max_thick'] * thick + 1: why.append('太い'); continue
+        # 列ごとに1本の細い線であること(髪の筋が交わる V 字や、縦に流れる線を拾わない)
+        ext = np.array([np.ptp(np.nonzero(cm[:, x])[0]) + 1 for x in cols])
+        runs = np.array([int((np.diff(np.r_[0, cm[:, x].astype(np.int8), 0]) == 1).sum()) for x in cols])
+        if (ext > 2 * (FOLD['max_thick'] * thick + 1)).mean() > FOLD['one_line'] or (runs > 1).mean() > FOLD['one_line']:
+            why.append('1本の線でない'); continue
         yy = np.array([np.nonzero(cm[:, x])[0].mean() for x in cols])
         dist = topi[cols] - yy
         if dist.mean() <= 0 or dist.std() > FOLD['parallel'] * dist.mean() + 1: why.append('まつ毛と平行でない'); continue

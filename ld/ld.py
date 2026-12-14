@@ -596,6 +596,8 @@ def cmd_build(cdir):
     EA = ldeye4.settings(spec)
     eye_auto_log = {}
     if any(EA[k] for k in ('white', 'closed', 'fold')): log['目の自動生成'] = eye_auto_log; eye_auto_log['設定'] = EA
+    if grid17 and str(log.get('顔シート', {}).get('版', '')).startswith('F11') and not EA['four']:
+        raise SystemExit('4枠の顔シートを採用しています。白目・二重・閉じ目の枠が無いので、spec.json の "eye_auto" を {"four": true} にしてください。前の合成とUnity出力は保持します。')
     if grid17:
         import ldsplitface
         def grid_pair(name):
@@ -663,6 +665,7 @@ def cmd_build(cdir):
                 import ldsplitface
                 white = auto_w
                 cur = ldsplitface.white_curve(white, ir)
+                cur['auto_white'] = True
             elif grid17 and grid_whites[0 if side=='L' else 1] is not None:
                 white = grid_whites[0 if side=='L' else 1]
                 cur = ldsplitface.white_curve(white, ir)
@@ -706,7 +709,8 @@ def cmd_build(cdir):
                 else:
                     br, cr = L.split_brow_crease(b, thin9 * sm, lc)
                 if EA['fold'] and 'eye_lash_' + side in parts:
-                    cr, frec = ldeye4.auto_fold(ref, parts['eye_lash_' + side], br, lc)
+                    hair_ = [parts[n_][..., 3] for n_ in parts if n_.startswith(('hair_front', 'hair_side'))]   # 前髪・横髪の筋を二重に拾わない
+                    cr, frec = ldeye4.auto_fold(ref, parts['eye_lash_' + side], br, lc, np.maximum.reduce(hair_) if hair_ else None)
                     eye_auto_log.setdefault('二重', {})[side] = frec
                 if br is not None: parts['brow_' + side] = br
                 if cr is not None and spec.get('crease', True): parts['eye_crease_' + side] = cr
@@ -1215,6 +1219,7 @@ def export_unity(out, parts, mouth, eye, order, rig, W, H):
         x0, y0, x1, y1 = box; L.save_rgba(x[y0:y1, x0:x1], P(PD, n + '.png')); pos[n] = (x0, y0)
         items.append(dict(name=n, png=n, x=int(x0), y=int(y0), scale=1.0, flip=False, order=int(round(10 * (order_n if order_n is not None else order.get(n, 12)))), active=not n.startswith('shadow_'), parent=parent_of(n)))   # 影は「11 影」で切り抜きが付くまで出さない
     face = dict(eyes=[], brows=[])
+    vcut_log = {}
     # 目: 目ごとに同じ大きさの画像
     for side in 'LR':
         if side not in eye: continue
@@ -1252,6 +1257,15 @@ def export_unity(out, parts, mouth, eye, order, rig, W, H):
             for dx in range(1, 16):
                 if float((np.roll(ia, -dx, 1) & Cv).sum()) >= th_m * base_v: gmin = -dx
                 else: break
+        if e.get('auto_white'):
+            # 白目の自動生成: 視線を動かした時、黒目が白目の端や目頭・目尻の端で縦にまっすぐ切られる所までは動かさない。
+            # まぶたの曲線で隠れるのは自然なので数えない。まぶたの間なのに隠れる画素(白目の端・端の列で切られる)だけを数え、3px まで許す
+            Cx = (Yb > (upx[x0:x1] - y0)[None, :]) & (Yb < (lox[x0:x1] - y0)[None, :])
+            def vcut(dx): return int((np.roll(ia, dx, 1) & Cx & ~Cv).sum())
+            v0 = vcut(0); cut_ok = v0 + 3
+            while gmax > 0 and vcut(gmax) > cut_ok: gmax -= 1
+            while gmin < 0 and vcut(gmin) > cut_ok: gmin += 1
+            vcut_log[side] = dict(視線の範囲=[gmin, gmax], 正面で端に切られるpx=v0)
         face['eyes'].append(dict(name=side, x=int(x0), y=int(y0), w=int(x1 - x0), h=int(y1 - y0), gazeMinX=gmin, gazeMaxX=gmax,
                                  up=[round(float(v - y0), 2) for v in upx[x0:x1]], lo=[round(float(v - y0), 2) for v in lox[x0:x1]],
                                  xa=int(e['xa'] - x0), xb=int(e['xb'] - x0), layers=list(ls), irisX=round(float(ix.mean()), 2), irisY=round(float(iy.mean()), 2)))
@@ -1267,6 +1281,8 @@ def export_unity(out, parts, mouth, eye, order, rig, W, H):
         else:
             inw = min(eL['gazeMaxX'], -eR['gazeMinX']); outw = min(-eL['gazeMinX'], eR['gazeMaxX'])
             eL['gazeMaxX'], eL['gazeMinX'] = inw, -outw; eR['gazeMinX'], eR['gazeMaxX'] = -inw, outw
+    if vcut_log:   # 白目の自動生成の時だけ(従来の出力は変えない)
+        json.dump(vcut_log, open(os.path.join(out, '目の自動生成_視線.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for side in 'LR':
         n = 'brow_' + side
         if n not in parts: continue
