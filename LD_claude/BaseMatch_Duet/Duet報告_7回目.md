@@ -173,3 +173,12 @@ spec.json に:
 - `ld/basematch/face.py`: 向き（pose）の違う原型は当てない
 - `ld/ldformat.py`: spec の `basematch.facePose` を渡す
 - chars・Unity 側・main は変えていない。basematch のテストは全部通過。
+
+---
+
+## 9. その後：霊夢だけ替えた（わたなべさんの判断）
+
+- わたなべさんの「霊夢だけ替える」で、`chars/Reimu/spec.json` に `"basematch": {"face": "face_sharp_test_v1", "leg": "leg_L09_v1"}` を書いた。
+- `chars/Reimu/out` は Unity で確かめてもらった物（fa88d24）のまま変えていない。
+- 写しで組み直して比べた: layers・unity の中身は全部同じ。違いは記録の `basematch/face.json`（候補に原本11種が増えた）と `report.md` だけ。だから霊夢は組み立て直しても見た目は変わらない（Unity では再確認していない）。
+- アリス・咲夜・美鈴・こいしは保留のまま、ほかのキャラも現行のまま。

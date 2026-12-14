@@ -91,9 +91,9 @@ Unity（`ld/unity/` と同じ物を `unity_test/Assets/Openeko/` にも入れて
    ```
    - 手元で直しているファイルがあると切り替えられない。その時は先に `git stash` で退けるか、別のフォルダに clone する。
    - main に戻る時は `git switch main`。
-2. **霊夢は組み立て直さない。** `chars/Reimu/out` にもう採用した結果が入っている。
-   - `python ld.py build ../chars/Reimu` をすると、霊夢の spec.json に basematch が書かれていないので「比べるだけ」になり、**今まで通りの顔と脚に戻ってしまう**。
-   - どうしても組み立て直す時は、spec.json に `"basematch": {"face": "face_sharp_test_v1", "leg": "leg_L09_v1"}` を書いてから。ただしこの方法で fa88d24 と同じになるかは確かめていない。
+2. **霊夢は組み立て直さなくてよい。** `chars/Reimu/out` にもう採用した結果が入っている。
+   - 7回目の後（12-14）、わたなべさんの「霊夢だけ替える」で、霊夢の spec.json に `"basematch": {"face": "face_sharp_test_v1", "leg": "leg_L09_v1"}` を書いた。組み立て直しても同じ顔と脚になる（写しで組み直し、layers と unity の中身がすべて同じことを確かめた。違ったのは記録の face.json と report.md だけ）。
+   - ほかの8体の spec にはまだ basematch が無い。8体を `python ld.py build` すると「比べるだけ」になり、**今まで通りの顔と脚に戻ってしまう**。
 3. Unity へ入れる（ld フォルダで）。2つ目は Unity プロジェクトのフォルダ。
    ```
    cd ld
