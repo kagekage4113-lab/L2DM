@@ -1,0 +1,13 @@
+// armik_check.sh 用: 共通の仮の Unity の型に無いものだけを足す(腕IKの組み立て確認用)
+using UnityEngine;
+// LDForearm は OpenekoMotion を使うので、ここでは名前だけの仮を置く
+public class LDForearm : UnityEngine.MonoBehaviour {}
+namespace UnityEngine { public static class GUI { public static void Label(Rect r, string s){} } }
+namespace UnityEditor {
+  public enum TextureImporterType { Default, Sprite }
+  public enum SpriteImportMode { None, Single, Multiple }
+  public enum InteractionMode { AutomatedAction, UserAction }
+  public static class Selection { public static Object activeObject; public static GameObject activeGameObject; }
+  public static class PrefabUtility { public static GameObject SaveAsPrefabAssetAndConnect(GameObject g, string p, InteractionMode m){ return g; } }
+}
+namespace UnityEditor.SceneManagement { public enum NewSceneSetup { EmptyScene, DefaultGameObjects } public enum NewSceneMode { Single, Additive } }

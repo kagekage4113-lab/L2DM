@@ -1,0 +1,58 @@
+{
+ "name": "Mokou",
+ "width": 1728,
+ "height": 2304,
+ "pixelsPerUnit": 100.0,
+ "centerX": 864.0,
+ "parts": [
+  {
+   "name": "body",
+   "file": "body.png",
+   "x": 516,
+   "y": 572,
+   "w": 696,
+   "h": 1697,
+   "order": 0
+  },
+  {
+   "name": "upper",
+   "file": "upper.png",
+   "x": 602,
+   "y": 636,
+   "w": 144,
+   "h": 329,
+   "order": 3
+  },
+  {
+   "name": "fore",
+   "file": "fore.png",
+   "x": 525,
+   "y": 857,
+   "w": 188,
+   "h": 362,
+   "order": 2
+  },
+  {
+   "name": "hand",
+   "file": "hand.png",
+   "x": 508,
+   "y": 1172,
+   "w": 88,
+   "h": 195,
+   "order": 1
+  }
+ ],
+ "shoulder": {
+  "x": 718.0,
+  "y": 695.0
+ },
+ "elbow": {
+  "x": 660.0,
+  "y": 916.0
+ },
+ "wrist": {
+  "x": 566.0,
+  "y": 1198.0
+ },
+ "mirror": true
+}
