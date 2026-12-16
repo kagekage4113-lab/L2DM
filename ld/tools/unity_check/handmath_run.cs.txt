@@ -1,0 +1,14 @@
+// armik_check.sh の 4) 用: 手の入れ替えと手首の返し(LDHandMath)を Unity 無しで動かす。
+// 入力: 1行1通り "sx wx wy osx osy oex oey near handDir0 tu tf radial ulnar cur dt seconds"
+// 出力: "組んでいるか(1/0) qx qy 返し 追いついた返し 中心線を越えたか(1/0)"(組んでいなければ返しは 0)
+using System; using System.IO; using System.Globalization;
+class HandRun { static void Main(string[] a){
+  var ci=CultureInfo.InvariantCulture; var o=new StreamWriter(a[1]);
+  foreach(var line in File.ReadAllLines(a[0])){ if(line.Length==0) continue;
+    var v=Array.ConvertAll(line.Split(' '),x=>float.Parse(x,ci));
+    bool c=LDHandMath.Crossed(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],out float qx,out float qy);
+    float t=c?LDHandMath.Turn(v[8],v[9],v[10],v[1],v[2],qx,qy,v[11],v[12]):0f;
+    float f=LDHandMath.Follow(v[13],t,v[14],v[15]);
+    bool ac=LDHandMath.Across(v[0],v[1],v[3]);
+    o.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4} {5}",c?1:0,qx,qy,t,f,ac?1:0)); }
+  o.Close(); } }

@@ -4,6 +4,7 @@
 #   2) IK の計算を本物の足し算・三角関数で動かし、Python の答え(引数で渡した py.txt)と比べる: sh armik_check.sh <in.txt> <py.txt> [<alpha.bin> <mesh_py.txt>]
 #      in.txt と py.txt は LD_claude/Mokou_ArmIK/Duet/mesh/tests/ref_cs.py が作る(ik_in.txt・ik_py.txt)。
 #   3) 腕の網目(LDArmMeshMath)を同じ絵から作り、重み・動かした頂点を Python と比べる(3つ目・4つ目の引数があれば)。
+#   4) 手の入れ替えと手首の返し(LDHandMath)を Python と比べる(5つ目・6つ目の引数 hand_in.txt・hand_py.txt があれば)。
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 U="$HERE/../../unity"
@@ -19,7 +20,8 @@ sed -i 's/public static UnityEngine.SceneManagement.Scene GetActiveScene()/publi
 echo "== 1) 組み立て(仮の Unity の型)"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -out:"$W/u.dll" "$W/fake_unity_types.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -out:"$W/rt.dll" "$W/fake_openeko_types.cs" \
-  "$U/Scripts/LDLabel.cs" "$U/Scripts/LDArmIK.cs" "$U/Scripts/LDArmMeshMath.cs" "$U/Scripts/LDArmMesh.cs" "$W/armik_extra.cs"
+  "$U/Scripts/LDLabel.cs" "$U/Scripts/LDArmIK.cs" "$U/Scripts/LDArmMeshMath.cs" "$U/Scripts/LDArmMesh.cs" \
+  "$U/Scripts/LDHandMath.cs" "$U/Scripts/LDHandSwitch.cs" "$W/armik_extra.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -r:"$W/rt.dll" -out:"$W/e.dll" "$W/fake_unity_editor.cs" "$U/Editor/LDArmIKSetup.cs"
 echo "   通った"
 if [ -n "$2" ]; then
@@ -48,4 +50,21 @@ if [ -n "$4" ]; then
   mcs -nowarn:0169,0649,0414,0219 -out:"$W/m.exe" "$W/armmesh_run.cs" "$U/Scripts/LDArmMeshMath.cs"
   LANG=C.UTF-8 mono "$W/m.exe" "$3" "$4" "$W/mesh_cs.txt"
   python3 "$HERE/armmesh_compare.py" "$4" "$W/mesh_cs.txt"
+fi
+if [ -n "$6" ]; then
+  echo "== 4) 手の入れ替えと手首の返しを Python と比べる"
+  cp "$HERE/handmath_run.cs.txt" "$W/handmath_run.cs"
+  mcs -nowarn:0169,0649,0414,0219 -out:"$W/h.exe" "$W/handmath_run.cs" "$U/Scripts/LDHandMath.cs"
+  LANG=C.UTF-8 mono "$W/h.exe" "$5" "$W/hand_cs.txt"
+  python3 - "$6" "$W/hand_cs.txt" <<'PY'
+import sys, numpy as np
+P=[l.split() for l in open(sys.argv[1]).read().strip().split('\n')]; C=[l.split() for l in open(sys.argv[2]).read().strip().split('\n')]
+nb=0; dq=0; dt=0; df=0
+for p,c in zip(P,C):
+    nb+=(p[0]!=c[0])+(p[5]!=c[5]); a=np.array(p[1:5],float); b=np.array(c[1:5],float)
+    dq=max(dq,np.abs(a[:2]-b[:2]).max()); dt=max(dt,abs(a[2]-b[2])); df=max(df,abs(a[3]-b[3]))
+print(f'   {len(P)} 通り: 組んでいるか・中心線を越えたかの食い違い {nb}、近い点の差 最大 {dq:.4f}px、手首の返しの差 最大 {np.degrees(dt):.4f}度、追いつきの差 最大 {np.degrees(df):.4f}度')
+ok=nb==0 and dq<0.05 and np.degrees(dt)<0.05 and np.degrees(df)<0.05
+print('   合格' if ok else '   不合格'); sys.exit(0 if ok else 1)
+PY
 fi

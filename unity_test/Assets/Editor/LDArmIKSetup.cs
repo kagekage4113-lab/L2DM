@@ -2,6 +2,9 @@
 //   今あるキャラの素材・シーン・LDForearm には触らない(独立した試作)。
 //   arm_layout.json の mesh が true で腕の絵(armTexture)があれば、腕を1枚の網目(LDArmMesh)にする:
 //   関節の点は動かさず、肩・肘・手首のまわりの絵を伸び縮みさせて曲げる。画面左の腕を手前、反転した腕を奥に描く。
+//   hands(手の絵の一覧)があれば、手は腕の網目と別の絵にして手首の支点の子に置き、LDHandSwitch で入れ替える
+//   (腕を組むと「腕組みの手」に替えて、手先を反対の上腕へ向ける)。腕の絵は上腕と前腕だけの物(armTexture)を使う。
+//   描く順: 体 0、反転した腕の手 1・網目 2、画面左の腕の手 3・網目 4(手は自分の袖の下、反対の腕の上)。
 //   使い方: Project でフォルダ(例 Assets/OpenekoLD/ArmIK/Mokou)を選んでメニューを押す → 作ったシーンで再生 → 手をドラッグ。
 using System.IO;
 using UnityEditor;
@@ -17,6 +20,7 @@ public static class LDArmIKSetup
         public string name; public float width, height, pixelsPerUnit = 100f, centerX;
         public Part[] parts; public Pt shoulder, elbow, wrist; public bool mirror = true;
         public bool mesh; public string armTexture; public Pt armTopLeft, handCenter;
+        public Part[] hands; public string handNormal = "original", handCrossed = "rest";   // 手を別の絵にする時(網目の腕だけ)
     }
 
     const string DefaultFolder = "Assets/OpenekoLD/ArmIK/Mokou";
@@ -46,6 +50,19 @@ public static class LDArmIKSetup
             ti.mipmapEnabled = false;
             ti.SaveAndReimport();
         }
+        bool useHands = lay.hands != null && lay.hands.Length > 0;
+        if (useHands)
+            foreach (var p in lay.hands)
+            {
+                var ti = AssetImporter.GetAtPath(folder + "/" + p.file) as TextureImporter;
+                if (ti == null) continue;
+                ti.textureType = TextureImporterType.Sprite;
+                ti.spriteImportMode = SpriteImportMode.Single;
+                ti.spritePixelsPerUnit = lay.pixelsPerUnit;
+                ti.alphaIsTransparency = true;
+                ti.mipmapEnabled = false;
+                ti.SaveAndReimport();
+            }
         Material meshMat = null; Texture2D armTex = null;
         bool useMesh = lay.mesh && !string.IsNullOrEmpty(lay.armTexture) && lay.armTopLeft != null && File.Exists(folder + "/" + lay.armTexture);
         if (lay.mesh && !useMesh) Debug.LogWarning("LD 腕IK: 網目の腕の絵(armTexture)が見つからないので、部品の絵で作ります。");
@@ -90,9 +107,14 @@ public static class LDArmIKSetup
         var cx = lay.centerX > 0f ? lay.centerX : lay.width * .5f;
         // 反転した腕(画面右)を先に作って奥に、画面左の腕を手前に描く(腕を組むと左の腕が上に来る)
         LDArmIK right = null;
-        if (lay.mirror) right = BuildArm(root.transform, "Arm_R(反転)", folder, lay, U, cx, -1f, useMesh ? armTex : null, meshMat, 1);
-        var left = BuildArm(root.transform, "Arm_L(画面左)", folder, lay, U, cx, 1f, useMesh ? armTex : null, meshMat, 2);
+        bool sepHands = useMesh && useHands;
+        if (lay.mirror) right = BuildArm(root.transform, "Arm_R(反転)", folder, lay, U, cx, -1f, useMesh ? armTex : null, meshMat, sepHands ? 2 : 1);
+        var left = BuildArm(root.transform, "Arm_L(画面左)", folder, lay, U, cx, 1f, useMesh ? armTex : null, meshMat, sepHands ? 4 : 2);
         left.showHelp = true;
+        // 手の入れ替え: 反対の腕を知らせる
+        var hl = left.GetComponent<LDHandSwitch>(); var hr = right != null ? right.GetComponent<LDHandSwitch>() : null;
+        if (hl != null) hl.otherArm = right;
+        if (hr != null) hr.otherArm = left;
 
         var cam = Camera.main;
         if (cam != null)
@@ -138,9 +160,28 @@ public static class LDArmIKSetup
             am.texture = armTex; am.pixelsPerUnit = lay.pixelsPerUnit;
             var tl = L(lay.armTopLeft.x, lay.armTopLeft.y); am.topLeft = new Vector2(tl.x, tl.y);
             am.sortingOrder = meshOrder; mr.sortingOrder = meshOrder;
+            bool sep = lay.hands != null && lay.hands.Length > 0;
+            am.wristBendsSleeve = !sep;   // 手が別の絵なら、袖口は前腕と一緒に動き、手だけが手首で回る
             am.Build();
             var mik = arm.gameObject.AddComponent<LDArmIK>();
             mik.shoulder = s; mik.elbow = e; mik.wrist = w; mik.hand = null; mik.grabPoint = hc; mik.side = 1f;
+            if (sep)
+            {
+                // 手の絵(手首の支点の子、自分の袖の下)。1枚だけ見せ、LDHandSwitch が入れ替える
+                var hg = new GameObject("手の絵").transform; hg.SetParent(w, false);
+                var list = new System.Collections.Generic.List<LDHandSwitch.Hand>();
+                foreach (var p in lay.hands)
+                {
+                    var sr = Sprite(hg, folder, p, L(p.x + p.w * .5f, p.y + p.h * .5f) - L(lay.wrist.x, lay.wrist.y));
+                    sr.sortingOrder = meshOrder - 1;
+                    sr.enabled = p.name == lay.handNormal;
+                    list.Add(new LDHandSwitch.Hand { name = p.name, renderer = sr });
+                }
+                var hs = arm.gameObject.AddComponent<LDHandSwitch>();
+                hs.arm = mik; hs.handCenter = hc; hs.hands = list.ToArray();
+                if (!string.IsNullOrEmpty(lay.handNormal)) hs.normalHand = lay.handNormal;
+                if (!string.IsNullOrEmpty(lay.handCrossed)) hs.crossedHand = lay.handCrossed;
+            }
             return mik;
         }
 

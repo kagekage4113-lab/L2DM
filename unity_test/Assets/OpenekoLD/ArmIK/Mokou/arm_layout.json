@@ -56,13 +56,81 @@
  },
  "mirror": true,
  "mesh": true,
- "armTexture": "arm.png",
+ "armTexture": "arm_sleeve.png",
  "armTopLeft": {
-  "x": 504.0,
+  "x": 521.0,
   "y": 632.0
  },
  "handCenter": {
   "x": 552.19,
   "y": 1263.61
- }
+ },
+ "hands": [
+  {
+   "name": "original",
+   "file": "hands/original.png",
+   "x": 506,
+   "y": 1170,
+   "w": 92,
+   "h": 199
+  },
+  {
+   "name": "rest",
+   "file": "hands/rest.png",
+   "x": 501,
+   "y": 1160,
+   "w": 99,
+   "h": 211
+  },
+  {
+   "name": "default",
+   "file": "hands/default.png",
+   "x": 508,
+   "y": 1163,
+   "w": 92,
+   "h": 207
+  },
+  {
+   "name": "open",
+   "file": "hands/open.png",
+   "x": 469,
+   "y": 1160,
+   "w": 146,
+   "h": 212
+  },
+  {
+   "name": "fist",
+   "file": "hands/fist.png",
+   "x": 505,
+   "y": 1160,
+   "w": 95,
+   "h": 171
+  },
+  {
+   "name": "point",
+   "file": "hands/point.png",
+   "x": 505,
+   "y": 1160,
+   "w": 95,
+   "h": 217
+  },
+  {
+   "name": "present",
+   "file": "hands/present.png",
+   "x": 502,
+   "y": 1155,
+   "w": 96,
+   "h": 222
+  },
+  {
+   "name": "think",
+   "file": "hands/think.png",
+   "x": 505,
+   "y": 1161,
+   "w": 96,
+   "h": 211
+  }
+ ],
+ "handNormal": "original",
+ "handCrossed": "rest"
 }

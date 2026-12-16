@@ -7,6 +7,8 @@
 //   肘: 体の側へ曲げる向きだけ(0〜「肘を曲げる上限」)、逆へは元の絵の少しの反り(「肘の反りの上限」)まで。
 //   肩: 上腕を外へ上げる向き・体の前へ寄せる向きに、それぞれの上限まで。届かない所では、範囲の中で一番近い姿勢で止まる。
 //   つかんだだけでは動かない(手首の目標が今の手首と同じなら、肘も肩もそのまま)。
+//   手首を元の位置の近くまで戻すと、肩も肘も基準姿勢そのものへ戻る(「基準姿勢へ戻る近さ」)。
+//   手首の返しは LDHandSwitch が決める(腕を組んだ時に手先を反対の上腕へ向ける)。
 // 同じ Transform に LDForearm(呼吸で肘から先を回す)が付いていれば、この試作が動いている間は止める(二重に回さない)。
 using UnityEngine;
 using Openeko;
@@ -44,6 +46,8 @@ public sealed class LDArmIK : MonoBehaviour
     [LDLabel("追いつく時間(秒)", 0f, .5f)] public float followSeconds = .06f;
     [Tooltip("手が肩のすぐ近くを通る時、腕が一瞬で回り込まないようにする上限。")]
     [LDLabel("肩と肘が回る速さの上限(度/秒)", 60f, 3000f)] public float maxDegreesPerSecond = 600f;
+    [Tooltip("手首を元の位置のこの近さ(腕の長さに対する割合)まで戻すと、肩も肘も基準姿勢そのものへ戻します。0 で戻しません。")]
+    [LDLabel("基準姿勢へ戻る近さ", 0f, .2f)] public float restSnapFraction = .03f;
 
     [Header("操作")]
     [LDLabel("マウスで操作する")] public bool mouse = true;
@@ -62,6 +66,7 @@ public sealed class LDArmIK : MonoBehaviour
     Vector2 s0, e0, w0;          // 支点の位置(腕の親の座標を、画面左・下向き y の向きにそろえた座標)
     float l1, l2, aU0, aF0, f0;
     float tu, tf;                // 上腕・前腕の回転(ラジアン、そろえた座標、基準姿勢から)
+    float handTurn;              // 手首の返し(ラジアン、そろえた座標。LDHandSwitch が決める)
     bool ready, dragging;
     Vector2 grabOffset;          // つかんだ所 - 手首(そろえた座標)
     LDForearm[] paused;
@@ -115,7 +120,7 @@ public sealed class LDArmIK : MonoBehaviour
     [ContextMenu("基準姿勢に戻す")]
     public void ResetPose()
     {
-        tu = tf = 0f; dragging = false; Reached = true;
+        tu = tf = 0f; handTurn = 0f; dragging = false; Reached = true;
         if (shoulder != null) shoulder.localRotation = restS;
         if (elbow != null) elbow.localRotation = restE;
         if (wrist != null) wrist.localRotation = restW;
@@ -147,6 +152,8 @@ public sealed class LDArmIK : MonoBehaviour
     // 手首の目標 t(そろえた座標)に対する、可動域の中の上腕と前腕の回転
     void Angles(Vector2 t, out float u, out float f)
     {
+        // 元の手首の近くまで戻したら、基準姿勢そのものへ(行き来で肘の向きや肩の角度が残らないように)
+        if (restSnapFraction > 0f && (t - w0).magnitude <= restSnapFraction * (l1 + l2)) { u = 0f; f = 0f; return; }
         var v = t - s0; float d = v.magnitude;
         float flo = -extensionMaxDegrees * Mathf.Deg2Rad, fhi = flexMaxDegrees * Mathf.Deg2Rad;
         // 肩から目標までの距離で、肘の曲げの大きさが決まる
@@ -206,8 +213,18 @@ public sealed class LDArmIK : MonoBehaviour
         if (shoulder == null || elbow == null || wrist == null) return;
         shoulder.localRotation = restS * Quaternion.AngleAxis(ToUnityDeg(tu), Vector3.forward);
         elbow.localRotation = restE * Quaternion.AngleAxis(ToUnityDeg(tf), Vector3.forward);
-        wrist.localRotation = restW * Quaternion.AngleAxis(wristDegrees, Vector3.forward);
+        wrist.localRotation = restW * Quaternion.AngleAxis(wristDegrees + ToUnityDeg(handTurn), Vector3.forward);
     }
+
+    /// <summary>手首の返し(ラジアン、そろえた座標で正が小指側)を決めて、すぐに支点へ反映する。</summary>
+    public void SetHandTurn(float rad) { if (!ready) return; handTurn = rad; Apply(); }
+    public float UpperRadians => tu;
+    public float ForeRadians => tf;
+    public float HandTurnRadians => handTurn;
+    /// <summary>世界の点 → そろえた座標(画面左の腕の向き、y 下向き)。</summary>
+    public Vector2 CanonOf(Vector3 world) => ToCanon(world);
+    public void CanonRestJoints(out Vector2 s, out Vector2 e, out Vector2 w) { s = s0; e = e0; w = w0; }
+    public void CanonJointsNow(out Vector2 s, out Vector2 e, out Vector2 w) { s = s0; Joints(out e, out w); }
 
     public Vector3 WristWorld() { Joints(out _, out var w); return FromCanon(w); }
     public void CanonJoints(out Vector2 e, out Vector2 w) => Joints(out e, out w);
@@ -237,7 +254,7 @@ public sealed class LDArmIK : MonoBehaviour
     {
         if (!ready) return;
         if (Input.GetKeyDown(resetKey)) { ResetPose(); return; }
-        if (!mouse) { if (wristDegrees != 0f) Apply(); return; }
+        if (!mouse) { if (wristDegrees != 0f || handTurn != 0f) Apply(); return; }
         var p = MouseWorld();
         // 押した所に手が重なっている腕が2本あれば、つかむ所が一番近い腕だけをつかむ(決めるのは LateUpdate)
         if (Input.GetMouseButtonDown(0) && OverHand(p))
@@ -248,7 +265,7 @@ public sealed class LDArmIK : MonoBehaviour
         }
         if (Input.GetMouseButtonUp(0)) dragging = false;   // 離すとその場で止まる
         if (dragging) SolveCanon(ToCanon(p) - grabOffset, Time.deltaTime);
-        else if (wristDegrees != 0f) Apply();
+        else if (wristDegrees != 0f || handTurn != 0f) Apply();
     }
 
     static LDArmIK pick; static float pickDist; static int pickFrame = -1;

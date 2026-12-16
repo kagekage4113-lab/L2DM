@@ -1,5 +1,5 @@
 // armik_check.sh の 3) 用: 腕の網目の計算(LDArmMeshMath)を Unity 無しで動かし、Python と同じ材料で結果を書き出す。
-// 入力: alpha.bin(1行目 "幅 高さ 左上x 左上y"、続けて上の行から濃さ)、mesh_py.txt(支点・手の点と回転の組)
+// 入力: alpha.bin(1行目 "幅 高さ 左上x 左上y"、続けて上の行から濃さ)、mesh_py.txt(支点・手の点・[手首で袖口も曲げるか 1/0] と回転の組)
 // 出力: 頂点・重み・三角形の順・回転ごとの頂点(Python の mesh_py.txt と同じ並び)
 using System; using System.IO; using System.Globalization; using System.Text; using System.Collections.Generic;
 class MeshRun { static void Main(string[] a){
@@ -13,6 +13,7 @@ class MeshRun { static void Main(string[] a){
   var ws=LDArmMeshMath.Weights(x,y,j[0],j[1],(float)Math.Cos(ang),(float)Math.Sin(ang),j[2]-j[0],j[3]-j[1],cone,100f,60f);
   var we=LDArmMeshMath.Weights(x,y,j[2],j[3],j[0]-j[2],j[1]-j[3],j[4]-j[2],j[5]-j[3],cone,100f,60f);
   var ww=LDArmMeshMath.Weights(x,y,j[4],j[5],j[2]-j[4],j[3]-j[5],j[6]-j[4],j[7]-j[5],cone,100f,60f);
+  if(j.Length>8 && j[8]==0f) ww=new float[n];   // 手を別の絵にした腕(LDArmMesh の「手首で袖口も曲げる」オフ)
   tr=LDArmMeshMath.SortForDraw(tr,we,ww);
   var o=new StreamWriter(a[2]); o.WriteLine(string.Format(ci,"{0} {1}",n,tr.Length/3));
   for(int i=0;i<n;i++) o.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4}",x[i],y[i],ws[i],we[i],ww[i]));

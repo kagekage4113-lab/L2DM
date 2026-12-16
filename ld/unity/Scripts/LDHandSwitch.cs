@@ -1,0 +1,119 @@
+// 手の絵を入れ替え、手首を人の範囲で返す(手は腕の網目とは別の絵で、手首の支点の子に置く)。
+//   ふだん: 「ふだんの手」。手首が体の中心線を越えたら「腕組みの手」(例: 腕に添える手。手の甲が見える)に替える。
+//   さらに反対の上腕の近くにある時(腕を組んだ時)は、手先が反対の上腕のいちばん近い所へ向くよう手首を返す。
+//   手の甲がこちらを向いた絵では、画面の中で手首が回るのは横への曲げだけなので、親指側・小指側の上限で止める。
+//   入れ替えは少しの間だけ2枚を重ねてなめらかにする。キャラ専用の処理は無い(手の絵と腕の支点だけで決める)。
+//   LDArmIK の後、LDArmMesh の前に動く。反対の腕の LDArmIK を入れない時は、入れ替えも返しもしない。
+using UnityEngine;
+using Openeko;
+
+[DefaultExecutionOrder(195)]
+public sealed class LDHandSwitch : MonoBehaviour
+{
+    [System.Serializable]
+    public class Hand
+    {
+        [LDLabel("名前")] public string name;
+        [LDLabel("手の絵")] public SpriteRenderer renderer;
+    }
+
+    [Header("腕")]
+    [LDLabel("この腕の IK")] public LDArmIK arm;
+    [Tooltip("反対の腕の IK。腕を組んだかどうかを、反対の上腕との近さで決めます。")]
+    [LDLabel("反対の腕の IK")] public LDArmIK otherArm;
+    [Tooltip("手の絵の真ん中あたり(手首の支点の子)。基準姿勢での手の向きを決めます。")]
+    [LDLabel("手の中心")] public Transform handCenter;
+
+    [Header("手の絵")]
+    [LDLabel("手の絵の一覧")] public Hand[] hands = new Hand[0];
+    [LDLabel("ふだんの手(名前)")] public string normalHand = "original";
+    [LDLabel("腕組みの手(名前)")] public string crossedHand = "rest";
+    [Tooltip("ここに名前を入れると、その手にしたままにします(空なら自動で入れ替え)。")]
+    [LDLabel("手の形を固定(名前)")] public string fixedHand = "";
+
+    [Header("腕組みの判定と手首")]
+    [Tooltip("反対の上腕までの距離が、上腕の長さのこの割合より近く、手首が体の中心線を越えていれば「腕を組んでいる」。")]
+    [LDLabel("反対の上腕に近い割合", 0f, 2f)] public float nearFraction = .8f;
+    [Tooltip("手首を親指側へ曲げてよい上限。人は約 20 度。")]
+    [LDLabel("手首を親指側へ曲げる上限(度)", 0f, 90f)] public float radialMaxDegrees = 20f;
+    [Tooltip("手首を小指側へ曲げてよい上限。人は約 35 度。")]
+    [LDLabel("手首を小指側へ曲げる上限(度)", 0f, 90f)] public float ulnarMaxDegrees = 35f;
+    [Tooltip("手首の返しが追いつく時間。")]
+    [LDLabel("手首が追いつく時間(秒)", 0f, .5f)] public float followSeconds = .08f;
+    [Tooltip("手の絵を入れ替える時、2枚を重ねてなめらかにする時間。0 ですぐに替えます。")]
+    [LDLabel("手を入れ替える時間(秒)", 0f, .5f)] public float fadeSeconds = .12f;
+
+    float handDir0, turn, mix = 1f;
+    int cur = -1, prev = -1;
+    bool ready;
+
+    public string Current => cur >= 0 && cur < hands.Length ? hands[cur].name : "";
+    public float TurnDegrees => turn * Mathf.Rad2Deg;
+    public bool Crossed { get; private set; }
+
+    void OnEnable() { ready = false; }
+
+    void Setup()
+    {
+        if (arm == null || !arm.isActiveAndEnabled) return;
+        arm.CanonRestJoints(out _, out _, out var w0);
+        var h = handCenter ? arm.CanonOf(handCenter.position) : w0 + Vector2.up;
+        // 手首の返しを 0 にした基準姿勢で測る(始まった時は基準姿勢)
+        handDir0 = Mathf.Atan2(h.y - w0.y, h.x - w0.x);
+        cur = Index(normalHand); prev = -1; mix = 1f; turn = 0f;
+        ready = true; Show();
+    }
+
+    int Index(string n)
+    {
+        if (!string.IsNullOrEmpty(n)) for (int i = 0; i < hands.Length; i++) if (hands[i] != null && hands[i].name == n) return i;
+        return hands.Length > 0 ? 0 : -1;
+    }
+
+    void Update()
+    {
+        if (!ready) { Setup(); if (!ready) return; }
+        float dt = Time.deltaTime;
+        string want = normalHand; float target = 0f; Crossed = false;
+        if (otherArm != null && otherArm.isActiveAndEnabled)
+        {
+            arm.CanonJointsNow(out var s, out _, out var w);
+            var os = arm.CanonOf(otherArm.shoulder.position); var oe = arm.CanonOf(otherArm.elbow.position);
+            if (LDHandMath.Across(s.x, w.x, os.x)) want = crossedHand;   // 体の前を横切ったら手の甲を見せる手に
+            if (LDHandMath.Crossed(s.x, w.x, w.y, os.x, os.y, oe.x, oe.y, nearFraction, out float qx, out float qy))
+            {
+                Crossed = true;
+                target = LDHandMath.Turn(handDir0, arm.UpperRadians, arm.ForeRadians, w.x, w.y, qx, qy, radialMaxDegrees * Mathf.Deg2Rad, ulnarMaxDegrees * Mathf.Deg2Rad);
+            }
+        }
+        if (!string.IsNullOrEmpty(fixedHand)) want = fixedHand;
+        int wi = Index(want);
+        if (wi != cur) { prev = cur; cur = wi; mix = fadeSeconds > 0f ? 0f : 1f; }
+        mix = fadeSeconds > 0f ? Mathf.Min(1f, mix + dt / fadeSeconds) : 1f;
+        turn = LDHandMath.Follow(turn, target, dt, followSeconds);
+        arm.SetHandTurn(turn);
+        Show();
+    }
+
+    void Show()
+    {
+        for (int i = 0; i < hands.Length; i++)
+        {
+            var r = hands[i] != null ? hands[i].renderer : null; if (r == null) continue;
+            float a = i == cur ? mix : (i == prev ? 1f - mix : 0f);
+            var c = r.color; c.a = a; r.color = c; r.enabled = a > 0f;
+        }
+    }
+
+    void OnDisable()
+    {
+        if (arm != null) arm.SetHandTurn(0f);
+        ready = false;
+        int n = Index(normalHand);
+        for (int i = 0; i < hands.Length; i++)
+        {
+            var r = hands[i] != null ? hands[i].renderer : null; if (r == null) continue;
+            var c = r.color; c.a = 1f; r.color = c; r.enabled = i == n;
+        }
+    }
+}

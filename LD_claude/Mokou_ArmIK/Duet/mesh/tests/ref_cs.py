@@ -3,11 +3,12 @@
 #   ik_in.txt / ik_py.txt: 腕IK(1行目 肩・肘・手首、以後 "目標x 目標y dt" か "reset")と Python の肘・手首・肘の曲げ(度)
 #   alpha.bin: 腕の絵の濃さ(1行目 "幅 高さ 左上x 左上y"、続けて上の行から 0〜255)
 #   mesh_py.txt: 網目の頂点・重み・三角形の順と、いくつかの回転での頂点
+#   hand_in.txt / hand_py.txt: 手の入れ替え(腕を組んでいるか)と手首の返しの、ばらばらな入力と Python の答え
 import sys, math, numpy as np; sys.path.insert(0,'/root/work/mokou/mesh')
 from meshrig import MeshArm
 from ik import LimitedIK
 OUT=sys.argv[1]
-m=MeshArm(); S=m.S; L=float(np.hypot(*(m.E-m.S))+np.hypot(*(m.Wr-m.E)))
+m=MeshArm(order=("fore","upper"),wrist_bend=False); S=m.S; L=float(np.hypot(*(m.E-m.S))+np.hypot(*(m.Wr-m.E)))   # 手を別の絵にした腕(Unity に入れる形)
 P=lambda pts,n: list(np.concatenate([np.linspace(pts[i],pts[i+1],n) for i in range(len(pts)-1)]))
 def dragin(path,speed=2.0):
     a=m.Wr.copy(); b=np.array(path[0],float); n=max(2,int(np.hypot(*(b-a))/speed))
@@ -34,7 +35,7 @@ with open(f'{OUT}/alpha.bin','wb') as f:
 hc=m.jw.ac; hcv=np.array([math.cos(hc),math.sin(hc)])
 poses=[(0,0,0),(0.3,0.5,0),(-0.6,1.2,0.2),(1.5,2.2,-0.3),(-0.69,2.3,0)]
 with open(f'{OUT}/mesh_py.txt','w') as f:
-    f.write('%f %f %f %f %f %f %f %f\n'%(*m.S,*m.E,*m.Wr,*(m.Wr+hcv*100)))
+    f.write('%f %f %f %f %f %f %f %f 0\n'%(*m.S,*m.E,*m.Wr,*(m.Wr+hcv*100)))   # 最後の 0: 手首で袖口を曲げない
     f.write('%d %d\n'%(len(m.V0),len(m.T)))
     for i in range(len(m.V0)): f.write('%f %f %f %f %f\n'%(m.V0[i,0],m.V0[i,1],m.ws[i],m.we[i],m.ww[i]))
     for t in m.T: f.write('%d %d %d\n'%tuple(t))
@@ -42,3 +43,17 @@ with open(f'{OUT}/mesh_py.txt','w') as f:
         P2=m.deform(u,fl,th); f.write('pose %f %f %f\n'%(u,fl,th))
         for v in P2: f.write('%f %f\n'%tuple(v))
 print(len(paths),'本の動き', len(lines)-1,'行 / 網目', len(m.V0),'頂点', len(m.T),'三角形')
+# 手の入れ替えと手首の返し
+from hands import hand_cross, hand_turn, hand_across
+from ik import wrap
+rng=np.random.default_rng(7); hin=[]; hpy=[]
+for i in range(3000):
+    s0=np.array([718.,695.]); w=rng.uniform([450,600],[1250,1400]); oS=np.array([1010.,695.])+rng.normal(0,5,2)
+    oE=oS+rng.uniform([-120,150],[150,260]); near=rng.uniform(.3,1.2); d0=rng.uniform(-3,3); tu=rng.uniform(-1.5,1.5); tf=rng.uniform(-.2,2.4)
+    rad=math.radians(rng.uniform(5,40)); uln=math.radians(rng.uniform(5,60)); cur=rng.uniform(-1,1); dt=1/60; sec=rng.uniform(0,.3)
+    c,q=hand_cross(s0,w,oS,oE,near); t=hand_turn(d0,tu,tf,w,q,math.degrees(rad),math.degrees(uln)) if c else 0.0
+    k=1-math.exp(-dt/sec) if sec>0 else 1.0; f=cur+k*wrap(t-cur)
+    hin.append(' '.join('%.6f'%v for v in [s0[0],w[0],w[1],oS[0],oS[1],oE[0],oE[1],near,d0,tu,tf,rad,uln,cur,dt,sec]))
+    hpy.append('%d %f %f %f %f %d'%(int(c),q[0],q[1],t,f,int(hand_across(s0,w,oS))))
+open(f'{OUT}/hand_in.txt','w').write('\n'.join(hin)+'\n'); open(f'{OUT}/hand_py.txt','w').write('\n'.join(hpy)+'\n')
+print('手の計算',len(hin),'通り(組んでいる',sum(int(l[0]) for l in hpy),')')

@@ -60,7 +60,7 @@ def rotate(P,c,ang):
     return np.stack([c[0]+ca*d[:,0]-sa*d[:,1], c[1]+sa*d[:,0]+ca*d[:,1]],1)
 
 class MeshArm:
-    def __init__(s,step=6,cone=15,reach=100,fade=60,order=('hand','fore','upper'),shoulder_parent_deg=-50):
+    def __init__(s,step=6,cone=15,reach=100,fade=60,order=('hand','fore','upper'),shoulder_parent_deg=-50,wrist_bend=True):
         s.tex,s.org=arm_texture(order)
         s.V0,s.UV,s.T=build_mesh(s.tex,s.org,step)
         a=rig.Arm(); s.S,s.E,s.Wr=a.S,a.E,a.W
@@ -74,6 +74,7 @@ class MeshArm:
         s.je=Joint(s.E,s.S-s.E,s.Wr-s.E,cone,reach,fade)
         s.jw=Joint(s.Wr,s.E-s.Wr,hc-s.Wr,cone,reach,fade)
         s.ws=s.js.weight(s.V0); s.we=s.je.weight(s.V0); s.ww=s.jw.weight(s.V0)
+        if not wrist_bend: s.ww=np.zeros_like(s.ww)   # 手を別の絵にした時: 袖口は手首で曲げない
         # 肘から先の三角形を後に描く(深く曲げた内側で前腕が上に来る)
         key=(s.we+s.ww)[s.T].mean(1); s.T=s.T[np.argsort(key,kind='stable')]
     def deform(s,tu,tf,th=0.0):

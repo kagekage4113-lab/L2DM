@@ -1,0 +1,23 @@
+[
+ {
+  "name": "腕組みの位置へ行って戻る",
+  "shoulder_deg": 0.0,
+  "elbow_deg": -0.0,
+  "hand": "original",
+  "turn_deg": -0.0
+ },
+ {
+  "name": "横へ開いて戻る",
+  "shoulder_deg": 0.0,
+  "elbow_deg": -0.0,
+  "hand": "original",
+  "turn_deg": 0.0
+ },
+ {
+  "name": "体の向こうで肩を止めて戻る",
+  "shoulder_deg": -0.0,
+  "elbow_deg": -0.0,
+  "hand": "original",
+  "turn_deg": -0.0
+ }
+]

@@ -5,6 +5,7 @@ import math, numpy as np
 wrap=lambda x:(x+math.pi)%(2*math.pi)-math.pi
 class LimitedIK:
     flex_max=135.0; ext_max=5.0; abd_max=100.0; add_max=40.0; max_deg_sec=600.0; follow_sec=0.06
+    rest_snap=0.03   # 手首の目標が基準の手首からこの割合(腕の長さ)以内なら、基準姿勢そのものへ戻す
     def __init__(s,S,E,Wr,flex_sign=-1.0,abd_sign=1.0):
         s.S,s.E,s.W=map(lambda v:np.array(v,float),(S,E,Wr))
         s.L1=np.linalg.norm(s.E-s.S); s.L2=np.linalg.norm(s.W-s.E)
@@ -19,6 +20,7 @@ class LimitedIK:
         a,b=-math.radians(s.add_max),math.radians(s.abd_max)
         return (a,b) if s.ab>0 else (-b,-a)
     def target_angles(s,T):
+        if s.rest_snap>0 and float(np.hypot(*(T-s.W)))<=s.rest_snap*(s.L1+s.L2): return 0.0,0.0
         v=T-s.S; d=float(np.hypot(*v))
         flo,fhi=s.limits_f()
         # 距離から曲げの大きさ

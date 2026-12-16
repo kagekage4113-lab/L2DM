@@ -1,0 +1,58 @@
+[
+ {
+  "name": "基準姿勢",
+  "hand_L": "original",
+  "turn_L": 0.0,
+  "hand_R": "original",
+  "turn_R": 0.0
+ },
+ {
+  "name": "腕を横に開く",
+  "hand_L": "original",
+  "turn_L": 0.0,
+  "hand_R": "original",
+  "turn_R": 0.0
+ },
+ {
+  "name": "肘を約90度",
+  "hand_L": "rest",
+  "turn_L": -20.0,
+  "hand_R": "original",
+  "turn_R": 0.0
+ },
+ {
+  "name": "胸元に手を寄せる",
+  "hand_L": "rest",
+  "turn_L": 1.0,
+  "hand_R": "original",
+  "turn_R": 0.0
+ },
+ {
+  "name": "頭の上へ引く",
+  "hand_L": "original",
+  "turn_L": 0.0,
+  "hand_R": "original",
+  "turn_R": 0.0
+ },
+ {
+  "name": "腕組み",
+  "hand_L": "rest",
+  "turn_L": -7.2,
+  "hand_R": "rest",
+  "turn_R": -19.7
+ },
+ {
+  "name": "左下へ引く",
+  "hand_L": "original",
+  "turn_L": 0.0,
+  "hand_R": "original",
+  "turn_R": 0.0
+ },
+ {
+  "name": "胴の向こうへ引く",
+  "hand_L": "rest",
+  "turn_L": -20.0,
+  "hand_R": "original",
+  "turn_R": 0.0
+ }
+]

@@ -1,5 +1,6 @@
 // 腕を1枚の網目にして、肩・肘・手首の支点を軸に絵を伸び縮みさせる(関節の点そのものは動かない)。
 //   上腕・前腕・手を重ねた腕の絵 1 枚(読み取りを許可した画像)から網目を作り、支点の回転に合わせて毎フレーム頂点を動かす。
+//   手を別の絵にする時(LDHandSwitch)は、上腕と前腕だけの絵にして「手首で袖口も曲げる」をオフにする。
 //   骨の真ん中あたりは骨と一緒に固く動き、支点のまわりだけが伸び縮みする(肘の外側は丸く伸び、内側は縮む)。
 //   支点の回転は LDArmIK など何で回してもよい(このコンポーネントは支点の回転を読むだけ)。
 //   再生していない時も網目を作るので、シーンを開いた時から腕が見える(支点を手で回すと絵も付いてくる)。
@@ -42,6 +43,8 @@ public sealed class LDArmMesh : MonoBehaviour
     [LDLabel("固い所へ移る幅(px)", 1f, 200f)] public float fadePx = 60f;
     [Tooltip("肩の支点から見て、体(胴)につながる向き。この物の座標で、右が 0 度・上が 90 度。画面左の腕なら右上(体の側)。")]
     [LDLabel("肩で体へつながる向き(度)", -180f, 180f)] public float shoulderBodyDegrees = 50f;
+    [Tooltip("手を腕の絵に含めている時はオン(手首の支点で袖口と手を曲げる)。手を別の絵(LDHandSwitch)にした時はオフ(袖口は前腕と一緒に動き、手だけが手首で回る)。")]
+    [LDLabel("手首で袖口も曲げる")] public bool wristBendsSleeve = true;
 
     Mesh mesh;
     float[] x0, y0, ws, we, ww, px, py;   // 頂点(y 下向きの座標)と重み
@@ -90,7 +93,7 @@ public sealed class LDArmMesh : MonoBehaviour
         float cone = coneDegrees * Mathf.Deg2Rad, reach = reachPx / ppu, fade = fadePx / ppu, a = -shoulderBodyDegrees * Mathf.Deg2Rad;
         ws = LDArmMeshMath.Weights(x0, y0, sx, sy, Mathf.Cos(a), Mathf.Sin(a), ex - sx, ey - sy, cone, reach, fade);
         we = LDArmMeshMath.Weights(x0, y0, ex, ey, sx - ex, sy - ey, wx - ex, wy - ey, cone, reach, fade);
-        ww = LDArmMeshMath.Weights(x0, y0, wx, wy, ex - wx, ey - wy, hx - wx, hy - wy, cone, reach, fade);
+        ww = wristBendsSleeve ? LDArmMeshMath.Weights(x0, y0, wx, wy, ex - wx, ey - wy, hx - wx, hy - wy, cone, reach, fade) : new float[n];
         tris = LDArmMeshMath.SortForDraw(tris, we, ww);
 
         if (mesh == null) { mesh = new Mesh(); mesh.name = "LD 腕の網目"; mesh.hideFlags = HideFlags.DontSave; mesh.MarkDynamic(); }

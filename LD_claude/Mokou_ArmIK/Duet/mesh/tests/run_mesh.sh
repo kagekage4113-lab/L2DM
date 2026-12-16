@@ -24,4 +24,4 @@ python3 export_mesh.py export        # Unity 用の arm.png と arm_layout.json 
 python3 ref_cs.py cs                 # C# と比べる Python の答え
 cd $TOP
 sh ld/tools/unity_check/armik_check.sh /root/work/mokou/mesh/cs/ik_in.txt /root/work/mokou/mesh/cs/ik_py.txt /root/work/mokou/mesh/cs/alpha.bin /root/work/mokou/mesh/cs/mesh_py.txt
-cmp /root/work/mokou/mesh/export/arm.png unity_test/Assets/OpenekoLD/ArmIK/Mokou/arm.png && echo "arm.png はリポジトリの物と同じ"
+# 3回目から Unity には手を分けた arm_sleeve.png を入れている(hand/tests/run_hand.sh で確かめる)。arm.png はリポジトリに置かない。
