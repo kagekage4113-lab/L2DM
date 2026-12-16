@@ -54,5 +54,15 @@
   "x": 566.0,
   "y": 1198.0
  },
- "mirror": true
+ "mirror": true,
+ "mesh": true,
+ "armTexture": "arm.png",
+ "armTopLeft": {
+  "x": 504.0,
+  "y": 632.0
+ },
+ "handCenter": {
+  "x": 552.19,
+  "y": 1263.61
+ }
 }

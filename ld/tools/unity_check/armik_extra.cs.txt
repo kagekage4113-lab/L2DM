@@ -2,11 +2,13 @@
 using UnityEngine;
 // LDForearm は OpenekoMotion を使うので、ここでは名前だけの仮を置く
 public class LDForearm : UnityEngine.MonoBehaviour {}
-namespace UnityEngine { public static class GUI { public static void Label(Rect r, string s){} } }
+namespace UnityEngine { public static class GUI { public static void Label(Rect r, string s){} } public class UnityException : System.Exception {} }
 namespace UnityEditor {
   public enum TextureImporterType { Default, Sprite }
   public enum SpriteImportMode { None, Single, Multiple }
   public enum InteractionMode { AutomatedAction, UserAction }
+  public enum TextureImporterNPOTScale { None, ToNearest, ToLarger, ToSmaller }
+  public enum TextureImporterCompression { Uncompressed, Compressed, CompressedHQ, CompressedLQ }
   public static class Selection { public static Object activeObject; public static GameObject activeGameObject; }
   public static class PrefabUtility { public static GameObject SaveAsPrefabAssetAndConnect(GameObject g, string p, InteractionMode m){ return g; } }
 }

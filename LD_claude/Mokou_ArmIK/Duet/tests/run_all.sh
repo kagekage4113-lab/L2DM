@@ -21,5 +21,7 @@ python3 t_video.py        # Python での再現動画 → arm_ik.mp4
 mkdir -p /root/work/mokou/unity_out
 python3 export.py /root/work/mokou/unity_out
 python3 chk_layout.py /root/work/mokou/unity_out   # Unity 用の配置が組み直しと同じか
-cd cs && python3 ref.py in.txt py.txt && cd $TOP
-sh ld/tools/unity_check/armik_check.sh /root/work/mokou/cs/in.txt /root/work/mokou/cs/py.txt
+cd $TOP
+# C# の確かめ: LDArmIK は網目の腕(2回目)で可動域つきの解き方に替えたので、1回目の Python(rig.Arm)とは比べない。
+#   今の C# と比べるのは  sh LD_claude/Mokou_ArmIK/Duet/mesh/tests/run_mesh.sh
+sh ld/tools/unity_check/armik_check.sh

@@ -1,0 +1,56 @@
+{
+ "止めた目標(つかんだだけ)": {
+  "frames": 122,
+  "target_step_max": 0.0,
+  "elbow_step_max": 0.0,
+  "wrist_step_max": 0.0,
+  "flips_max": 0,
+  "area_min": 1.0,
+  "end_interior": 176.27
+ },
+ "腕組みへ入って戻る": {
+  "frames": 362,
+  "target_step_max": 2.7,
+  "elbow_step_max": 8.4,
+  "wrist_step_max": 3.3,
+  "flips_max": 0,
+  "area_min": 0.159,
+  "end_interior": 163.72
+ },
+ "肩のすぐ横を通る": {
+  "frames": 446,
+  "target_step_max": 2.0,
+  "elbow_step_max": 20.1,
+  "wrist_step_max": 18.5,
+  "flips_max": 0,
+  "area_min": 0.042,
+  "end_interior": 45.0
+ },
+ "届かない円を一周": {
+  "frames": 837,
+  "target_step_max": 6.0,
+  "elbow_step_max": 39.8,
+  "wrist_step_max": 51.8,
+  "flips_max": 0,
+  "area_min": 0.042,
+  "end_interior": 180.0
+ },
+ "伸び切りを出入り": {
+  "frames": 657,
+  "target_step_max": 2.6,
+  "elbow_step_max": 10.8,
+  "wrist_step_max": 5.6,
+  "flips_max": 0,
+  "area_min": 0.189,
+  "end_interior": 98.76
+ },
+ "胸の前を左右に": {
+  "frames": 519,
+  "target_step_max": 2.0,
+  "elbow_step_max": 8.0,
+  "wrist_step_max": 2.1,
+  "flips_max": 0,
+  "area_min": 0.171,
+  "end_interior": 69.17
+ }
+}

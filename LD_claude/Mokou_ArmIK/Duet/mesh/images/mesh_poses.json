@@ -1,0 +1,98 @@
+[
+ {
+  "name": "基準姿勢",
+  "interior": 176.3,
+  "flex": -3.7,
+  "shoulder": -0.0,
+  "miss": 0.0,
+  "flips": 0,
+  "area_min": 1.0,
+  "area_max": 1.0,
+  "edge_min": 1.0,
+  "edge_max": 1.0
+ },
+ {
+  "name": "腕を横に開く",
+  "interior": 180.0,
+  "flex": -0.0,
+  "shoulder": 73.2,
+  "miss": 26.6,
+  "flips": 0,
+  "area_min": 0.543,
+  "area_max": 1.748,
+  "edge_min": 0.582,
+  "edge_max": 1.586
+ },
+ {
+  "name": "肘を約90度",
+  "interior": 90.0,
+  "flex": 90.0,
+  "shoulder": 2.7,
+  "miss": 0.0,
+  "flips": 0,
+  "area_min": 0.326,
+  "area_max": 1.966,
+  "edge_min": 0.39,
+  "edge_max": 1.692
+ },
+ {
+  "name": "胸元に手を寄せる",
+  "interior": 45.0,
+  "flex": 135.0,
+  "shoulder": 21.0,
+  "miss": 50.0,
+  "flips": 0,
+  "area_min": 0.056,
+  "area_max": 2.57,
+  "edge_min": 0.092,
+  "edge_max": 2.099
+ },
+ {
+  "name": "頭の上へ引く(肩は横まで)",
+  "interior": 175.0,
+  "flex": -5.0,
+  "shoulder": 100.0,
+  "miss": 363.9,
+  "flips": 0,
+  "area_min": 0.393,
+  "area_max": 2.069,
+  "edge_min": 0.43,
+  "edge_max": 1.8
+ },
+ {
+  "name": "腕組み",
+  "interior": 63.1,
+  "flex": 116.9,
+  "shoulder": 6.9,
+  "miss": 0.0,
+  "flips": 0,
+  "area_min": 0.16,
+  "area_max": 2.315,
+  "edge_min": 0.214,
+  "edge_max": 1.936
+ },
+ {
+  "name": "左下へ引く(肘は体の側へだけ曲がる)",
+  "interior": 101.3,
+  "flex": 78.7,
+  "shoulder": 75.8,
+  "miss": 0.0,
+  "flips": 0,
+  "area_min": 0.401,
+  "area_max": 1.829,
+  "edge_min": 0.42,
+  "edge_max": 1.606
+ },
+ {
+  "name": "胴の向こうへ引く(肩が止まる)",
+  "interior": 104.7,
+  "flex": 75.3,
+  "shoulder": -40.0,
+  "miss": 111.5,
+  "flips": 0,
+  "area_min": 0.394,
+  "area_max": 1.79,
+  "edge_min": 0.475,
+  "edge_max": 1.591
+ }
+]

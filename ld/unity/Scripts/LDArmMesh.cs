@@ -1,0 +1,137 @@
+// 腕を1枚の網目にして、肩・肘・手首の支点を軸に絵を伸び縮みさせる(関節の点そのものは動かない)。
+//   上腕・前腕・手を重ねた腕の絵 1 枚(読み取りを許可した画像)から網目を作り、支点の回転に合わせて毎フレーム頂点を動かす。
+//   骨の真ん中あたりは骨と一緒に固く動き、支点のまわりだけが伸び縮みする(肘の外側は丸く伸び、内側は縮む)。
+//   支点の回転は LDArmIK など何で回してもよい(このコンポーネントは支点の回転を読むだけ)。
+//   再生していない時も網目を作るので、シーンを開いた時から腕が見える(支点を手で回すと絵も付いてくる)。
+//   この物は腕の親(肩の支点の親)の子に置く。腕の親を左右反転(x の大きさ -1)すれば、反対側の腕にも同じ設定で使える。
+using UnityEngine;
+using Openeko;
+
+[DefaultExecutionOrder(200)]
+[ExecuteAlways]
+[RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+public sealed class LDArmMesh : MonoBehaviour
+{
+    [Header("骨(支点)")]
+    [LDLabel("肩の支点")] public Transform shoulder;
+    [LDLabel("肘の支点")] public Transform elbow;
+    [LDLabel("手首の支点")] public Transform wrist;
+    [Tooltip("手の絵の真ん中あたり(手首の支点の子)。空なら前腕をまっすぐ伸ばした向きを手の向きにします。")]
+    [LDLabel("手の中心")] public Transform handCenter;
+
+    [Header("絵")]
+    [Tooltip("上腕・前腕・手を基準姿勢で重ねた腕の絵 1 枚。読み取りを許可しておきます(Read/Write)。")]
+    [LDLabel("腕の絵(読み取り可)")] public Texture2D texture;
+    [Tooltip("腕の絵の左上の角の位置(この物の座標、ユニット)。")]
+    [LDLabel("絵の左上の位置")] public Vector2 topLeft;
+    [LDLabel("1ユニットのピクセル数")] public float pixelsPerUnit = 100f;
+    [LDLabel("描く順(大きいほど手前)")] public int sortingOrder = 1;
+
+    [Header("網目")]
+    [Tooltip("網目の1マスの大きさ(絵の px)。小さいほどなめらかで重くなります。")]
+    [LDLabel("網目の細かさ(px)", 2f, 32f)] public int step = 6;
+    [Tooltip("これより薄い所(0〜1)は網目に入れません。")]
+    [LDLabel("網目に入れる濃さ", 0f, .5f)] public float alphaThreshold = .02f;
+
+    [Header("曲がり方")]
+    [Tooltip("骨の向きからこの角度以内は骨と一緒に固く動きます。小さいほど支点のまわりが広く伸び縮みします。")]
+    [LDLabel("骨の向きを固く保つ角度(度)", 0f, 45f)] public float coneDegrees = 15f;
+    [Tooltip("支点からこの距離(絵の px)までを伸び縮みさせます。遠い所は骨と一緒に動きます。")]
+    [LDLabel("支点から曲げる広さ(px)", 10f, 400f)] public float reachPx = 100f;
+    [Tooltip("曲げる所から固い所へ移る幅(絵の px)。")]
+    [LDLabel("固い所へ移る幅(px)", 1f, 200f)] public float fadePx = 60f;
+    [Tooltip("肩の支点から見て、体(胴)につながる向き。この物の座標で、右が 0 度・上が 90 度。画面左の腕なら右上(体の側)。")]
+    [LDLabel("肩で体へつながる向き(度)", -180f, 180f)] public float shoulderBodyDegrees = 50f;
+
+    Mesh mesh;
+    float[] x0, y0, ws, we, ww, px, py;   // 頂点(y 下向きの座標)と重み
+    Vector3[] verts;
+    Quaternion restS, restE, restW;
+    float sx, sy, ex, ey, wx, wy;
+    float lastU = float.NaN, lastF, lastH;
+    bool built;
+
+    public bool Built => built;
+    public int VertexCount => x0 == null ? 0 : x0.Length;
+
+    void OnEnable() { if (!built) Build(); }
+
+    [ContextMenu("網目を作り直す")]
+    public void Build()
+    {
+        built = false;
+        if (shoulder == null || elbow == null || wrist == null || texture == null)
+        {
+            if (Application.isPlaying) Debug.LogWarning("LD 腕の網目: 肩・肘・手首の支点と腕の絵を入れてください。", this);
+            return;
+        }
+        Color32[] pix;
+        try { pix = texture.GetPixels32(); } catch (UnityException) { pix = null; }
+        if (pix == null || pix.Length != texture.width * texture.height) { Debug.LogWarning("LD 腕の網目: 腕の絵を読めません。画像の設定で読み取り(Read/Write)を許可してください。", this); return; }
+        int w = texture.width, h = texture.height;
+        var alpha = new byte[w * h];   // Unity の画素は下の行から。上の行からに並べ直す
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) alpha[y * w + x] = pix[(h - 1 - y) * w + x].a;
+        LDArmMeshMath.BuildGrid(alpha, w, h, step, alphaThreshold, out var gx, out var gy, out var tris);
+
+        float ppu = pixelsPerUnit > 0f ? pixelsPerUnit : 100f;
+        int n = gx.Length;
+        x0 = new float[n]; y0 = new float[n]; px = new float[n]; py = new float[n]; verts = new Vector3[n];
+        var uv = new Vector2[n];
+        for (int i = 0; i < n; i++)
+        {
+            x0[i] = topLeft.x + gx[i] / ppu; y0[i] = -(topLeft.y - gy[i] / ppu);     // y 下向きにそろえる
+            uv[i] = new Vector2(gx[i] / w, 1f - gy[i] / h);
+        }
+        restS = shoulder.localRotation; restE = elbow.localRotation; restW = wrist.localRotation;
+        Local(shoulder.position, out sx, out sy); Local(elbow.position, out ex, out ey); Local(wrist.position, out wx, out wy);
+        float hx = wx + (wx - ex), hy = wy + (wy - ey);
+        if (handCenter != null) Local(handCenter.position, out hx, out hy);
+
+        float cone = coneDegrees * Mathf.Deg2Rad, reach = reachPx / ppu, fade = fadePx / ppu, a = -shoulderBodyDegrees * Mathf.Deg2Rad;
+        ws = LDArmMeshMath.Weights(x0, y0, sx, sy, Mathf.Cos(a), Mathf.Sin(a), ex - sx, ey - sy, cone, reach, fade);
+        we = LDArmMeshMath.Weights(x0, y0, ex, ey, sx - ex, sy - ey, wx - ex, wy - ey, cone, reach, fade);
+        ww = LDArmMeshMath.Weights(x0, y0, wx, wy, ex - wx, ey - wy, hx - wx, hy - wy, cone, reach, fade);
+        tris = LDArmMeshMath.SortForDraw(tris, we, ww);
+
+        if (mesh == null) { mesh = new Mesh(); mesh.name = "LD 腕の網目"; mesh.hideFlags = HideFlags.DontSave; mesh.MarkDynamic(); }
+        mesh.Clear();
+        for (int i = 0; i < n; i++) verts[i] = new Vector3(x0[i], -y0[i], 0f);
+        mesh.vertices = verts; mesh.uv = uv; mesh.triangles = tris; mesh.RecalculateBounds();
+        GetComponent<MeshFilter>().sharedMesh = mesh;
+        var r = GetComponent<MeshRenderer>();
+        if (r.sharedMaterial == null)
+        {
+            var sh = Shader.Find("Sprites/Default");
+            if (sh != null) r.sharedMaterial = new Material(sh) { mainTexture = texture };
+        }
+        r.sortingOrder = sortingOrder;
+        lastU = float.NaN; built = true;
+        LateUpdate();
+    }
+
+    // 世界の点 → この物の座標(y を下向きにそろえる)
+    void Local(Vector3 world, out float x, out float y) { var p = transform.InverseTransformPoint(world); x = p.x; y = -p.y; }
+
+    // 基準姿勢からの z の回転(ラジアン、Unity の向き: 反時計回りが正)
+    static float DeltaZ(Quaternion rest, Quaternion now)
+    {
+        var q = Quaternion.Inverse(rest) * now;
+        float a = 2f * Mathf.Atan2(q.z, q.w);
+        if (a > Mathf.PI) a -= 2f * Mathf.PI; else if (a < -Mathf.PI) a += 2f * Mathf.PI;
+        return a;
+    }
+
+    void LateUpdate()
+    {
+        if (!built) return;
+        // y を下向きにそろえた座標では回る向きが逆になる
+        float u = -DeltaZ(restS, shoulder.localRotation), f = -DeltaZ(restE, elbow.localRotation), h = -DeltaZ(restW, wrist.localRotation);
+        if (u == lastU && f == lastF && h == lastH) return;
+        lastU = u; lastF = f; lastH = h;
+        LDArmMeshMath.Deform(x0, y0, ws, we, ww, sx, sy, ex, ey, wx, wy, u, f, h, px, py);
+        for (int i = 0; i < px.Length; i++) verts[i] = new Vector3(px[i], -py[i], 0f);
+        mesh.vertices = verts; mesh.RecalculateBounds();
+    }
+
+    void OnDestroy() { if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); } }
+}

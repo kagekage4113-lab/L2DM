@@ -1,0 +1,24 @@
+// armik_check.sh の 3) 用: 腕の網目の計算(LDArmMeshMath)を Unity 無しで動かし、Python と同じ材料で結果を書き出す。
+// 入力: alpha.bin(1行目 "幅 高さ 左上x 左上y"、続けて上の行から濃さ)、mesh_py.txt(支点・手の点と回転の組)
+// 出力: 頂点・重み・三角形の順・回転ごとの頂点(Python の mesh_py.txt と同じ並び)
+using System; using System.IO; using System.Globalization; using System.Text; using System.Collections.Generic;
+class MeshRun { static void Main(string[] a){
+  var ci=CultureInfo.InvariantCulture; var raw=File.ReadAllBytes(a[0]); int nl=Array.IndexOf(raw,(byte)'\n');
+  var hd=Encoding.ASCII.GetString(raw,0,nl).Split(' '); int w=int.Parse(hd[0]),h=int.Parse(hd[1]); float ox=float.Parse(hd[2],ci),oy=float.Parse(hd[3],ci);
+  var al=new byte[w*h]; Array.Copy(raw,nl+1,al,0,w*h);
+  var L=File.ReadAllLines(a[1]); var j=Array.ConvertAll(L[0].Split(' '),q=>float.Parse(q,ci));
+  LDArmMeshMath.BuildGrid(al,w,h,6,.02f,out var gx,out var gy,out var tr);
+  int n=gx.Length; var x=new float[n]; var y=new float[n]; for(int i=0;i<n;i++){x[i]=gx[i]+ox; y[i]=gy[i]+oy;}
+  float cone=15f*(float)Math.PI/180f, ang=-50f*(float)Math.PI/180f;
+  var ws=LDArmMeshMath.Weights(x,y,j[0],j[1],(float)Math.Cos(ang),(float)Math.Sin(ang),j[2]-j[0],j[3]-j[1],cone,100f,60f);
+  var we=LDArmMeshMath.Weights(x,y,j[2],j[3],j[0]-j[2],j[1]-j[3],j[4]-j[2],j[5]-j[3],cone,100f,60f);
+  var ww=LDArmMeshMath.Weights(x,y,j[4],j[5],j[2]-j[4],j[3]-j[5],j[6]-j[4],j[7]-j[5],cone,100f,60f);
+  tr=LDArmMeshMath.SortForDraw(tr,we,ww);
+  var o=new StreamWriter(a[2]); o.WriteLine(string.Format(ci,"{0} {1}",n,tr.Length/3));
+  for(int i=0;i<n;i++) o.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4}",x[i],y[i],ws[i],we[i],ww[i]));
+  for(int t=0;t<tr.Length;t+=3) o.WriteLine(string.Format(ci,"{0} {1} {2}",tr[t],tr[t+1],tr[t+2]));
+  var px=new float[n]; var py=new float[n];
+  foreach(var s in L){ if(!s.StartsWith("pose ")) continue; var p=Array.ConvertAll(s.Substring(5).Split(' '),v=>float.Parse(v,ci));
+    LDArmMeshMath.Deform(x,y,ws,we,ww,j[0],j[1],j[2],j[3],j[4],j[5],p[0],p[1],p[2],px,py); o.WriteLine(s);
+    for(int i=0;i<n;i++) o.WriteLine(string.Format(ci,"{0} {1}",px[i],py[i])); }
+  o.Close(); } }

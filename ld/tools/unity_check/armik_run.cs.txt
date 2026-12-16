@@ -14,7 +14,7 @@ namespace UnityEngine {
   public class Camera : Behaviour { public static Camera main; public Vector3 ScreenToWorldPoint(Vector3 v){return v;} }
   public enum KeyCode { None, R }
   public static class Input { public static Vector3 mousePosition; public static bool GetMouseButtonDown(int i){return false;} public static bool GetMouseButtonUp(int i){return false;} public static bool GetKeyDown(KeyCode k){return false;} }
-  public static class Time { public static float deltaTime=1f/60f; }
+  public static class Time { public static float deltaTime=1f/60f; public static int frameCount; }
   public static class Debug { public static void LogWarning(object o, Object c){} }
   public class PropertyAttribute : Attribute {}
   public class HeaderAttribute : Attribute { public HeaderAttribute(string s){} }
@@ -37,13 +37,13 @@ public class LDForearm : UnityEngine.MonoBehaviour {}
 namespace UnityEngine { public struct Rect { public Rect(float a,float b,float c,float d){} } public static class GUI { public static void Label(Rect r,string s){} } }
 
 namespace ArmIKRun { using UnityEngine;
-// 入力: 1行目 s.x s.y e.x e.y w.x w.y、以後 1行1フレーム "t.x t.y dt" か "reset"。出力: e.x e.y w.x w.y 向き
+// 入力: 1行目 s.x s.y e.x e.y w.x w.y、以後 1行1フレーム "t.x t.y dt" か "reset"。出力: e.x e.y w.x w.y 肘の曲げ(度)
 class P { static void Main(string[] a){
   var ci=CultureInfo.InvariantCulture; var L=File.ReadAllLines(a[0]); var o=new StreamWriter(a[1]);
   var h=Array.ConvertAll(L[0].Split(' '),x=>float.Parse(x,ci));
   var ik=new LDArmIK(); ik.SetupCanon(new Vector2(h[0],h[1]),new Vector2(h[2],h[3]),new Vector2(h[4],h[5]));
   for(int i=1;i<L.Length;i++){ if(L[i]=="reset"){ik.ResetPose(); o.WriteLine("reset"); continue;}
     var f=Array.ConvertAll(L[i].Split(' '),x=>float.Parse(x,ci)); ik.SolveCanon(new Vector2(f[0],f[1]),f[2]);
-    ik.CanonJoints(out var e,out var w); o.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4}",e.x,e.y,w.x,w.y,ik.BendSign)); }
+    ik.CanonJoints(out var e,out var w); o.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4}",e.x,e.y,w.x,w.y,ik.FlexDegrees)); }
   o.Close(); } }
 }
