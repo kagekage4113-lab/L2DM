@@ -1,0 +1,40 @@
+LD POSE 0 original original flex -9.6 -9.3 Normal
+LD POSE 8 original original flex -9.6 -9.3 Normal
+LD POSE 16 original original flex -9.6 -9.3 Normal
+LD POSE 24 original original flex -9.6 -9.3 Smile
+LD POSE 32 original original flex -9.6 -9.3 Smile
+LD POSE 40 original original flex -9.6 -9.3 Smile
+LD POSE 48 original original flex -9.6 -9.3 Smile
+LD POSE 56 original original flex 47.5 43.2 Smile
+LD POSE 64 original original flex 95.0 85.6 Smile
+LD POSE 72 original original flex 120.7 108.7 Smile
+LD POSE 80 rest rest flex 124.1 113.8 Smile
+LD POSE 88 rest rest flex 124.0 114.0 Angry
+LD POSE 96 rest rest flex 124.0 114.0 Angry
+LD POSE 104 rest rest flex 124.0 114.0 Angry
+LD POSE 112 rest rest flex 124.0 114.0 Angry
+LD POSE 120 rest rest flex 124.3 113.9 Angry
+LD POSE 128 original original flex 120.3 108.3 Angry
+LD POSE 136 original original flex 93.5 84.2 Smile
+LD POSE 144 original original flex 47.0 42.8 Smile
+LD POSE 152 open open flex -9.6 -9.3 WinkL
+LD POSE 160 open open flex -9.6 -9.3 WinkL
+LD POSE 168 open open flex -9.6 -9.3 WinkL
+LD POSE 176 open open flex -9.6 -9.3 WinkL
+LD POSE 184 open open flex -9.6 -9.3 Normal
+LD POSE 192 original original flex -9.6 -9.3 Normal
+LD RESET Arm_L 0.0000px
+LD RESET Arm_R 0.0000px
+LD POSE 200 original original flex -9.6 -9.3 Normal
+LD POSE 208 original original flex -9.6 -9.3 Normal
+LD POSE 216 default default flex -9.6 -9.3 Normal
+LD POSE 224 open open flex -9.6 -9.3 Normal
+LD POSE 232 fist fist flex -9.6 -9.3 Normal
+LD POSE 240 point point flex -9.6 -9.3 Normal
+LD POSE 248 present present flex -9.6 -9.3 Normal
+LD POSE 256 rest rest flex -9.6 -9.3 Normal
+LD POSE 264 think think flex -9.6 -9.3 Normal
+LD POSE 265 think think flex -9.6 -9.3 Normal
+LD RESET Arm_L 0.0000px
+LD RESET Arm_R 0.0000px
+LD CHECK recording complete

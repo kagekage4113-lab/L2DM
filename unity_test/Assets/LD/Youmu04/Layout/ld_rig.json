@@ -1,0 +1,146 @@
+{
+ "hair": [
+  {
+   "name": "hair_back_R",
+   "pivot": [
+    927.438346727899,
+    520.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 1.9
+  },
+  {
+   "name": "hair_back_L",
+   "pivot": [
+    760.5112587670727,
+    520.0
+   ],
+   "amb": 1.2,
+   "grav": 0.4,
+   "inertia": 0.03,
+   "phase": 0.3
+  },
+  {
+   "name": "hair_front_1",
+   "pivot": [
+    760.2849256900213,
+    361.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 0.4
+  },
+  {
+   "name": "hair_front_2",
+   "pivot": [
+    859.6178179470626,
+    361.0
+   ],
+   "amb": 2.0,
+   "grav": 0.1,
+   "inertia": 0.06,
+   "phase": 1.65
+  },
+  {
+   "name": "hair_front_3",
+   "pivot": [
+    963.7370255615801,
+    361.0
+   ],
+   "amb": 2.6,
+   "grav": 0.1,
+   "inertia": 0.075,
+   "phase": 2.9
+  }
+ ],
+ "ears": [],
+ "chest": {
+  "L": [
+   818.5,
+   833.0
+  ],
+  "R": [
+   906.5,
+   833.0
+  ],
+  "armL": [
+   738.75,
+   901.75
+  ],
+  "armR": [
+   986.25,
+   901.75
+  ],
+  "note": "推定。Sceneで動かして合わせる"
+ },
+ "canvas": [
+  1728,
+  2304
+ ],
+ "shadows": [
+  {
+   "name": "shadow_skirt",
+   "caster": "sway_skirt",
+   "receiver": "body",
+   "kind": "skirt"
+  },
+  {
+   "name": "shadow_chin",
+   "caster": "face_base",
+   "receiver": "neck",
+   "kind": "chin"
+  },
+  {
+   "name": "shadow_hair_front_1",
+   "caster": "hair_front_1",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_2",
+   "caster": "hair_front_2",
+   "receiver": "face_base",
+   "kind": "hair"
+  },
+  {
+   "name": "shadow_hair_front_3",
+   "caster": "hair_front_3",
+   "receiver": "face_base",
+   "kind": "hair"
+  }
+ ],
+ "pivots": {
+  "body": [
+   865.5,
+   1014.6
+  ],
+  "neck": [
+   865.5,
+   602.24
+  ],
+  "head": [
+   865.5,
+   570.38
+  ],
+  "face": [
+   865.5,
+   405.0
+  ]
+ },
+ "sway": [
+  {
+   "name": "sway_skirt",
+   "anchor": [
+    864.0,
+    1027.12
+   ],
+   "length": 626,
+   "kind": "skirt",
+   "amp": 2.5
+  }
+ ],
+ "elbows": []
+}

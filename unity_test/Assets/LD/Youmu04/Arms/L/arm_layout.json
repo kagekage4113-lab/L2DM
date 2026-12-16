@@ -1,0 +1,105 @@
+{
+  "width": 1728,
+  "height": 2304,
+  "centerX": 864.0,
+  "pixelsPerUnit": 100,
+  "shoulder": {
+    "x": 729.223993002687,
+    "y": 682.8159227489436
+  },
+  "elbow": {
+    "x": 669.623993002687,
+    "y": 926.8159227489436
+  },
+  "wrist": {
+    "x": 565.7507800328973,
+    "y": 1168.0927245868338
+  },
+  "handCenter": {
+    "x": 537.461618058578,
+    "y": 1227.4633982485664
+  },
+  "armTopLeft": {
+    "x": 544.123993002687,
+    "y": 626.8159227489436
+  },
+  "armTexture": "arm.png",
+  "hands": [
+    {
+      "name": "original",
+      "file": "original.png",
+      "x": 448.0,
+      "y": 1143.0,
+      "w": 146,
+      "h": 191,
+      "order": 0
+    },
+    {
+      "name": "default",
+      "file": "default.png",
+      "x": 455.0,
+      "y": 1144.0,
+      "w": 139,
+      "h": 185,
+      "order": 0
+    },
+    {
+      "name": "open",
+      "file": "open.png",
+      "x": 462.0,
+      "y": 1144.0,
+      "w": 132,
+      "h": 173,
+      "order": 0
+    },
+    {
+      "name": "fist",
+      "file": "fist.png",
+      "x": 487.0,
+      "y": 1144.0,
+      "w": 108,
+      "h": 132,
+      "order": 0
+    },
+    {
+      "name": "point",
+      "file": "point.png",
+      "x": 464.0,
+      "y": 1144.0,
+      "w": 130,
+      "h": 156,
+      "order": 0
+    },
+    {
+      "name": "present",
+      "file": "present.png",
+      "x": 469.0,
+      "y": 1144.0,
+      "w": 125,
+      "h": 172,
+      "order": 0
+    },
+    {
+      "name": "rest",
+      "file": "rest.png",
+      "x": 491.0,
+      "y": 1144.0,
+      "w": 103,
+      "h": 167,
+      "order": 0
+    },
+    {
+      "name": "think",
+      "file": "think.png",
+      "x": 499.0,
+      "y": 1143.0,
+      "w": 94,
+      "h": 153,
+      "order": 0
+    }
+  ],
+  "handNormal": "original",
+  "handCrossed": "rest",
+  "mesh": true,
+  "parts": []
+}

@@ -1,0 +1,5 @@
+LD CHECK Assets/LD/Youmu04/Arms/L vertices=5440 wrist=(-2.98, -0.16, 0.00)
+LD CHECK Assets/LD/Youmu04/Arms/R vertices=5449 wrist=(2.98, -0.16, 0.00)
+LD SWEEP Arm_L bad=0/4350 min=0.0109386
+LD SWEEP Arm_R bad=0/4350 min=0.1505482
+LD CHECK Succeeded errors=0

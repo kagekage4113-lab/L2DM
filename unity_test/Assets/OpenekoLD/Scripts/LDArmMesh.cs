@@ -46,6 +46,13 @@ public sealed class LDArmMesh : MonoBehaviour
     [Tooltip("手を腕の絵に含めている時はオン(手首の支点で袖口と手を曲げる)。手を別の絵(LDHandSwitch)にした時はオフ(袖口は前腕と一緒に動き、手だけが手首で回る)。")]
     [LDLabel("手首で袖口も曲げる")] public bool wristBendsSleeve = true;
 
+    [Header("肘の補正（半袖・素肌）")]
+    [Range(0,1)] public float contour;
+    [Range(0,1)] public float tension=.35f;
+    [Range(-1,1)] public float twist;
+    [Range(0,1)] public float shade=.8f;
+    LDElbowProfile profile;
+    Vector4 lastSettings;
     Mesh mesh;
     float[] x0, y0, ws, we, ww, px, py;   // 頂点(y 下向きの座標)と重み
     Vector3[] verts;
@@ -95,6 +102,12 @@ public sealed class LDArmMesh : MonoBehaviour
         we = LDArmMeshMath.Weights(x0, y0, ex, ey, sx - ex, sy - ey, wx - ex, wy - ey, cone, reach, fade);
         ww = wristBendsSleeve ? LDArmMeshMath.Weights(x0, y0, wx, wy, ex - wx, ey - wy, hx - wx, hy - wy, cone, reach, fade) : new float[n];
         tris = LDArmMeshMath.SortForDraw(tris, we, ww);
+        int row=Mathf.Clamp(Mathf.RoundToInt((ey+topLeft.y)*ppu),0,h-1);
+        int col=Mathf.Clamp(Mathf.RoundToInt((ex-topLeft.x)*ppu),0,w-1);
+        int left=col, right=col;
+        while(left>0 && alpha[row*w+left-1]>=128)left--;
+        while(right<w-1 && alpha[row*w+right+1]>=128)right++;
+        profile=new LDElbowProfile(x0,y0,we,new Vector2(sx,sy),new Vector2(ex,ey),new Vector2(wx,wy),(right-left+1)*.5f/ppu);
 
         if (mesh == null) { mesh = new Mesh(); mesh.name = "LD 腕の網目"; mesh.hideFlags = HideFlags.DontSave; mesh.MarkDynamic(); }
         mesh.Clear();
@@ -129,12 +142,34 @@ public sealed class LDArmMesh : MonoBehaviour
         if (!built) return;
         // y を下向きにそろえた座標では回る向きが逆になる
         float u = -DeltaZ(restS, shoulder.localRotation), f = -DeltaZ(restE, elbow.localRotation), h = -DeltaZ(restW, wrist.localRotation);
-        if (u == lastU && f == lastF && h == lastH) return;
+        var settings=new Vector4(contour,tension,twist,shade);
+        if (u == lastU && f == lastF && h == lastH && settings.Equals(lastSettings)) return;
+        lastSettings=settings;
         lastU = u; lastF = f; lastH = h;
-        LDArmMeshMath.Deform(x0, y0, ws, we, ww, sx, sy, ex, ey, wx, wy, u, f, h, px, py);
+        EvaluatePose(u,f,h);
+        mesh.colors32=profile.Colors;
         for (int i = 0; i < px.Length; i++) verts[i] = new Vector3(px[i], -py[i], 0f);
         mesh.vertices = verts; mesh.RecalculateBounds();
     }
+    void EvaluatePose(float u,float f,float h){
+        profile.Evaluate(x0,y0,we,f,contour,tension,twist,shade);
+        profile.Apply(ws,ww,new Vector2(sx,sy),new Vector2(ex,ey),new Vector2(wx,wy),u,f,h,px,py);
+    }
+#if UNITY_EDITOR
+    public int CheckTriangles(int[] triangles,float u,float f,out float min){
+        EvaluatePose(u,f,0);
+        int bad=0;min=float.PositiveInfinity;
+        for(int i=0;i<triangles.Length;i+=3){
+            int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+            float area=(px[b]-px[a])*(py[c]-py[a])-(px[c]-px[a])*(py[b]-py[a]);
+            float orig=(x0[b]-x0[a])*(y0[c]-y0[a])-(x0[c]-x0[a])*(y0[b]-y0[a]);
+            float ratio=area/orig;
+            if(!(ratio>0))bad++;
+            if(ratio<min)min=ratio;
+        }
+        return bad;
+    }
+#endif
 
     void OnDestroy() { if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); } }
 }

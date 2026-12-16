@@ -131,7 +131,7 @@ public static class LDArmIKSetup
         Debug.Log("LD 腕IK: " + scenePath + " を作りました(" + (useMesh ? "網目の腕" : "部品の絵の腕") + ")。再生して手をドラッグ、R キーで基準姿勢に戻ります。肩・肘・手首の支点は Arm_L の子で動かせます。");
     }
 
-    static LDArmIK BuildArm(Transform root, string name, string folder, Layout lay, System.Func<float, float, Vector3> U, float cx, float mirror, Texture2D armTex, Material meshMat, int meshOrder)
+    public static LDArmIK BuildArm(Transform root, string name, string folder, Layout lay, System.Func<float, float, Vector3> U, float cx, float mirror, Texture2D armTex, Material meshMat, int meshOrder)
     {
         // 腕の親は体の中心線に置く。反対側は x の大きさを -1 にするだけで、同じ絵と同じリグを使う。
         var arm = new GameObject(name).transform;
