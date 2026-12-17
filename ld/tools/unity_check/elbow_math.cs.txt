@@ -31,5 +31,8 @@ public static class Mathf {
   public static float SmoothStep(float from,float to,float t){t=Clamp01(t); t=-2f*t*t*t+3f*t*t; return to*t+from*(1f-t);}
   public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);
   public static int RoundToInt(float f)=>(int)Math.Round(f);
+  public static int FloorToInt(float f)=>(int)Math.Floor(f);
+  public static float Cos(float f)=>(float)Math.Cos(f); public static float Sin(float f)=>(float)Math.Sin(f);
+  public static int Min(int a,int b)=>a<b?a:b; public static int Max(int a,int b)=>a>b?a:b;
 }
 }

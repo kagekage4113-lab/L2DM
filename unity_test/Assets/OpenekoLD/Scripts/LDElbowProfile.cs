@@ -19,6 +19,14 @@ public sealed class LDElbowProfile
     readonly Vector2 outDir;
     readonly Color32[] colors;
     readonly float[] detail, baseR, baseG, baseB;
+    // 太さを保つ: 頂点ごとの所属(0 上腕・1 前腕・-1 使わない)、肘からの距離と横の位置(半径の倍)、帯ごとの元の太さ
+    readonly int[] seg; readonly float[] segT, segD; readonly float[] restWidth;
+    readonly float thickRadius, thickMax0, thickMax1; readonly Vector2 restUpper, restFore; readonly float innerSign0, innerSign1;
+    float kThick;
+    readonly float[] bandLo=new float[2*Bands], bandHi=new float[2*Bands], bandG=new float[2*Bands], bandC=new float[2*Bands];
+    // 太さを保つの形: 帯の幅(半径の倍)と数、ThickFrom〜ThickTo(肘からの距離)で効き始める(肘のしわの所は内側が縮むので保たない)、
+    //   ThickGrow: 太らせる上限(元の太さより太くはしない)、ThickEnd: 腕の長さに対してどこまで見るか
+    const float BandW=.25f, ThickFrom=0f, ThickTo=1f, ThickGrow=.5f, ThickEnd=.8f; const int Bands=24, ThickSmooth=4;
     public Color32[] Colors => colors;
     // 影の色: 絵の色 c に対して 1 - 強さ×Clamp01(ShadeGain×(ShadeFloor + 1 - c))。肌の色では今までの赤みのある影とほぼ同じになる。
     const float ShadeGain = 1.5f, ShadeFloor = .03f;
@@ -50,6 +58,25 @@ public sealed class LDElbowProfile
         // 上腕の内側(肘が曲がってくる側)の向き
         Vector2 nin=new Vector2(-upper.y,upper.x); if(Vector2.Dot(nin,-outDir)<0) nin=-nin;
         float reachUp=Mathf.Clamp(.45f*a/radius,1.2f,PullReach);
+        // 太さを保つための帯(上腕と前腕、肘から .25 半径ごと)
+        seg=new int[n];segT=new float[n];segD=new float[n];restWidth=new float[2*Bands];
+        thickRadius=radius; restUpper=-upper; restFore=fore;
+        // 内側(曲げた時に上腕と前腕が向き合う側)が、帯の横の位置で + と - のどちらか
+        {Vector2 inn=new Vector2(-upper.y,upper.x); if(Vector2.Dot(inn,-outDir)<0) inn=-inn;
+         innerSign0=Mathf.Sign(-upper.x*inn.y+upper.y*inn.x); innerSign1=Mathf.Sign(fore.x*inn.y-fore.y*inn.x);}
+        thickMax0=Mathf.Min(Bands*BandW,ThickEnd*a/radius); thickMax1=Mathf.Min(Bands*BandW,ThickEnd*b/radius);
+        for(int k=0;k<2*Bands;k++){bandLo[k]=float.PositiveInfinity;bandHi[k]=float.NegativeInfinity;}
+        for(int i=0;i<n;i++){
+            var p=new Vector2(x[i],y[i])-e;
+            float tu0=Vector2.Dot(p,-upper), tf0=Vector2.Dot(p,fore);
+            int sg=tu0>=tf0?0:1; Vector2 ax=sg==0?-upper:fore;
+            float tt=Vector2.Dot(p,ax)/radius, dd=(ax.x*p.y-ax.y*p.x)/radius;
+            int bi=Mathf.FloorToInt(tt/BandW);
+            if(tt<0||bi>=Bands||tt>(sg==0?thickMax0:thickMax1)){seg[i]=-1;continue;}
+            seg[i]=sg;segT[i]=tt;segD[i]=dd; int k2=sg*Bands+bi;
+            bandLo[k2]=Mathf.Min(bandLo[k2],dd);bandHi[k2]=Mathf.Max(bandHi[k2],dd);
+        }
+        for(int k=0;k<2*Bands;k++) restWidth[k]=bandHi[k]>bandLo[k]?bandHi[k]-bandLo[k]:0f;
         for(int i=0;i<n;i++){
             var p=new Vector2(x[i],y[i])-e;
             float r=p.magnitude/radius,t=Vector2.Dot(p,axis)/radius,d=Vector2.Dot(p,outDir)/radius;
@@ -87,6 +114,9 @@ public sealed class LDElbowProfile
     public void Evaluate(float[] x,float[] y,float[] we,float f,float strength,float outline,float tension,float twist,float shade,float ornament)
         =>Evaluate(x,y,we,f,strength,outline,tension,twist,shade,ornament,0f);
     public void Evaluate(float[] x,float[] y,float[] we,float f,float strength,float outline,float tension,float twist,float shade,float ornament,float pull)
+        =>Evaluate(x,y,we,f,strength,outline,tension,twist,shade,ornament,pull,0f);
+    // thick: 太さを保つ(0 で今まで通り、1 で曲げた時に細くなった所を元の太さまで戻す)。外側の形が 0 なら効かない
+    public void Evaluate(float[] x,float[] y,float[] we,float f,float strength,float outline,float tension,float twist,float shade,float ornament,float pull,float thick)
     {
         float angle=restAngle-f*Mathf.Rad2Deg;
         float k=Mathf.Clamp01(strength)*Ramp(0,106,angle)*Ramp(0,20,-f*Mathf.Rad2Deg);
@@ -94,6 +124,7 @@ public sealed class LDElbowProfile
         // At full compression avoid pushing the two sides of the crease through each other.
         float room=1-.82f*Ramp(104,135,angle);
         float kp=k*Mathf.Clamp01(pull)*(1-.35f*Ramp(110,135,angle));
+        kThick=k*Mathf.Clamp01(outline)*Mathf.Clamp01(thick);
         for(int i=0;i<x.Length;i++){
             Sample v=samples[i];
             float keep=detail==null?1f:Mathf.Lerp(1f,Mathf.Clamp01(ornament),detail[i]);
@@ -114,6 +145,41 @@ public sealed class LDElbowProfile
         =>Evaluate(x,y,we,f,strength,1f,tension,twist,shade,1f);
     public void Apply(float[] ws,float[] ww,Vector2 s,Vector2 e,Vector2 w,float u,float f,float h,float[] px,float[] py){
         LDArmMeshMath.Deform(posedX,posedY,ws,blend,ww,s.x,s.y,e.x,e.y,w.x,w.y,u,f,h,px,py);
+        if(kThick>0f) KeepThickness(s,e,u,f,px,py);
+    }
+
+    // 曲げた後の上腕・前腕を、帯ごとに元の太さと比べ、細くなった所を外側へ広げて戻す(内側の縁・長さ・角度・肩と手首は変えない)
+    void KeepThickness(Vector2 s,Vector2 e,float u,float f,float[] px,float[] py){
+        float cu=Mathf.Cos(u),su=Mathf.Sin(u),cf=Mathf.Cos(u+f),sf=Mathf.Sin(u+f);
+        var de=e-s; var E=s+new Vector2(cu*de.x-su*de.y,su*de.x+cu*de.y);
+        var A0=new Vector2(cu*restUpper.x-su*restUpper.y,su*restUpper.x+cu*restUpper.y);
+        var A1=new Vector2(cf*restFore.x-sf*restFore.y,sf*restFore.x+cf*restFore.y);
+        for(int k=0;k<2*Bands;k++){bandLo[k]=float.PositiveInfinity;bandHi[k]=float.NegativeInfinity;}
+        int n=px.Length; float inv=1f/thickRadius;
+        for(int i=0;i<n;i++){ int sg=seg[i]; if(sg<0) continue;
+            var ax=sg==0?A0:A1; float dx=px[i]-E.x,dy=py[i]-E.y; float dd=(ax.x*dy-ax.y*dx)*inv;
+            int k=sg*Bands+Mathf.Min(Bands-1,Mathf.FloorToInt(segT[i]/BandW));
+            if(dd<bandLo[k])bandLo[k]=dd; if(dd>bandHi[k])bandHi[k]=dd; }
+        for(int k=0;k<2*Bands;k++){
+            float w1=bandHi[k]-bandLo[k];
+            bandG[k]=(restWidth[k]>0f&&w1>1e-4f)?Mathf.Clamp(restWidth[k]/w1,1f,1f+ThickGrow):1f;
+            // 内側の縁を動かさず、外側へ広げる(内側は向き合う腕とぶつかるので)
+            bandC[k]=w1>0f?((k<Bands?innerSign0:innerSign1)>0f?bandHi[k]:bandLo[k]):0f; }
+        for(int i=0;i<n;i++){ int sg=seg[i]; if(sg<0) continue;
+            float t=segT[i], end=sg==0?thickMax0:thickMax1;
+            float wgt=kThick*Ramp(ThickFrom,ThickTo,t)*(1-Ramp(.75f*end,end,t)); if(wgt<=0f) continue;
+            // 隣の帯となめらかにつなぐ
+            float fb=t/BandW-.5f; int b0=Mathf.Clamp(Mathf.FloorToInt(fb),0,Bands-1), b1=Mathf.Min(b0+1,Bands-1); float fr=Mathf.Clamp01(fb-b0);
+            float g=Mathf.Lerp(Smooth(sg,b0),Smooth(sg,b1),fr), c=Mathf.Lerp(bandC[sg*Bands+b0],bandC[sg*Bands+b1],fr);
+            var ax=sg==0?A0:A1; var nrm=new Vector2(-ax.y,ax.x);
+            float dx=px[i]-E.x,dy=py[i]-E.y; float dd=(ax.x*dy-ax.y*dx)*inv;
+            float move=(c+(dd-c)*(1f+wgt*(g-1f))-dd)*thickRadius;
+            px[i]+=nrm.x*move; py[i]+=nrm.y*move; }
+    }
+    float Smooth(int sg,int b){
+        // 帯ごとの差で輪郭が波打たないよう、前後 ThickSmooth 本の帯をならす(山形の重み)
+        float sum=0,wsum=0; for(int j=b-ThickSmooth;j<=b+ThickSmooth;j++){ if(j<0||j>=Bands||bandHi[sg*Bands+j]<bandLo[sg*Bands+j]) continue; float wt=ThickSmooth+1-Mathf.Abs(j-b); sum+=wt*bandG[sg*Bands+j]; wsum+=wt; }
+        return sum/wsum;
     }
 
     // 補正を付けた姿勢を px・py に作る。補正で三角形が裏返る(または潰れ切る)姿勢では、補正全体を裏返らない所まで弱める。
@@ -125,19 +191,22 @@ public sealed class LDElbowProfile
         =>Pose(x,y,we,ws,ww,tri,s,e,w,u,f,h,strength,outline,tension,twist,shade,ornament,0f,px,py);
     public float Pose(float[] x,float[] y,float[] we,float[] ws,float[] ww,int[] tri,Vector2 s,Vector2 e,Vector2 w,float u,float f,float h,
         float strength,float outline,float tension,float twist,float shade,float ornament,float pull,float[] px,float[] py)
+        =>Pose(x,y,we,ws,ww,tri,s,e,w,u,f,h,strength,outline,tension,twist,shade,ornament,pull,0f,px,py);
+    public float Pose(float[] x,float[] y,float[] we,float[] ws,float[] ww,int[] tri,Vector2 s,Vector2 e,Vector2 w,float u,float f,float h,
+        float strength,float outline,float tension,float twist,float shade,float ornament,float pull,float thick,float[] px,float[] py)
     {
-        Evaluate(x,y,we,f,strength,outline,tension,twist,shade,ornament,pull); Apply(ws,ww,s,e,w,u,f,h,px,py);
+        Evaluate(x,y,we,f,strength,outline,tension,twist,shade,ornament,pull,thick); Apply(ws,ww,s,e,w,u,f,h,px,py);
         if(tri==null||strength<=0f) return 1f;
         float m=MinRatio(x,y,tri,px,py); if(m>=MinArea) return 1f;
-        Evaluate(x,y,we,f,0f,outline,tension,twist,shade,ornament,pull); Apply(ws,ww,s,e,w,u,f,h,px,py);
+        Evaluate(x,y,we,f,0f,outline,tension,twist,shade,ornament,pull,thick); Apply(ws,ww,s,e,w,u,f,h,px,py);
         float need=Mathf.Min(MinArea,MinRatio(x,y,tri,px,py));
         float lo=0f,hi=1f;
         for(int it=0;it<7;it++){
             float mid=(lo+hi)*.5f;
-            Evaluate(x,y,we,f,strength*mid,outline,tension,twist,shade,ornament,pull); Apply(ws,ww,s,e,w,u,f,h,px,py);
+            Evaluate(x,y,we,f,strength*mid,outline,tension,twist,shade,ornament,pull,thick); Apply(ws,ww,s,e,w,u,f,h,px,py);
             if(MinRatio(x,y,tri,px,py)>=need) lo=mid; else hi=mid;
         }
-        Evaluate(x,y,we,f,strength*lo,outline,tension,twist,shade,ornament,pull); Apply(ws,ww,s,e,w,u,f,h,px,py);
+        Evaluate(x,y,we,f,strength*lo,outline,tension,twist,shade,ornament,pull,thick); Apply(ws,ww,s,e,w,u,f,h,px,py);
         return lo;
     }
     static float MinRatio(float[] x,float[] y,int[] tri,float[] px,float[] py){
