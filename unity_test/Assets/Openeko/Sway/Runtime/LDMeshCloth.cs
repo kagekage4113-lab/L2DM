@@ -142,6 +142,7 @@ namespace Openeko
         [LDLabel("つまんだ時の形へ寄せる強さ(大きいほど形が固い / 小さいほど布まかせ)", 0f, 1f)] public float liftFollow = 0.1f;
         [LDLabel("固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)", 0f, 0.5f)] public float pinFade = 0.06f;
         [LDLabel("作った直後に重さで落ち着かせる時間(秒)")] public float settleSeconds = 2f;
+        [LDLabel("それでもまだ動いている布を、止まるまで待ち足す時間の上限(秒)")] public float settleMoreSeconds = 4f;
 
         [Header("後ろの布(体を囲むスカートの、脚の奥の側)")]
         [LDLabel("前の布(この布が脚の奥の後ろの布のとき。横の端をこの布の動きに合わせる。空 = ふつうの布)")] public LDMeshCloth frontCloth;
@@ -152,6 +153,7 @@ namespace Openeko
         [LDLabel("つなぎを直すくり返し回数")] public int iterations = 6;
         [LDLabel("直しの強め(1〜1.9)", 1f, 1.9f)] public float relax = 1.5f;
         [LDLabel("点の速さの上限(暴れ防止)")] public float maxSpeed = 40f;
+        [LDLabel("大きい絵の基準(px。絵の長い辺がこれより大きいと、重さ・風・速さを絵の大きさに合わせて強める。0 = 合わせない。変えたら Play し直す)")] public float sizeReferencePx = 500f;
         [LDLabel("網をシーンビューに出す")] public bool showMesh = false;
 
         [NonSerialized] public string status = "";
@@ -175,6 +177,8 @@ namespace Openeko
         int[] baseTris, drawTris; float[] triKey; int[] triOrder; int[] lastOrder;
         Vector2[] acc; float[] cnt; Vector2[] gAcc;
         float quietTime, time, lengthWorld;
+        float sizeScale = 1f;   // 大きい絵ほど 1 より大きい(重さ・風・速さの上限・止まったとみなす速さに掛ける)
+        float lastSpeed;        // 直前の Step で、いちばん速く動いた点の速さ(落ち着くまで待つのに使う)
         int grab = -1; Vector2 grabXY, grabStart; Vector2[] grabBase; float[] grabW;
         int[] tieIdx; float[] tieW; int steppedFrame = -1;
         Matrix4x4 prevL2W;
@@ -201,6 +205,13 @@ namespace Openeko
 
         public void Rebuild() { Teardown(); Build(); }
 
+        /// <summary>絵の長い辺(px)が基準より大きいときの倍率(基準以下は 1)。</summary>
+        public static float SizeScale(float w, float h, float referencePx)
+        {
+            if (referencePx <= 0f) return 1f;
+            return Mathf.Max(1f, Mathf.Max(w, h) / referencePx);
+        }
+
         // ------------------------------------------------------------ 作る
         void Build()
         {
@@ -217,6 +228,9 @@ namespace Openeko
             builtSprite = sr.sprite; builtFlipX = sr.flipX; builtFlipY = sr.flipY;
             Sprite sp = sr.sprite;
             float W = sp.rect.width, H = sp.rect.height;
+            // 大きく描いた布ほどローカル単位で長い。重さ・速さをそのままにすると止まりきらず描いた形へ戻れないので、
+            // 基準より大きい絵だけ長さを含む値を倍にする(Python の meshcloth.size_scale と同じ)
+            sizeScale = SizeScale(W, H, sizeReferencePx);
             int C = sm.cols, R = sm.rows;
             n = sm.rest.Length;
             rest = new Vector2[n]; img = new Vector2[n]; xn = new float[n];
@@ -318,6 +332,9 @@ namespace Openeko
             settling = true;
             int frames = Mathf.RoundToInt(Mathf.Max(0f, settleSeconds) * 60f);
             for (int f = 0; f < frames; f++) Step(1f / 60f, false, Matrix4x4.identity, new Vector2(0f, -1f));
+            // まだ動いている布だけ、止まるまで待ち足す(落ち着ききらない形を描いた形にすると、戻すばねと重さが引き合って止まらない)
+            int more = Mathf.RoundToInt(Mathf.Max(0f, settleMoreSeconds) * 60f);
+            for (int f = 0; f < more && lastSpeed > quietSpeed * sizeScale; f++) Step(1f / 60f, false, Matrix4x4.identity, new Vector2(0f, -1f));
             settling = false;
             home = (Vector2[])p.Clone();
             ResetShape();
@@ -780,7 +797,7 @@ namespace Openeko
             }
             int S = Mathf.Max(1, substeps);
             float h = dt / S;
-            Vector2 g0 = gdir * gravity;
+            Vector2 g0 = gdir * (gravity * sizeScale);
             if (windy)
             {
                 float t = time * windSpeed;
@@ -789,14 +806,14 @@ namespace Openeko
                 for (int i = 0; i < n; i++)
                 {
                     float wave = 0.5f * Mathf.Sin(2f * Mathf.PI * (1.3f * t - windWave * xn[i]));
-                    gAcc[i] = g0 + side * (wind * (baseW + wave));
+                    gAcc[i] = g0 + side * (wind * sizeScale * (baseW + wave));
                 }
             }
             else for (int i = 0; i < n; i++) gAcc[i] = g0;
             float keep = Mathf.Exp(-airDrag * h);
             float om = (restoreSeconds > 0f && !settling) ? 1f / restoreSeconds : 0f;
             float vk = 1f / (1f + 2f * restoreDamping * om * h);
-            float vmax = maxSpeed * h;
+            float vmax = maxSpeed * sizeScale * h;
             int iters = Mathf.Max(1, iterations);
             for (int s = 0; s < S; s++)
             {
@@ -823,7 +840,8 @@ namespace Openeko
             for (int i = 0; i < n; i++)
                 speed = Mathf.Max(speed, Mathf.Max(Mathf.Abs(p[i].x - q[i].x), Mathf.Abs(p[i].y - q[i].y)));
             speed /= h;
-            bool moving = windy || moved || grab >= 0 || speed > quietSpeed;
+            lastSpeed = speed;
+            bool moving = windy || moved || grab >= 0 || speed > quietSpeed * sizeScale;
             quietTime = moving ? 0f : quietTime + dt;
         }
 

@@ -159,23 +159,28 @@ def measure(cl, g, seg):
     sway = body_sway(cl, SWAY_SHARE * cl.sm.w / cl.sm.ppu)
     far = max(abs(cl.rest[v, 0] - cl.rest[g, 0]) for v in ends)
     narrow = far < cl.s.grab_radius * cl.sm.w / cl.sm.ppu      # 裾の端まで、一緒に上がる横の広さに入る
-    return dict(narrow=narrow, lift=lift, drift=drift, pinch=pch, lift_center=lc, lift_side=ls, side_ratio=ls / max(1e-6, lc), sway=sway)
+    return dict(narrow=narrow, lift=lift, drift=drift, pinch=pch, lift_center=lc, lift_side=ls, side_ratio=ls / max(1e-6, lc), sway=sway,
+                k=getattr(cl, 'size_scale', 1.0))
 
 
 def check(m):
-    """measure() の結果を、Unity で触ったときに困らないかの試験にかける。[(名前, 合否, 詳細)]"""
+    """measure() の結果を、Unity で触ったときに困らないかの試験にかける。[(名前, 合否, 詳細)]
+    px の境目は基準の大きさの絵のもの。大きい絵(meshcloth.size_scale が 1 より大きい)は同じ割合だけ境目も広げる
+    (大きい布は同じ形で大きく動くので、同じ見え方なら px のずれも大きい)。"""
     s, p, h = m['sway'], m['pinch'], m['pinch']['hist']
-    back = int(np.argmax(np.abs(h) < 2)) if (np.abs(h) < 2).any() else -1
+    k = float(m.get('k', 1.0))
+    back = int(np.argmax(np.abs(h) < 2 * k)) if (np.abs(h) < 2 * k).any() else -1
+    big = '' if k <= 1.0 else f'(大きい絵: 境目 ×{k:.2f})'
     return [
-        ('止まっているとき描いた形からずれない', m['drift'] < 0.5, f"{m['drift']:.2f} px"),
+        ('止まっているとき描いた形からずれない', m['drift'] < 0.5 * k, f"{m['drift']:.2f} px" + big),
         ('体を動かすと固定点は体と一緒・裾は遅れてついてきて戻る',
-         s['pinned_px'] < 0.01 and s['peak_px'] >= 2 and s['stretch'] < 0.08 and s['end_px'] < 1.0,
-         f"遅れ {s['peak_px']:.1f} px、伸び {s['stretch']*100:.1f}%、戻り {s['end_px']:.2f} px"),
-        ('つまんだ点が指についてくる', p['grab_err'] < 1.0, f"{p['grab_err']:.2f} px"),
+         s['pinned_px'] < 0.01 * k and s['peak_px'] >= 2 * k and s['stretch'] < 0.08 and s['end_px'] < 1.0 * k,
+         f"遅れ {s['peak_px']:.1f} px、伸び {s['stretch']*100:.1f}%、戻り {s['end_px']:.2f} px" + big),
+        ('つまんだ点が指についてくる', p['grab_err'] < 1.0 * k, f"{p['grab_err']:.2f} px" + big),
         ('つまんだ所がいちばん上がる', m['narrow'] or m['side_ratio'] < 0.9, f"端 / 真ん中 {m['side_ratio']:.2f}"),
         ('持ち上げても伸びない', p['stretch'] < 0.08, f"{p['stretch']*100:.1f}%"),
-        ('離してもプリンのように揺れない', h.min() > -2 and crossings(h) == 0 and 0 <= back <= FPS,
-         f"沈み {h.min():.1f} px、行き来 {crossings(h)} 回"),
+        ('離してもプリンのように揺れない', h.min() > -2 * k and crossings(h, 1.0 * k) == 0 and 0 <= back <= FPS,
+         f"沈み {h.min():.1f} px、行き来 {crossings(h, 1.0 * k)} 回" + big),
     ]
 
 
@@ -222,16 +227,19 @@ def tie_run(front, back, tie, fg, lift, sway_local):
         s_stretch = max(s_stretch, back.stretch_max())
         ok &= bool(np.isfinite(back.p).all())
     end_sway = float(px(back, np.abs(back.shown() - back.rest).max()))
-    return dict(drift=drift, stretch=stretch, end_lift=end_lift, sway_stretch=s_stretch, end_sway=end_sway, finite=ok)
+    return dict(drift=drift, stretch=stretch, end_lift=end_lift, sway_stretch=s_stretch, end_sway=end_sway, finite=ok,
+                k=getattr(back, 'size_scale', 1.0))
 
 
 def tie_check(r):
+    k = float(r.get('k', 1.0))            # 大きい絵は px の境目を同じ割合だけ広げる(check と同じ)
+    big = '' if k <= 1.0 else f'(大きい絵: 境目 ×{k:.2f})'
     return [
-        ('後ろの布: 止まっているとき描いた形からずれない', r['drift'] < 0.5, f"{r['drift']:.2f} px"),
+        ('後ろの布: 止まっているとき描いた形からずれない', r['drift'] < 0.5 * k, f"{r['drift']:.2f} px" + big),
         ('後ろの布: 前の裾を持ち上げても伸びない', r['stretch'] < 0.08, f"{r['stretch']*100:.1f}%"),
         ('後ろの布: 体を動かしても伸びない', r['sway_stretch'] < 0.08, f"{r['sway_stretch']*100:.1f}%"),
-        ('後ろの布: 離す・止めると元の形へ戻る', r['finite'] and r['end_lift'] < 1.0 and r['end_sway'] < 1.0,
-         f"{r['end_lift']:.2f} px / {r['end_sway']:.2f} px"),
+        ('後ろの布: 離す・止めると元の形へ戻る', r['finite'] and r['end_lift'] < 1.0 * k and r['end_sway'] < 1.0 * k,
+         f"{r['end_lift']:.2f} px / {r['end_sway']:.2f} px" + big),
     ]
 
 

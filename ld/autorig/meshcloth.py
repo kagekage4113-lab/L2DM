@@ -45,6 +45,7 @@ class Settings:
         self.lift_follow = 0.1        # つまんだ時の形へ寄せる強さ(1 回の計算ごと。大きいほど形が固く、小さいほど布まかせ)
         self.pin_fade = 0.06          # 固定線の下で、固定から自由へなじませる幅(絵の高さに対する割合)
         self.settle_seconds = 2.0     # 作った直後に、重さで落ち着かせる時間(秒)。落ち着いた形を「描いた形」として見せる
+        self.settle_more_seconds = 4.0  # それでもまだ動いている布は、止まるまで(止まったとみなす速さより遅くなるまで)この秒数まで待ち足す
         self.substeps = 10            # 1 フレームを何回に分けて計算するか
         self.iterations = 6           # つなぎを直すくり返し回数
         self.relax = 1.5              # 直しの強め(1〜1.9。大きいほど早く伸びが消える)
@@ -54,6 +55,15 @@ class Settings:
         self.snap_seconds = 0.4       # 止まった後、描いた形へすべるように戻る速さ(秒。計算の小さな行き詰まりを残さない)
         self.alpha_threshold = 0.1    # 不透明とみなす境目
         self.min_part_share = 0.02    # これより小さい絵のかたまり(全体の画素に対する割合)は、かたまりとして数えない
+        self.size_reference_px = 500.0  # 大きい絵の基準(px)。絵の長い辺がこれより大きいと、重さ・風・速さを絵の大きさに合わせて強める
+                                        # (大きく描いた布も、基準の大きさの布と同じ形で動く)。0 = 合わせない
+
+
+def size_scale(w, h, reference_px):
+    """絵の長い辺(px)が基準より大きいときの倍率(基準以下は 1)。Unity の LDMeshCloth.SizeScale と同じ。"""
+    if reference_px <= 0:
+        return 1.0
+    return max(1.0, max(float(w), float(h)) / float(reference_px))
 
 
 def label_parts(mask, min_share=0.02):
@@ -94,6 +104,9 @@ class MeshCloth:
         self.s = s = settings or Settings()
         self.sm = sm
         W, H = sm.w, sm.h
+        # 大きく描いた布ほど、ローカル単位(100px = 1)で長い。重さ・速さをそのままにすると、大きい布は止まりきらず
+        # 描いた形へ戻れない。基準より大きい絵だけ、長さを含む値(重さ・風・速さの上限・止まったとみなす速さ)を倍にする
+        self.size_scale = size_scale(W, H, s.size_reference_px)
         C, R = sm.cols, sm.rows
         n = (C + 1) * (R + 1)
         self.n = n
@@ -201,12 +214,19 @@ class MeshCloth:
         # 状態
         self.grab = -1; self.grab_xy = None; self.grab_w = None
         self.quiet_time = 0.0
+        self.last_speed = 0.0
         self.time = 0.0
         self.xn = self.img[:, 0] / max(1.0, W)                  # 横の位置(0〜1。風の波に使う)
         self.home = rest.copy()
         self.p = rest.copy(); self.q = rest.copy()
         self._settling = True
         for _ in range(int(round(max(0.0, s.settle_seconds) * 60))):
+            self.step(1 / 60)
+        # まだ動いている(落ち着ききっていない)布だけ、止まるまで待ち足す。落ち着ききらない形を「描いた形」にすると、
+        # 戻すばねと重さが引き合って止まらず、描いた形からずれたままになる(後ろの布で起きた)
+        for _ in range(int(round(max(0.0, s.settle_more_seconds) * 60))):
+            if self.last_speed <= s.quiet_speed * self.size_scale:
+                break
             self.step(1 / 60)
         self._settling = False
         self.home = self.p.copy()
@@ -327,18 +347,19 @@ class MeshCloth:
             return
         S = max(1, int(s.substeps)); h = dt / S
         gd = np.array(gravity_dir, float)
-        g = gd * s.gravity
+        k = self.size_scale
+        g = gd * (s.gravity * k)
         if windy:
             # 風: 重さと直角(横)に押す。ゆっくり左右に変わる強さ + 横に流れる細かい波
             t = self.time * s.wind_speed
             base = 0.6 * math.sin(2 * math.pi * 0.21 * t) + 0.4 * math.sin(2 * math.pi * 0.53 * t + 1.1)
             wave = 0.5 * np.sin(2 * math.pi * (1.3 * t - s.wind_wave * self.xn))
             side = np.array([-gd[1], gd[0]])
-            g = g[None, :] + (s.wind * (base + wave))[:, None] * side[None, :]
+            g = g[None, :] + (s.wind * k * (base + wave))[:, None] * side[None, :]
         keep = math.exp(-s.air_drag * h)
         om = (1.0 / s.restore_seconds) if (s.restore_seconds > 0 and not self._settling) else 0.0
         vk = 1.0 / (1.0 + 2.0 * s.restore_damping * om * h)
-        vmax = s.max_speed * h
+        vmax = s.max_speed * k * h
         pin = self.pin
         for _ in range(S):
             v = (self.p - self.q) * keep
@@ -355,7 +376,8 @@ class MeshCloth:
             self.p += (self.rest - self.p) * pin[:, None]
             self.q += (self.rest - self.q) * pin[:, None]
         sp = float(np.abs(self.p - self.q).max()) / h
-        moving = windy or delta is not None or self.grab >= 0 or sp > s.quiet_speed
+        self.last_speed = sp
+        moving = windy or delta is not None or self.grab >= 0 or sp > s.quiet_speed * k
         self.quiet_time = 0.0 if moving else self.quiet_time + dt
 
     # ---- ほかの絵(落ち影・裏地)を布の動きに合わせる(Unity の LDMeshCloth.DisplacementAt と同じ)
