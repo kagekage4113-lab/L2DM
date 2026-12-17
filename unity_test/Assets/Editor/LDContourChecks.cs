@@ -6,12 +6,18 @@ using System.Globalization;
 // 裏返った三角形と面積の比の最小を sweep.csv に書く。深い曲げは肘側への引き込み 0・0.5・1 と、太さを保つ 0・1 でも確かめる。
 // 肘の角度は網目の基準の曲がり(LDArmMesh.RestBendDegrees)から数える。左右反転した腕でも同じ向きになる
 // (以前はワールドの角度を使っていたため、反転した腕は 18.7 度ほど浅い姿勢で確かめていた)。
+// 上の確かめは前の曲げ方(「肘と肩で突き合わせて曲げる」オフ)で行う。突き合わせて曲げる方は、肘の角の丸み 0・0.5・1、内側の押しつぶし 0・1、
+// 肩で伸び縮みする長さ 0・2 で同じ角度を回り、部分の境目をまたがない三角形の裏返りを hinge_sweep.csv に書く
+// (境目をまたぐ三角形は、重なる所で上の部分に隠れるので数えない)。
 public static class LDContourChecks{
  public static void Run(){
   if(!Object.FindObjectOfType<LDArmMesh>())EditorSceneManager.OpenScene("Assets/LD/"+File.ReadAllText("test-id.txt").Trim()+"/scene.unity");
+  using(var hlog=new StreamWriter("hinge_sweep.csv"))
   using(var log=new StreamWriter("sweep.csv")){
+   hlog.WriteLine("arm,corner,squeeze,shoulder_pin,shoulder,flex,flipped,min_ratio");
    log.WriteLine("arm,correction,tension,twist,outline,ornament,pull,thick,shoulder,flex,flipped,min_ratio");
    foreach(var mesh in Object.FindObjectsOfType<LDArmMesh>()){
+    bool h0=mesh.hinge; mesh.hinge=false;
     mesh.Build();
     var tri=mesh.GetComponent<MeshFilter>().sharedMesh.triangles;
     var a=mesh.GetComponentInParent<LDArmIK>();
@@ -32,6 +38,18 @@ public static class LDContourChecks{
     mesh.contour=c0;mesh.tension=t0;mesh.twist=w0;mesh.outline=o0;mesh.ornament=n0;mesh.pull=p0;mesh.thick=k0;
     Debug.Log(string.Format(CultureInfo.InvariantCulture,"LD SWEEP {0} rest={1:F3} bad={2}/{3} min={4:F4} deep120-135min={5:F4}",a.name,rest,bad,total,min,deepMin));
     if(bad>0)throw new System.Exception("Inverted arm triangles: "+bad);
+    // 突き合わせて曲げる
+    mesh.hinge=true;
+    float q0=mesh.corner,z0=mesh.squeeze,g0=mesh.shoulderPin;int hbad=0,htotal=0;float hmin=1;
+    foreach(float cn in new[]{0f,.5f,1f})foreach(float sq in new[]{0f,1f})foreach(float pin in new[]{0f,2f})
+     for(int u=-40;u<=100;u+=5)for(int flex=-10;flex<=135;flex+=5){
+      mesh.corner=cn;mesh.squeeze=sq;mesh.shoulderPin=pin;
+      int count=mesh.CheckTriangles(tri,Mathf.Deg2Rad*u,Mathf.Deg2Rad*(rest-flex),out float r);
+      hlog.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2},{3},{4},{5},{6},{7:F6}",a.name,cn,sq,pin,u,flex,count,r));
+      htotal++;if(count!=0)hbad++;if(r<hmin)hmin=r;}
+    mesh.corner=q0;mesh.squeeze=z0;mesh.shoulderPin=g0;mesh.hinge=h0;mesh.Build();
+    Debug.Log(string.Format(CultureInfo.InvariantCulture,"LD HINGE SWEEP {0} bad={1}/{2} min={3:F4}",a.name,hbad,htotal,hmin));
+    if(hbad>0)throw new System.Exception("Inverted arm triangles (hinge): "+hbad);
    }
   }
  }

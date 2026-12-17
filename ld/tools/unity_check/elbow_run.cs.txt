@@ -3,6 +3,7 @@
 //   2) 補正を強くしても(張り・ひねり・外側の形・飾りへの効きを変えても)三角形が裏返らないか、面積の比の最小、
 //      裏返りを避けるために補正を自動で弱めた姿勢の数(LDElbowProfile.Pose。LDArmMesh と同じ呼び方)
 //   3) 肩と手首の近くの頂点が補正で動かないか
+//   4) 突き合わせて曲げる(LDArmHinge): 基準姿勢で元の網目のままか、部分の境目をまたがない三角形が裏返らないか
 // 引数: rgba.bin joints.txt
 using System; using System.IO; using System.Globalization; using System.Text; using UnityEngine;
 class ElbowCheck { static void Main(string[] a){
@@ -43,10 +44,25 @@ class ElbowCheck { static void Main(string[] a){
         float r=ar/a0; if(!(r>0))flips++; if(r<minR)minR=r; }
       for(int i=0;i<n;i++){ float ds=(new Vector2(x[i],y[i])-S).magnitude, dw=(new Vector2(x[i],y[i])-W).magnitude;
         if(ds<.15f*L1||dw<.15f*L2) drift=Math.Max(drift,Math.Max(Math.Abs(px[i]-bx[i]),Math.Abs(py[i]-by[i]))); } } }
+  // 4) 突き合わせて曲げる(LDArmHinge。LDArmMesh の「肘と肩で突き合わせて曲げる」): 基準姿勢で元の網目のままか、
+  //    部分の境目をまたがない三角形が裏返らないか(またぐ三角形は重なる所で上の部分に隠れる)
+  float bdx=(float)Math.Cos(an), bdy=(float)Math.Sin(an);
+  var pc=LDArmHinge.Pieces(x,y,sx,sy,ex,ey,wx,wy,bdx,bdy);
+  LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,0,0,0,.5f,1,3,2,px,py);
+  float hRest=0; for(int i=0;i<n;i++) hRest=Math.Max(hRest,Math.Max(Math.Abs(px[i]-x[i]),Math.Abs(py[i]-y[i])));
+  int hFlips=0,hTotal=0,seam=0; float hMin=float.PositiveInfinity;
+  for(int t=0;t<tr.Length;t+=3) if(LDArmHinge.Straddles(pc,tr[t],tr[t+1],tr[t+2])) seam++;
+  foreach(float cn in new[]{0f,.5f,1f}) foreach(float sq in new[]{0f,1f}) foreach(float pin in new[]{0f,2f})
+  for(int u=-40;u<=100;u+=10) for(int fl=-10;fl<=135;fl+=5){
+    LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*Mathf.Deg2Rad,(rest-fl)*Mathf.Deg2Rad,0,cn,sq,3,pin,px,py); hTotal++;
+    for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2]; if(LDArmHinge.Straddles(pc,A,B,C)) continue;
+      float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
+      float r=ar/a0; if(!(r>0))hFlips++; if(r<hMin)hMin=r; } }
   int dn=0; foreach(var d in det) if(d>.5f) dn++;
   Console.WriteLine(string.Format(ci,"   頂点 {0}・三角形 {1}・肘の太さ {2:F1}px・基準の曲がり {3:F2}度・描き込みと見た頂点 {4}",n,tr.Length/3,half*2,rest,dn));
   Console.WriteLine(string.Format(ci,"   補正なし(強さ0、外側の形0と影0)と元の網目の差 最大 {0:F6}px、色が白のまま {1}",offDiff,white?"はい":"いいえ"));
   Console.WriteLine(string.Format(ci,"   補正あり {0} 姿勢: 裏返った三角形 {1}、面積の比の最小 {2:F4}、肩・手首の近くのずれ 最大 {3:F6}px",total,flips,minR,drift));
   Console.WriteLine(string.Format(ci,"   裏返りを避けるために補正を弱めた姿勢 {0}(弱めた割合の最小 {1:F3})",weak,minUsed));
-  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f;
+  Console.WriteLine(string.Format(ci,"   突き合わせて曲げる: 基準姿勢でのずれ 最大 {0:F6}px、{1} 姿勢で境目をまたがない三角形の裏返り {2}、面積の比の最小 {3:F4}(境目をまたぐ三角形 {4})",hRest,hTotal,hFlips,hMin,seam));
+  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f && hRest<1e-3f && hFlips==0;
   Console.WriteLine(ok?"   合格":"   不合格"); Environment.Exit(ok?0:1); } }

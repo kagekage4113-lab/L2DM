@@ -8,6 +8,6 @@ U="$HERE/../../unity"
 W=$(mktemp -d)
 python3 "$HERE/elbow_prep.py" "$1" "${2:-3}" "${3:-1}" "$W"
 cp "$HERE/elbow_math.cs.txt" "$W/elbow_math.cs"; cp "$HERE/elbow_run.cs.txt" "$W/elbow_run.cs"
-mcs -nowarn:0169,0649,0414,0219 -out:"$W/e.exe" "$W/elbow_run.cs" "$W/elbow_math.cs" "$U/Scripts/LDArmMeshMath.cs" "$U/Scripts/LDElbowProfile.cs" "$U/Scripts/LDArmDetail.cs"
+mcs -nowarn:0169,0649,0414,0219 -out:"$W/e.exe" "$W/elbow_run.cs" "$W/elbow_math.cs" "$U/Scripts/LDArmMeshMath.cs" "$U/Scripts/LDElbowProfile.cs" "$U/Scripts/LDArmDetail.cs" "$U/Scripts/LDArmHinge.cs"
 echo "== 肘の補正: $1"
 LANG=C.UTF-8 mono "$W/e.exe" "$W/rgba.bin" "$W/joints.txt"

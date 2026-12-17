@@ -13,15 +13,17 @@ public class LDCombinedPreview : MonoBehaviour {
  readonly LDFace.Expression[] poses={LDFace.Expression.Normal,LDFace.Expression.Smile,LDFace.Expression.Joy,LDFace.Expression.Angry,LDFace.Expression.Sad,LDFace.Expression.Surprise,LDFace.Expression.WinkL,LDFace.Expression.Jito};
  bool review;int frame;float demo=-1;
  LDArmMesh[] meshes;
- bool baseline; float manualAngle=-1,showUntil;
+ bool baseline; int mode; float manualAngle=-1,showUntil;
  void OnGUI(){
   if(review||Time.unscaledTime>=showUntil||meshes==null||meshes.Length==0)return;
   var m=meshes[0];
-  GUI.Box(new Rect(12,12,330,26),baseline?"Original   /   Tab to compare":$"Elbow   /   tension {m.tension:0.00}     twist {m.twist:0}     shade {m.shade:0.0}");
+  GUI.Box(new Rect(12,12,330,26),mode==2?"Original   /   Tab to compare":mode==0?"Hinge (new)   /   Tab to compare":$"Elbow (previous)   /   tension {m.tension:0.00}     twist {m.twist:0}     shade {m.shade:0.0}");
  }
- public void Profile(bool old){
-  baseline=old;
-  foreach(var m in meshes)m.contour=old?0f:1f;
+ // Tab: 0 = hinge (new: straight limbs, V fold, armpit stays attached), 1 = previous elbow correction, 2 = original (no correction)
+ public void Profile(bool old){Mode(old?2:0);}
+ public void Mode(int n){
+  mode=n;baseline=n==2;
+  foreach(var m in meshes){m.hinge=n==0;m.contour=n==2?0f:1f;}
  }
  void Start(){
   arms=GetComponentsInChildren<LDArmIK>().OrderBy(a=>a.name).ToArray();
@@ -54,7 +56,7 @@ public class LDCombinedPreview : MonoBehaviour {
   if(Input.GetKeyDown(KeyCode.R)){ResetAll();return;}
   if(Input.GetKeyDown(KeyCode.N))motion.Nod();
   if(Input.GetKeyDown(KeyCode.Tab)||Input.GetKeyDown(KeyCode.T)||Input.GetKeyDown(KeyCode.Y)||Input.GetKeyDown(KeyCode.V))showUntil=Time.unscaledTime+1.6f;
-  if(Input.GetKeyDown(KeyCode.Tab))Profile(!baseline);
+  if(Input.GetKeyDown(KeyCode.Tab))Mode((mode+1)%3);
   if(Input.GetKeyDown(KeyCode.T))foreach(var m in meshes)m.tension=m.tension<.1f?.35f:m.tension<.5f?1f:0f;
   if(Input.GetKeyDown(KeyCode.Y))foreach(var m in meshes)m.twist=m.twist>=1?-1:m.twist+1;
   if(Input.GetKeyDown(KeyCode.V))foreach(var m in meshes)m.shade=m.shade>0?0:.8f;
