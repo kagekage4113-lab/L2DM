@@ -25,10 +25,10 @@ class Rig {
     else { LDArmDetail.Measure(R.tex,w,h,R.halfPx,R.gx,R.gy,out R.det,out R.cr,out R.cg,out R.cb); R.prof=new LDElbowProfile(R.x,R.y,R.we,S,E,W,R.halfPx,R.det,R.cr,R.cg,R.cb,Environment.GetEnvironmentVariable("NOWS")=="1"?null:R.ws); }
     R.rest=-Vector2.SignedAngle(new Vector2(R.ex-R.sx,R.ey-R.sy),new Vector2(R.wx-R.ex,R.wy-R.ey));
     return R; }
-  // p: u_deg flex_deg contour tension twist shade [outline ornament]
+  // p: u_deg flex_deg contour tension twist shade [outline ornament pull]
   public void Pose(float[] p,float[] px,float[] py){
     float u=p[0]*Mathf.Deg2Rad, f=(rest-p[1])*Mathf.Deg2Rad;
     if(legacy){ prof.Evaluate(x,y,we,f,p[2],p[3],p[4],p[5]); prof.Apply(ws,ww,new Vector2(sx,sy),new Vector2(ex,ey),new Vector2(wx,wy),u,f,0,px,py); used=1; }
-    else used=prof.Pose(x,y,we,ws,ww,Environment.GetEnvironmentVariable("NOGUARD")=="1"?null:tr,new Vector2(sx,sy),new Vector2(ex,ey),new Vector2(wx,wy),u,f,0,p[2],p.Length>6?p[6]:1f,p[3],p[4],p[5],p.Length>7?p[7]:1f,px,py); }
+    else used=prof.Pose(x,y,we,ws,ww,Environment.GetEnvironmentVariable("NOGUARD")=="1"?null:tr,new Vector2(sx,sy),new Vector2(ex,ey),new Vector2(wx,wy),u,f,0,p[2],p.Length>6?p[6]:1f,p[3],p[4],p[5],p.Length>7?p[7]:1f,p.Length>8?p[8]:0f,px,py); }
   public float used=1;
 }

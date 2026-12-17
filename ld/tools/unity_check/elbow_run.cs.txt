@@ -32,12 +32,12 @@ class ElbowCheck { static void Main(string[] a){
   for(int u=-40;u<=100;u+=20) for(int fl=-10;fl<=135;fl+=5){
     float uu=u*Mathf.Deg2Rad, f=(rest-fl)*Mathf.Deg2Rad;
     LDArmMeshMath.Deform(x,y,ws,we,ww,sx,sy,ex,ey,wx,wy,uu,f,0,bx,by);
-    foreach(var o in new[]{new float[]{0,1,.35f,0,.8f,.5f},new float[]{1,0,1,1,0,.5f}}){
-      prof.Pose(x,y,we,ws,ww,tr,S,E,W,uu,f,0,o[0],o[1],o[2],o[3],o[4],o[5],px,py);
+    foreach(var o in new[]{new float[]{0,1,.35f,0,.8f,.5f,1},new float[]{1,0,1,1,0,.5f,0}}){
+      prof.Pose(x,y,we,ws,ww,tr,S,E,W,uu,f,0,o[0],o[1],o[2],o[3],o[4],o[5],o[6],px,py);
       for(int i=0;i<n;i++) offDiff=Math.Max(offDiff,Math.Max(Math.Abs(px[i]-bx[i]),Math.Abs(py[i]-by[i])));
       foreach(var c in prof.Colors) if(c.r!=255||c.g!=255||c.b!=255) white=false; }
-    foreach(var o in new[]{new float[]{1,1,.35f,0,.8f,.5f},new float[]{1,1,1,1,1,1},new float[]{1,1,0,-1,.8f,0},new float[]{.5f,1,1,-1,.8f,.5f}}){
-      float used=prof.Pose(x,y,we,ws,ww,tr,S,E,W,uu,f,0,o[0],o[1],o[2],o[3],o[4],o[5],px,py); total++; if(used<1f){weak++; if(used<minUsed)minUsed=used;}
+    foreach(var o in new[]{new float[]{1,1,.35f,0,.8f,.5f,.5f},new float[]{1,1,.35f,0,.8f,.5f,1},new float[]{1,1,1,1,1,1,1},new float[]{1,1,0,-1,.8f,0,0},new float[]{.5f,1,1,-1,.8f,.5f,.5f}}){
+      float used=prof.Pose(x,y,we,ws,ww,tr,S,E,W,uu,f,0,o[0],o[1],o[2],o[3],o[4],o[5],o[6],px,py); total++; if(used<1f){weak++; if(used<minUsed)minUsed=used;}
       for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2];
         float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
         float r=ar/a0; if(!(r>0))flips++; if(r<minR)minR=r; }

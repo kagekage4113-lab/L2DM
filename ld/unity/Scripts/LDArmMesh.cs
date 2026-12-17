@@ -59,12 +59,14 @@ public sealed class LDArmMesh : MonoBehaviour
     [LDLabel("内側の影", 0f, 1f)] public float shade = .8f;
     [Tooltip("ボタン・ベルト・袖口の縫い目のような細かい描き込みに、補正をどれだけ効かせるか。0 で描き込みは形も影も変えず、1 で他と同じに動かします。")]
     [LDLabel("飾り・布への効き", 0f, 1f)] public float ornament = .5f;
+    [Tooltip("曲げた時、上腕の内側を肘に近いほど強く肘の方へ寄せて縮めます(肩に向かうほど弱く、肩の近くは動かしません)。袖は特に肘へ引っ張られて見えます。0 で今まで通り。袖か生腕かは自動で決めないので、ここで強さを変えてください。")]
+    [LDLabel("肘側への引き込み", 0f, 1f)] public float pull = .5f;
     [Tooltip("オンなら、絵の中の線や色の切り替わりの多さから細かい描き込みを自動で見つけます(肌の色では決めません)。")]
     [LDLabel("描き込みを自動で見つける")] public bool autoDetail = true;
     [Tooltip("任意。腕の絵と同じ大きさで、白い所を布や飾りとして扱います(読み取り可にしておく)。自動で見つけた所と合わせて使います。")]
     [LDLabel("布・飾りの範囲(任意)")] public Texture2D fabricMask;
     LDElbowProfile profile;
-    Vector4 lastSettings; Vector2 lastSettings2;
+    Vector4 lastSettings; Vector3 lastSettings2;
     float[] detailW;
     int[] drawTris;
     // 確かめ用: 直前の姿勢で実際に使った肘の補正の割合(1 = そのまま。裏返りを避けるために弱めた時は 1 より小さい)
@@ -184,7 +186,7 @@ public sealed class LDArmMesh : MonoBehaviour
         if (!built) return;
         // y を下向きにそろえた座標では回る向きが逆になる
         float u = -DeltaZ(restS, shoulder.localRotation), f = -DeltaZ(restE, elbow.localRotation), h = -DeltaZ(restW, wrist.localRotation);
-        var settings = new Vector4(contour, tension, twist, shade); var settings2 = new Vector2(outline, ornament);
+        var settings = new Vector4(contour, tension, twist, shade); var settings2 = new Vector3(outline, ornament, pull);
         if (u == lastU && f == lastF && h == lastH && settings.Equals(lastSettings) && settings2.Equals(lastSettings2)) return;
         lastSettings = settings; lastSettings2 = settings2;
         lastU = u; lastF = f; lastH = h;
@@ -198,7 +200,7 @@ public sealed class LDArmMesh : MonoBehaviour
     {
         // 補正で三角形が裏返る姿勢では、補正を自動で弱める(使った割合は CorrectionUsed)
         CorrectionUsed = profile.Pose(x0, y0, we, ws, ww, drawTris, new Vector2(sx, sy), new Vector2(ex, ey), new Vector2(wx, wy), u, f, h,
-            contour, outline, tension, twist, shade, ornament, px, py);
+            contour, outline, tension, twist, shade, ornament, pull, px, py);
     }
 
     // 確かめ用: 肩 u・肘 f(ラジアン、y 下向きの回り)の姿勢で、裏返った三角形の数と、元に比べた面積の比の最小を返す
