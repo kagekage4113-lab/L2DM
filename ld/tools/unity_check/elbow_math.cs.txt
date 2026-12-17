@@ -1,0 +1,35 @@
+// 計算の確かめ用: LDElbowProfile が使う UnityEngine の型だけを、Unity と同じ式で本物の計算にしたもの。
+using System;
+namespace UnityEngine {
+public struct Vector2 {
+  public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;}
+  public static Vector2 zero=>new Vector2(0,0);
+  public float sqrMagnitude=>x*x+y*y; public float magnitude=>(float)Math.Sqrt(x*x+y*y);
+  public Vector2 normalized{get{float m=magnitude; return m>1e-5f?new Vector2(x/m,y/m):zero;}}
+  public static Vector2 operator+(Vector2 a,Vector2 b)=>new Vector2(a.x+b.x,a.y+b.y);
+  public static Vector2 operator-(Vector2 a,Vector2 b)=>new Vector2(a.x-b.x,a.y-b.y);
+  public static Vector2 operator-(Vector2 a)=>new Vector2(-a.x,-a.y);
+  public static Vector2 operator*(Vector2 a,float d)=>new Vector2(a.x*d,a.y*d);
+  public static Vector2 operator*(float d,Vector2 a)=>new Vector2(a.x*d,a.y*d);
+  public static Vector2 operator/(Vector2 a,float d)=>new Vector2(a.x/d,a.y/d);
+  public static float Dot(Vector2 a,Vector2 b)=>a.x*b.x+a.y*b.y;
+  public static float Angle(Vector2 f,Vector2 t){float d=(float)Math.Sqrt(f.sqrMagnitude*t.sqrMagnitude); if(d<1e-15f)return 0; float c=Mathf.Clamp(Dot(f,t)/d,-1,1); return (float)Math.Acos(c)*Mathf.Rad2Deg;}
+  public static float SignedAngle(Vector2 f,Vector2 t){float u=Angle(f,t); float s=Mathf.Sign(f.x*t.y-f.y*t.x); return u*s;}
+}
+public struct Color32{ public byte r,g,b,a; public Color32(byte r,byte g,byte b,byte a){this.r=r;this.g=g;this.b=b;this.a=a;} }
+public static class Mathf {
+  public const float Deg2Rad=(float)(Math.PI/180.0), Rad2Deg=(float)(180.0/Math.PI);
+  public static float Exp(float p)=>(float)Math.Exp(p);
+  public static float Sign(float f)=>f>=0f?1f:-1f;
+  public static float Abs(float f)=>Math.Abs(f);
+  public static float Min(float a,float b)=>a<b?a:b; public static float Max(float a,float b)=>a>b?a:b;
+  public static float Clamp(float v,float a,float b)=>v<a?a:(v>b?b:v);
+  public static int Clamp(int v,int a,int b)=>v<a?a:(v>b?b:v);
+  public static float Clamp01(float v)=>v<0?0:(v>1?1:v);
+  public static float Atan2(float y,float x)=>(float)Math.Atan2(y,x);
+  public static float InverseLerp(float a,float b,float v)=>a!=b?Clamp01((v-a)/(b-a)):0f;
+  public static float SmoothStep(float from,float to,float t){t=Clamp01(t); t=-2f*t*t*t+3f*t*t; return to*t+from*(1f-t);}
+  public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);
+  public static int RoundToInt(float f)=>(int)Math.Round(f);
+}
+}

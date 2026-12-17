@@ -1,0 +1,52 @@
+// elbow_check.sh 用: 肘の補正(LDElbowProfile・LDArmDetail)を、LDArmMesh と同じ手順で Unity 無しで動かして確かめる。
+//   1) 補正の強さ 0、外側の形 0 と影 0 のどちらでも、元の LDArmMeshMath.Deform と同じ頂点・白い色になるか
+//   2) 補正を強くしても(張り・ひねり・外側の形・飾りへの効きを変えても)三角形が裏返らないか、面積の比の最小、
+//      裏返りを避けるために補正を自動で弱めた姿勢の数(LDElbowProfile.Pose。LDArmMesh と同じ呼び方)
+//   3) 肩と手首の近くの頂点が補正で動かないか
+// 引数: rgba.bin joints.txt
+using System; using System.IO; using System.Globalization; using System.Text; using UnityEngine;
+class ElbowCheck { static void Main(string[] a){
+  var ci=CultureInfo.InvariantCulture;
+  var rr=File.ReadAllBytes(a[0]); int nl=Array.IndexOf(rr,(byte)'\n'); var hd=Encoding.ASCII.GetString(rr,0,nl).Split(' ');
+  int w=int.Parse(hd[0]),h=int.Parse(hd[1]); var tex=new byte[w*h*4]; Array.Copy(rr,nl+1,tex,0,w*h*4);
+  var al=new byte[w*h]; for(int i=0;i<w*h;i++)al[i]=tex[4*i+3];
+  var j=Array.ConvertAll(File.ReadAllText(a[1]).Trim().Split(' '),q=>float.Parse(q,ci));
+  float sx=j[0],sy=j[1],ex=j[2],ey=j[3],wx=j[4],wy=j[5],hx=j[6],hy=j[7],tlx=j[8],tly=j[9]; int step=(int)j[10]; float sbd=j[11]; bool sep=j[12]!=0;
+  LDArmMeshMath.BuildGrid(al,w,h,step,.02f,out var gx,out var gy,out var tr);
+  int n=gx.Length; var x=new float[n]; var y=new float[n]; for(int i=0;i<n;i++){x[i]=tlx+gx[i]; y[i]=tly+gy[i];}
+  float cone=15f*Mathf.Deg2Rad, an=-sbd*Mathf.Deg2Rad;
+  var ws=LDArmMeshMath.Weights(x,y,sx,sy,(float)Math.Cos(an),(float)Math.Sin(an),ex-sx,ey-sy,cone,100f,60f);
+  var we=LDArmMeshMath.Weights(x,y,ex,ey,sx-ex,sy-ey,wx-ex,wy-ey,cone,100f,60f);
+  var ww=sep?new float[n]:LDArmMeshMath.Weights(x,y,wx,wy,ex-wx,ey-wy,hx-wx,hy-wy,cone,100f,60f);
+  tr=LDArmMeshMath.SortForDraw(tr,we,ww);
+  int row=Mathf.Clamp(Mathf.RoundToInt(ey-tly),0,h-1), col=Mathf.Clamp(Mathf.RoundToInt(ex-tlx),0,w-1), le=col, ri=col;
+  while(le>0 && al[row*w+le-1]>=128)le--; while(ri<w-1 && al[row*w+ri+1]>=128)ri++;
+  float half=(ri-le+1)*.5f;
+  LDArmDetail.Measure(tex,w,h,half,gx,gy,out var det,out var cr,out var cg,out var cb);
+  var S=new Vector2(sx,sy); var E=new Vector2(ex,ey); var W=new Vector2(wx,wy);
+  var prof=new LDElbowProfile(x,y,we,S,E,W,half,det,cr,cg,cb,ws);
+  float rest=-Vector2.SignedAngle(E-S,W-E);
+  float L1=(E-S).magnitude, L2=(W-E).magnitude;
+  var px=new float[n]; var py=new float[n]; var bx=new float[n]; var by=new float[n];
+  float offDiff=0; bool white=true; int flips=0, total=0; float minR=float.PositiveInfinity, drift=0; int weak=0; float minUsed=1;
+  for(int u=-40;u<=100;u+=20) for(int fl=-10;fl<=135;fl+=5){
+    float uu=u*Mathf.Deg2Rad, f=(rest-fl)*Mathf.Deg2Rad;
+    LDArmMeshMath.Deform(x,y,ws,we,ww,sx,sy,ex,ey,wx,wy,uu,f,0,bx,by);
+    foreach(var o in new[]{new float[]{0,1,.35f,0,.8f,.5f},new float[]{1,0,1,1,0,.5f}}){
+      prof.Pose(x,y,we,ws,ww,tr,S,E,W,uu,f,0,o[0],o[1],o[2],o[3],o[4],o[5],px,py);
+      for(int i=0;i<n;i++) offDiff=Math.Max(offDiff,Math.Max(Math.Abs(px[i]-bx[i]),Math.Abs(py[i]-by[i])));
+      foreach(var c in prof.Colors) if(c.r!=255||c.g!=255||c.b!=255) white=false; }
+    foreach(var o in new[]{new float[]{1,1,.35f,0,.8f,.5f},new float[]{1,1,1,1,1,1},new float[]{1,1,0,-1,.8f,0},new float[]{.5f,1,1,-1,.8f,.5f}}){
+      float used=prof.Pose(x,y,we,ws,ww,tr,S,E,W,uu,f,0,o[0],o[1],o[2],o[3],o[4],o[5],px,py); total++; if(used<1f){weak++; if(used<minUsed)minUsed=used;}
+      for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2];
+        float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
+        float r=ar/a0; if(!(r>0))flips++; if(r<minR)minR=r; }
+      for(int i=0;i<n;i++){ float ds=(new Vector2(x[i],y[i])-S).magnitude, dw=(new Vector2(x[i],y[i])-W).magnitude;
+        if(ds<.15f*L1||dw<.15f*L2) drift=Math.Max(drift,Math.Max(Math.Abs(px[i]-bx[i]),Math.Abs(py[i]-by[i]))); } } }
+  int dn=0; foreach(var d in det) if(d>.5f) dn++;
+  Console.WriteLine(string.Format(ci,"   頂点 {0}・三角形 {1}・肘の太さ {2:F1}px・基準の曲がり {3:F2}度・描き込みと見た頂点 {4}",n,tr.Length/3,half*2,rest,dn));
+  Console.WriteLine(string.Format(ci,"   補正なし(強さ0、外側の形0と影0)と元の網目の差 最大 {0:F6}px、色が白のまま {1}",offDiff,white?"はい":"いいえ"));
+  Console.WriteLine(string.Format(ci,"   補正あり {0} 姿勢: 裏返った三角形 {1}、面積の比の最小 {2:F4}、肩・手首の近くのずれ 最大 {3:F6}px",total,flips,minR,drift));
+  Console.WriteLine(string.Format(ci,"   裏返りを避けるために補正を弱めた姿勢 {0}(弱めた割合の最小 {1:F3})",weak,minUsed));
+  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f;
+  Console.WriteLine(ok?"   合格":"   不合格"); Environment.Exit(ok?0:1); } }

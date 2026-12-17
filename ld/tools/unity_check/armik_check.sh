@@ -5,6 +5,7 @@
 #      in.txt と py.txt は LD_claude/Mokou_ArmIK/Duet/mesh/tests/ref_cs.py が作る(ik_in.txt・ik_py.txt)。
 #   3) 腕の網目(LDArmMeshMath)を同じ絵から作り、重み・動かした頂点を Python と比べる(3つ目・4つ目の引数があれば)。
 #   4) 手の入れ替えと手首の返し(LDHandMath)を Python と比べる(5つ目・6つ目の引数 hand_in.txt・hand_py.txt があれば)。
+#   肘の補正(LDElbowProfile・LDArmDetail)の計算は elbow_check.sh で確かめる。
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 U="$HERE/../../unity"
@@ -21,7 +22,7 @@ echo "== 1) 組み立て(仮の Unity の型)"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -out:"$W/u.dll" "$W/fake_unity_types.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -out:"$W/rt.dll" "$W/fake_openeko_types.cs" \
   "$U/Scripts/LDLabel.cs" "$U/Scripts/LDArmIK.cs" "$U/Scripts/LDArmMeshMath.cs" "$U/Scripts/LDArmMesh.cs" \
-  "$U/Scripts/LDHandMath.cs" "$U/Scripts/LDHandSwitch.cs" "$W/armik_extra.cs"
+  "$U/Scripts/LDElbowProfile.cs" "$U/Scripts/LDArmDetail.cs" "$U/Scripts/LDHandMath.cs" "$U/Scripts/LDHandSwitch.cs" "$W/armik_extra.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -r:"$W/rt.dll" -out:"$W/e.dll" "$W/fake_unity_editor.cs" "$U/Editor/LDArmIKSetup.cs"
 echo "   通った"
 if [ -n "$2" ]; then

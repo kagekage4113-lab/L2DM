@@ -46,6 +46,30 @@ public sealed class LDArmMesh : MonoBehaviour
     [Tooltip("手を腕の絵に含めている時はオン(手首の支点で袖口と手を曲げる)。手を別の絵(LDHandSwitch)にした時はオフ(袖口は前腕と一緒に動き、手だけが手首で回る)。")]
     [LDLabel("手首で袖口も曲げる")] public bool wristBendsSleeve = true;
 
+    [Header("肘の補正(肘の形と影)")]
+    [Tooltip("0 で補正なし(元の輪郭に戻ります)。1 で肘の外側を丸く出し、内側を逃がし、内側に影を付けます。")]
+    [LDLabel("肘の補正の強さ", 0f, 1f)] public float contour;
+    [Tooltip("肘の外側の出っ張り・内側の逃がし・ふくらみの量。0 で形は変えず影だけにします。")]
+    [LDLabel("外側の形", 0f, 1f)] public float outline = 1f;
+    [Tooltip("力を入れた時のふくらみ(手で描く調整。筋肉の計算ではありません)。")]
+    [LDLabel("張り", 0f, 1f)] public float tension = .35f;
+    [Tooltip("前腕の輪郭をどちらへ寄せるか(手で描く調整。立体の回転ではありません)。")]
+    [LDLabel("ひねり", -1f, 1f)] public float twist;
+    [Tooltip("曲げた時の内側の影の濃さ。影の色は腕の絵の色から作ります。")]
+    [LDLabel("内側の影", 0f, 1f)] public float shade = .8f;
+    [Tooltip("ボタン・ベルト・袖口の縫い目のような細かい描き込みに、補正をどれだけ効かせるか。0 で描き込みは形も影も変えず、1 で他と同じに動かします。")]
+    [LDLabel("飾り・布への効き", 0f, 1f)] public float ornament = .5f;
+    [Tooltip("オンなら、絵の中の線や色の切り替わりの多さから細かい描き込みを自動で見つけます(肌の色では決めません)。")]
+    [LDLabel("描き込みを自動で見つける")] public bool autoDetail = true;
+    [Tooltip("任意。腕の絵と同じ大きさで、白い所を布や飾りとして扱います(読み取り可にしておく)。自動で見つけた所と合わせて使います。")]
+    [LDLabel("布・飾りの範囲(任意)")] public Texture2D fabricMask;
+    LDElbowProfile profile;
+    Vector4 lastSettings; Vector2 lastSettings2;
+    float[] detailW;
+    int[] drawTris;
+    // 確かめ用: 直前の姿勢で実際に使った肘の補正の割合(1 = そのまま。裏返りを避けるために弱めた時は 1 より小さい)
+    public float CorrectionUsed { get; private set; } = 1f;
+
     Mesh mesh;
     float[] x0, y0, ws, we, ww, px, py;   // 頂点(y 下向きの座標)と重み
     Vector3[] verts;
@@ -94,7 +118,22 @@ public sealed class LDArmMesh : MonoBehaviour
         ws = LDArmMeshMath.Weights(x0, y0, sx, sy, Mathf.Cos(a), Mathf.Sin(a), ex - sx, ey - sy, cone, reach, fade);
         we = LDArmMeshMath.Weights(x0, y0, ex, ey, sx - ex, sy - ey, wx - ex, wy - ey, cone, reach, fade);
         ww = wristBendsSleeve ? LDArmMeshMath.Weights(x0, y0, wx, wy, ex - wx, ey - wy, hx - wx, hy - wy, cone, reach, fade) : new float[n];
-        tris = LDArmMeshMath.SortForDraw(tris, we, ww);
+        tris = LDArmMeshMath.SortForDraw(tris, we, ww); drawTris = tris;
+
+        // 肘の補正: 肘の高さの行で絵の幅を測り、肘の太さにする
+        int row = Mathf.Clamp(Mathf.RoundToInt((ey + topLeft.y) * ppu), 0, h - 1);
+        int col = Mathf.Clamp(Mathf.RoundToInt((ex - topLeft.x) * ppu), 0, w - 1);
+        int left = col, right = col;
+        while (left > 0 && alpha[row * w + left - 1] >= 128) left--;
+        while (right < w - 1 && alpha[row * w + right + 1] >= 128) right++;
+        float halfPx = (right - left + 1) * .5f;
+        var rgba = new byte[w * h * 4];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var c = pix[(h - 1 - y) * w + x]; int k = 4 * (y * w + x); rgba[k] = c.r; rgba[k + 1] = c.g; rgba[k + 2] = c.b; rgba[k + 3] = c.a; }
+        LDArmDetail.Measure(rgba, w, h, halfPx, gx, gy, out var det, out var cr, out var cg, out var cb);
+        if (!autoDetail) det = new float[n];
+        AddMask(det, gx, gy, w, h);
+        detailW = det;
+        profile = new LDElbowProfile(x0, y0, we, new Vector2(sx, sy), new Vector2(ex, ey), new Vector2(wx, wy), halfPx / ppu, det, cr, cg, cb, ws);
 
         if (mesh == null) { mesh = new Mesh(); mesh.name = "LD 腕の網目"; mesh.hideFlags = HideFlags.DontSave; mesh.MarkDynamic(); }
         mesh.Clear();
@@ -110,6 +149,22 @@ public sealed class LDArmMesh : MonoBehaviour
         r.sortingOrder = sortingOrder;
         lastU = float.NaN; built = true;
         LateUpdate();
+    }
+
+    // 布・飾りの範囲の画像(白=布・飾り)を、自動で見つけた描き込みに合わせる(大きい方を使う)
+    void AddMask(float[] det, float[] gx, float[] gy, int w, int h)
+    {
+        if (fabricMask == null) return;
+        Color32[] m;
+        try { m = fabricMask.GetPixels32(); } catch (UnityException) { Debug.LogWarning("LD 腕の網目: 布・飾りの範囲の画像を読めません。読み取り(Read/Write)を許可してください。", this); return; }
+        int mw = fabricMask.width, mh = fabricMask.height;
+        for (int i = 0; i < det.Length; i++)
+        {
+            int x = Mathf.Clamp(Mathf.RoundToInt(gx[i] * mw / (float)w), 0, mw - 1), y = Mathf.Clamp(Mathf.RoundToInt(gy[i] * mh / (float)h), 0, mh - 1);
+            var c = m[(mh - 1 - y) * mw + x];
+            float v = (c.r + c.g + c.b) / (3f * 255f) * (c.a / 255f);
+            if (v > det[i]) det[i] = v;
+        }
     }
 
     // 世界の点 → この物の座標(y を下向きにそろえる)
@@ -129,12 +184,42 @@ public sealed class LDArmMesh : MonoBehaviour
         if (!built) return;
         // y を下向きにそろえた座標では回る向きが逆になる
         float u = -DeltaZ(restS, shoulder.localRotation), f = -DeltaZ(restE, elbow.localRotation), h = -DeltaZ(restW, wrist.localRotation);
-        if (u == lastU && f == lastF && h == lastH) return;
+        var settings = new Vector4(contour, tension, twist, shade); var settings2 = new Vector2(outline, ornament);
+        if (u == lastU && f == lastF && h == lastH && settings.Equals(lastSettings) && settings2.Equals(lastSettings2)) return;
+        lastSettings = settings; lastSettings2 = settings2;
         lastU = u; lastF = f; lastH = h;
-        LDArmMeshMath.Deform(x0, y0, ws, we, ww, sx, sy, ex, ey, wx, wy, u, f, h, px, py);
+        EvaluatePose(u, f, h);
+        mesh.colors32 = profile.Colors;
         for (int i = 0; i < px.Length; i++) verts[i] = new Vector3(px[i], -py[i], 0f);
         mesh.vertices = verts; mesh.RecalculateBounds();
     }
+
+    void EvaluatePose(float u, float f, float h)
+    {
+        // 補正で三角形が裏返る姿勢では、補正を自動で弱める(使った割合は CorrectionUsed)
+        CorrectionUsed = profile.Pose(x0, y0, we, ws, ww, drawTris, new Vector2(sx, sy), new Vector2(ex, ey), new Vector2(wx, wy), u, f, h,
+            contour, outline, tension, twist, shade, ornament, px, py);
+    }
+
+    // 確かめ用: 肩 u・肘 f(ラジアン、y 下向きの回り)の姿勢で、裏返った三角形の数と、元に比べた面積の比の最小を返す
+    public int CheckTriangles(int[] triangles, float u, float f, out float min)
+    {
+        EvaluatePose(u, f, 0f);
+        int bad = 0; min = float.PositiveInfinity;
+        for (int i = 0; i < triangles.Length; i += 3)
+        {
+            int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+            float area = (px[b] - px[a]) * (py[c] - py[a]) - (px[c] - px[a]) * (py[b] - py[a]);
+            float orig = (x0[b] - x0[a]) * (y0[c] - y0[a]) - (x0[c] - x0[a]) * (y0[b] - y0[a]);
+            float ratio = area / orig;
+            if (!(ratio > 0)) bad++;
+            if (ratio < min) min = ratio;
+        }
+        return bad;
+    }
+
+    // 確かめ用: 基準姿勢での肘の曲がり(度、y 下向きの座標。LDElbowProfile の角度 = これ - 肘の回転)
+    public float RestBendDegrees => -Vector2.SignedAngle(new Vector2(ex - sx, ey - sy), new Vector2(wx - ex, wy - ey));
 
     void OnDestroy() { if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); } }
 }

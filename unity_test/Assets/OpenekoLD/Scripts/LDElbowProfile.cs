@@ -1,7 +1,10 @@
 using UnityEngine;
 
-// Pose correctives for an unbroken arm in the same canonical coordinates as LDArmMeshMath.
-// Precompute in rest space. Mirrored rigs use the same handed frame, not a second profile.
+// 肘の補正(切れ目の無い網目の腕用)。LDArmMeshMath と同じ「y 下向き」の座標で、基準姿勢のうちに頂点ごとの量を作っておく。
+//   反転した腕も同じ向きの座標で計算する(2つ目の設定は作らない)。
+//   外側の形(肘の外側の出っ張り・内側の逃がし・ふくらみ)、内側の影、細かい描き込み(ボタン・ベルト・袖口)への効きを別々に調整できる。
+//   影の色は頂点のあたりの絵の色から作る(肌の色を決め打ちしない。白い布は灰色寄り、薄紫の布は濃い薄紫に暗くなる)。
+//   補正の強さ 0 では元の LDArmMeshMath.Deform と同じ形・色になる。
 public sealed class LDElbowProfile
 {
     struct Sample {
@@ -13,13 +16,20 @@ public sealed class LDElbowProfile
     readonly float restAngle;
     readonly Vector2 outDir;
     readonly Color32[] colors;
+    readonly float[] detail, baseR, baseG, baseB;
     public Color32[] Colors => colors;
+    // 影の色: 絵の色 c に対して 1 - 強さ×Clamp01(ShadeGain×(ShadeFloor + 1 - c))。肌の色では今までの赤みのある影とほぼ同じになる。
+    const float ShadeGain = 1.5f, ShadeFloor = .03f;
     static float Bell(float t) => Mathf.Exp(-t*t);
     static float Ramp(float a,float b,float x) => Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(a,b,x));
 
-    public LDElbowProfile(float[] x,float[] y,float[] we,Vector2 s,Vector2 e,Vector2 w,float radius)
+    // shoulderWeight: 肩の回転に付いていく重み(LDArmMesh の ws)。肩の伸び縮みの所では補正を弱め、肩と肘の伸び縮みが重なって三角形が裏返るのを防ぐ。
+    // detail: 頂点ごとの細かい描き込みの量(0〜1、null なら 0)。colR/colG/colB: 頂点のあたりの絵の色(0〜1、null なら肌に近い色として今までの影)
+    public LDElbowProfile(float[] x,float[] y,float[] we,Vector2 s,Vector2 e,Vector2 w,float radius,
+        float[] detail=null,float[] colR=null,float[] colG=null,float[] colB=null,float[] shoulderWeight=null)
     {
         int n=x.Length;
+        this.detail=detail; baseR=colR; baseG=colG; baseB=colB;
         samples=new Sample[n];posedX=new float[n];posedY=new float[n];blend=new float[n];colors=new Color32[n];
         Vector2 upper=(e-s).normalized,fore=(w-e).normalized;
         Vector2 axis=(upper+fore).normalized;
@@ -35,6 +45,7 @@ public sealed class LDElbowProfile
             var p=new Vector2(x[i],y[i])-e;
             float r=p.magnitude/radius,t=Vector2.Dot(p,axis)/radius,d=Vector2.Dot(p,outDir)/radius;
             float mask=1-Ramp(.55f,.83f,p.magnitude/Mathf.Min(a,b));
+            if(shoulderWeight!=null) mask*=Mathf.Clamp01(shoulderWeight[i]);
             float outside=Ramp(-.32f,.32f,d);
             float angle=Mathf.Atan2(t,Mathf.Abs(d)+.0001f);
             float tip=Bell((angle-.065f)/.33f);
@@ -54,7 +65,9 @@ public sealed class LDElbowProfile
         }
     }
 
-    public void Evaluate(float[] x,float[] y,float[] we,float f,float strength,float tension,float twist,float shade)
+    // f: 肘の回転(ラジアン、LDArmMeshMath と同じ向き)、strength: 補正の強さ(0 で補正なし)、outline: 外側の形の強さ、
+    // tension: 張り、twist: ひねり、shade: 内側の影、ornament: 細かい描き込みへの効き(1 で他と同じ、0 で描き込みは動かさない)
+    public void Evaluate(float[] x,float[] y,float[] we,float f,float strength,float outline,float tension,float twist,float shade,float ornament)
     {
         float angle=restAngle-f*Mathf.Rad2Deg;
         float k=Mathf.Clamp01(strength)*Ramp(0,106,angle)*Ramp(0,20,-f*Mathf.Rad2Deg);
@@ -63,14 +76,55 @@ public sealed class LDElbowProfile
         float room=1-.82f*Ramp(104,135,angle);
         for(int i=0;i<x.Length;i++){
             Sample v=samples[i];
-            var dp=k*(v.radial+room*(v.muscle*(.5f+tension)+outDir*(twist*v.twist*.10f)));
+            float keep=detail==null?1f:Mathf.Lerp(1f,Mathf.Clamp01(ornament),detail[i]);
+            float ko=k*keep*Mathf.Max(0f,outline);
+            var dp=ko*(v.radial+room*(v.muscle*(.5f+tension)+outDir*(twist*v.twist*.10f)));
             posedX[i]=x[i]+dp.x;posedY[i]=y[i]+dp.y;
-            blend[i]=we[i]+k*v.weightDelta;
-            float c=k*shade*(v.crease*(.50f+.5f*deep)+v.tone)*(.8f+.4f*tension);
-            colors[i]=new Color32((byte)Mathf.RoundToInt(255-13*c),(byte)Mathf.RoundToInt(255-53*c),(byte)Mathf.RoundToInt(255-55*c),255);
+            blend[i]=we[i]+ko*v.weightDelta;
+            float c=k*keep*shade*(v.crease*(.50f+.5f*deep)+v.tone)*(.8f+.4f*tension);
+            if(baseR==null)
+                colors[i]=new Color32((byte)Mathf.RoundToInt(255-13*c),(byte)Mathf.RoundToInt(255-53*c),(byte)Mathf.RoundToInt(255-55*c),255);
+            else
+                colors[i]=new Color32(Dark(c,baseR[i]),Dark(c,baseG[i]),Dark(c,baseB[i]),255);
         }
     }
+    static byte Dark(float c,float col)=>(byte)Mathf.RoundToInt(255f*(1f-c*Mathf.Clamp01(ShadeGain*(ShadeFloor+1f-col))));
+    // 今までの呼び方(外側の形 1、描き込みにも同じだけ効かせる)
+    public void Evaluate(float[] x,float[] y,float[] we,float f,float strength,float tension,float twist,float shade)
+        =>Evaluate(x,y,we,f,strength,1f,tension,twist,shade,1f);
     public void Apply(float[] ws,float[] ww,Vector2 s,Vector2 e,Vector2 w,float u,float f,float h,float[] px,float[] py){
         LDArmMeshMath.Deform(posedX,posedY,ws,blend,ww,s.x,s.y,e.x,e.y,w.x,w.y,u,f,h,px,py);
+    }
+
+    // 補正を付けた姿勢を px・py に作る。補正で三角形が裏返る(または潰れ切る)姿勢では、補正全体を裏返らない所まで弱める。
+    //   tri: 三角形(null なら弱めない)。返り値: 実際に使った補正の割合(1 = そのまま)。
+    //   基準: 元の面積に比べた比が MinArea 以上(補正なしで既にそれより小さい姿勢では、補正なしの値より小さくしない)。
+    public const float MinArea=.005f;
+    public float Pose(float[] x,float[] y,float[] we,float[] ws,float[] ww,int[] tri,Vector2 s,Vector2 e,Vector2 w,float u,float f,float h,
+        float strength,float outline,float tension,float twist,float shade,float ornament,float[] px,float[] py)
+    {
+        Evaluate(x,y,we,f,strength,outline,tension,twist,shade,ornament); Apply(ws,ww,s,e,w,u,f,h,px,py);
+        if(tri==null||strength<=0f) return 1f;
+        float m=MinRatio(x,y,tri,px,py); if(m>=MinArea) return 1f;
+        Evaluate(x,y,we,f,0f,outline,tension,twist,shade,ornament); Apply(ws,ww,s,e,w,u,f,h,px,py);
+        float need=Mathf.Min(MinArea,MinRatio(x,y,tri,px,py));
+        float lo=0f,hi=1f;
+        for(int it=0;it<7;it++){
+            float mid=(lo+hi)*.5f;
+            Evaluate(x,y,we,f,strength*mid,outline,tension,twist,shade,ornament); Apply(ws,ww,s,e,w,u,f,h,px,py);
+            if(MinRatio(x,y,tri,px,py)>=need) lo=mid; else hi=mid;
+        }
+        Evaluate(x,y,we,f,strength*lo,outline,tension,twist,shade,ornament); Apply(ws,ww,s,e,w,u,f,h,px,py);
+        return lo;
+    }
+    static float MinRatio(float[] x,float[] y,int[] tri,float[] px,float[] py){
+        float min=float.PositiveInfinity;
+        for(int i=0;i<tri.Length;i+=3){
+            int a=tri[i],b=tri[i+1],c=tri[i+2];
+            float o=(x[b]-x[a])*(y[c]-y[a])-(x[c]-x[a])*(y[b]-y[a]); if(o==0f) continue;
+            float r=((px[b]-px[a])*(py[c]-py[a])-(px[c]-px[a])*(py[b]-py[a]))/o;
+            if(r<min) min=r;
+        }
+        return min;
     }
 }
