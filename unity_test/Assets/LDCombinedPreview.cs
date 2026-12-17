@@ -23,7 +23,7 @@ public class LDCombinedPreview : MonoBehaviour {
  public void Profile(bool old){Mode(old?2:0);}
  public void Mode(int n){
   mode=n;baseline=n==2;
-  foreach(var m in meshes){m.hinge=n==0;m.contour=n==2?0f:1f;}
+  foreach(var m in meshes){m.hinge=n==0;m.contour=n==2?0f:1f;m.seamLine=n==2?0f:1f;}
  }
  void Start(){
   arms=GetComponentsInChildren<LDArmIK>().OrderBy(a=>a.name).ToArray();

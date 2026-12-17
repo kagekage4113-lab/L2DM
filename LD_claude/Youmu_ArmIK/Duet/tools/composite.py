@@ -22,7 +22,10 @@ def over(minorder):
     return C
 B=base(124); O=over(128)
 def scene(pL,pR,hg):
-    os.environ.pop('HINGE',None)
+    os.environ.pop('HINGE',None); os.environ.pop('SEAM',None); os.environ.pop('SEAMLINE',None)
+    if '|' in hg:
+        q=hg.split('|'); hg=q[0]; os.environ['SEAM']=q[1]
+        if len(q)>2: os.environ['SEAMLINE']=q[2]
     if hg!='old': os.environ['HINGE']=hg
     C=B.copy()
     for side,p in (('L',pL),('R',pR)):

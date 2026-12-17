@@ -4,6 +4,7 @@
 //      裏返りを避けるために補正を自動で弱めた姿勢の数(LDElbowProfile.Pose。LDArmMesh と同じ呼び方)
 //   3) 肩と手首の近くの頂点が補正で動かないか
 //   4) 突き合わせて曲げる(LDArmHinge): 基準姿勢で元の網目のままか、部分の境目をまたがない三角形が裏返らないか
+//   5) 脇の切り口を体に留める(LDArmHinge.SeamWeights): 基準姿勢で元のままか、裏返らないか
 // 引数: rgba.bin joints.txt
 using System; using System.IO; using System.Globalization; using System.Text; using UnityEngine;
 class ElbowCheck { static void Main(string[] a){
@@ -64,5 +65,20 @@ class ElbowCheck { static void Main(string[] a){
   Console.WriteLine(string.Format(ci,"   補正あり {0} 姿勢: 裏返った三角形 {1}、面積の比の最小 {2:F4}、肩・手首の近くのずれ 最大 {3:F6}px",total,flips,minR,drift));
   Console.WriteLine(string.Format(ci,"   裏返りを避けるために補正を弱めた姿勢 {0}(弱めた割合の最小 {1:F3})",weak,minUsed));
   Console.WriteLine(string.Format(ci,"   突き合わせて曲げる: 基準姿勢でのずれ 最大 {0:F6}px、{1} 姿勢で境目をまたがない三角形の裏返り {2}、面積の比の最小 {3:F4}(境目をまたぐ三角形 {4})",hRest,hTotal,hFlips,hMin,seam));
-  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f && hRest<1e-3f && hFlips==0;
+  // 5) 脇の切り口を体に留める(LDArmHinge.SeamWeights と Pose の seam): 切り口の見つかった数、基準姿勢で元のままか、
+  //    留める長さ 1.5・2・3 倍で境目をまたがない三角形が裏返らないか
+  int sCount=0; float sRest=0; int sFlips=0,sTotal=0; float sMin=float.PositiveInfinity;
+  foreach(float sl in new[]{1.5f,2f,3f}){
+    var sw=LDArmHinge.SeamWeights(tex,w,h,gx,gy,sx-tlx,sy-tly,ex-tlx,ey-tly,sl*half,out var snx,out var sny);
+    if(sl==2f) for(int i=0;i<n;i++) if(sw[i]>.5f) sCount++;
+    LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,0,0,0,.5f,1,3,2,px,py,sw,snx,sny,tr,pc);
+    for(int i=0;i<n;i++) sRest=Math.Max(sRest,Math.Max(Math.Abs(px[i]-x[i]),Math.Abs(py[i]-y[i])));
+    foreach(float cn in new[]{0f,.5f}) foreach(float sq in new[]{0f,1f})
+    for(int u=-40;u<=100;u+=5) for(int fl=-10;fl<=135;fl+=5){
+      LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*Mathf.Deg2Rad,(rest-fl)*Mathf.Deg2Rad,0,cn,sq,3,2,px,py,sw,snx,sny,tr,pc); sTotal++;
+      for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2]; if(LDArmHinge.Straddles(pc,A,B,C)) continue;
+        float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
+        float r=ar/a0; if(!(r>0))sFlips++; if(r<sMin)sMin=r; } } }
+  Console.WriteLine(string.Format(ci,"   脇の切り口を体に留める: 強く留める頂点 {0}(長さ2倍)、基準姿勢でのずれ 最大 {1:F6}px、{2} 姿勢で境目をまたがない三角形の裏返り {3}、面積の比の最小 {4:F4}",sCount,sRest,sTotal,sFlips,sMin));
+  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f && hRest<1e-3f && hFlips==0 && sRest<1e-3f && sFlips==0;
   Console.WriteLine(ok?"   合格":"   不合格"); Environment.Exit(ok?0:1); } }

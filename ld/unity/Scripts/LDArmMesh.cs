@@ -58,6 +58,12 @@ public sealed class LDArmMesh : MonoBehaviour
     [Tooltip("肩の付け根で網目が伸び縮みする長さ(肘の太さの半分の何倍か)。付け根は体にくっついたまま、この長さで腕へつながります。0 で付け根も腕と一緒に回ります(前の動き)。")]
     [LDLabel("肩で伸び縮みする長さ", 0f, 6f)] public float shoulderPin = 2f;
 
+    [Header("脇の切り口(肩の付け根)")]
+    [Tooltip("腕の絵の体の側の縁で、線(輪郭)の無い所 = 体とつながる切り口を自動で見つけます。腕を上げて切り口が体から離れる時は、切り口を体に留めたまま網目を伸ばします(切り口から肘の太さの半分のこの倍数まで)。体の上へ重なる向きでは留めません。0 で留めません。「肘と肩で突き合わせて曲げる」がオンの時に効きます。")]
+    [LDLabel("脇の切り口を体に留める長さ", 0f, 6f)] public float seamPin = 3f;
+    [Tooltip("見つけた切り口に線を引きます。線の太さと色は、同じ腕の絵の線のある縁から測ります(この値はその太さに掛ける倍率)。0 で引きません。元の画像は変えません。")]
+    [LDLabel("脇の切り口に線を引く", 0f, 2f)] public float seamLine = 1f;
+
     [Header("肘の補正(肘の形と影)")]
     [Tooltip("0 で補正なし(元の輪郭に戻ります)。1 で肘の外側を丸く出し、内側を逃がし、内側に影を付けます。「肘と肩で突き合わせて曲げる」がオンの時、この欄の値は内側の影(色)にだけ効き、形は変えません。")]
     [LDLabel("肘の補正の強さ", 0f, 1f)] public float contour;
@@ -85,6 +91,9 @@ public sealed class LDArmMesh : MonoBehaviour
     int[] drawTris, oldTris, hingeTris, pieces;
     float halfW, bodyX, bodyY;
     bool lastHinge; Vector4 lastSettings3;
+    // 脇の切り口: 頂点ごとの留める強さと切り口の外向き、線を引いた絵
+    float[] seamW, seamNx, seamNy; byte[] srcRgba; float[] srcGx, srcGy; int texW, texH; float lastSeamPin = float.NaN, lastSeamLine = float.NaN;
+    Texture2D seamTex; MaterialPropertyBlock block;
     // 確かめ用: 直前の姿勢で実際に使った肘の補正の割合(1 = そのまま。裏返りを避けるために弱めた時は 1 より小さい)
     public float CorrectionUsed { get; private set; } = 1f;
 
@@ -155,6 +164,7 @@ public sealed class LDArmMesh : MonoBehaviour
         AddMask(det, gx, gy, w, h);
         detailW = det;
         profile = new LDElbowProfile(x0, y0, we, new Vector2(sx, sy), new Vector2(ex, ey), new Vector2(wx, wy), halfPx / ppu, det, cr, cg, cb, ws);
+        srcRgba = rgba; srcGx = gx; srcGy = gy; texW = w; texH = h; lastSeamPin = float.NaN; lastSeamLine = float.NaN;
 
         if (mesh == null) { mesh = new Mesh(); mesh.name = "LD 腕の網目"; mesh.hideFlags = HideFlags.DontSave; mesh.MarkDynamic(); }
         mesh.Clear();
@@ -170,6 +180,7 @@ public sealed class LDArmMesh : MonoBehaviour
         }
         r.sortingOrder = sortingOrder;
         lastU = float.NaN; built = true;
+        UpdateSeam();
         LateUpdate();
     }
 
@@ -186,6 +197,43 @@ public sealed class LDArmMesh : MonoBehaviour
             var c = m[(mh - 1 - y) * mw + x];
             float v = (c.r + c.g + c.b) / (3f * 255f) * (c.a / 255f);
             if (v > det[i]) det[i] = v;
+        }
+    }
+
+    // 脇の切り口: 留める強さと線を、値が変わった時だけ作り直す
+    void UpdateSeam()
+    {
+        if (srcRgba == null) return;
+        float ppu = pixelsPerUnit > 0f ? pixelsPerUnit : 100f;
+        // 絵の上の位置(px、y 下向き)
+        float spx = (sx - topLeft.x) * ppu, spy = (sy + topLeft.y) * ppu, epx = (ex - topLeft.x) * ppu, epy = (ey + topLeft.y) * ppu;
+        if (seamPin != lastSeamPin)
+        {
+            seamW = seamPin > 0f ? LDArmHinge.SeamWeights(srcRgba, texW, texH, srcGx, srcGy, spx, spy, epx, epy, seamPin * halfW * ppu, out seamNx, out seamNy) : null;
+            lastSeamPin = seamPin; lastU = float.NaN;
+        }
+        if (seamLine != lastSeamLine)
+        {
+            lastSeamLine = seamLine;
+            var r = GetComponent<MeshRenderer>();
+            if (block == null) block = new MaterialPropertyBlock();
+            r.GetPropertyBlock(block);
+            if (seamLine > 0f)
+            {
+                var o = LDArmHinge.DrawSeamLine(srcRgba, texW, texH, spx, spy, epx, epy, seamLine);
+                if (seamTex == null || seamTex.width != texW || seamTex.height != texH)
+                {
+                    if (seamTex != null) { if (Application.isPlaying) Destroy(seamTex); else DestroyImmediate(seamTex); }
+                    seamTex = new Texture2D(texW, texH, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, name = "LD 腕の絵(切り口の線)" };
+                }
+                seamTex.filterMode = texture.filterMode; seamTex.wrapMode = TextureWrapMode.Clamp;
+                var c = new Color32[texW * texH];   // Unity の画素は下の行から
+                for (int y = 0; y < texH; y++) for (int x = 0; x < texW; x++) { int k = 4 * (y * texW + x); c[(texH - 1 - y) * texW + x] = new Color32(o[k], o[k + 1], o[k + 2], o[k + 3]); }
+                seamTex.SetPixels32(c); seamTex.Apply(false);
+                block.SetTexture("_MainTex", seamTex);
+            }
+            else block.SetTexture("_MainTex", texture);
+            r.SetPropertyBlock(block);
         }
     }
 
@@ -209,6 +257,7 @@ public sealed class LDArmMesh : MonoBehaviour
         var settings = new Vector4(contour, tension, twist, shade); var settings2 = new Vector4(outline, ornament, pull, thick);
         var settings3 = new Vector4(corner, squeeze, bendLength, shoulderPin);
         if (hinge != lastHinge) { drawTris = hinge ? hingeTris : oldTris; mesh.triangles = drawTris; lastHinge = hinge; lastU = float.NaN; }
+        if (seamPin != lastSeamPin || seamLine != lastSeamLine) UpdateSeam();
         if (u == lastU && f == lastF && h == lastH && settings.Equals(lastSettings) && settings2.Equals(lastSettings2) && settings3.Equals(lastSettings3)) return;
         lastSettings = settings; lastSettings2 = settings2; lastSettings3 = settings3;
         lastU = u; lastF = f; lastH = h;
@@ -225,7 +274,7 @@ public sealed class LDArmMesh : MonoBehaviour
             // 色(内側の影)だけ肘の補正から取り、形は突き合わせで決める
             profile.Evaluate(x0, y0, we, f, contour, outline, tension, twist, shade, ornament, pull, thick);
             LDArmHinge.Pose(x0, y0, wristBendsSleeve ? ww : null, sx, sy, ex, ey, wx, wy, bodyX, bodyY, halfW, u, f, h,
-                corner, squeeze, bendLength, shoulderPin, px, py);
+                corner, squeeze, bendLength, shoulderPin, px, py, seamW, seamNx, seamNy, hingeTris, pieces);
             CorrectionUsed = 1f;
             return;
         }
@@ -256,5 +305,9 @@ public sealed class LDArmMesh : MonoBehaviour
     // 確かめ用: 基準姿勢での肘の曲がり(度、y 下向きの座標。LDElbowProfile の角度 = これ - 肘の回転)
     public float RestBendDegrees => -Vector2.SignedAngle(new Vector2(ex - sx, ey - sy), new Vector2(wx - ex, wy - ey));
 
-    void OnDestroy() { if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); } }
+    void OnDestroy()
+    {
+        if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); }
+        if (seamTex != null) { if (Application.isPlaying) Destroy(seamTex); else DestroyImmediate(seamTex); }
+    }
 }

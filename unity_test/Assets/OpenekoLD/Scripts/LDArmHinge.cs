@@ -19,6 +19,10 @@ public static class LDArmHinge
     const float ShoulderRound = 1f;
     // 角の丸みは、基準姿勢からこの角度(度)曲げるまでに少しずつ付ける(基準姿勢では絵のまま)
     const float RoundInDegrees = 20f;
+    // 切り口が体から離れるか重なるかの見分けのなだらかさ(動く向きと切り口の向きの余弦)
+    const float SeamAway = .3f;
+    // 切り口を留めた時に、元の面積のこの割合より小さくなる三角形は「裏返りかけ」として避ける
+    const float SeamMinArea = .05f;
 
     // 1つの支点の、姿勢ごとの値
     struct Joint
@@ -93,7 +97,7 @@ public static class LDArmHinge
     // bendLen: 肘で伸び縮みする長さ、pinLen: 肩で伸び縮みする長さ(halfWidth の倍。pinLen が 0 なら付け根も腕と一緒に回す)
     public static void Pose(float[] x0, float[] y0, float[] ww,
         float sx, float sy, float ex, float ey, float wx, float wy, float bdx, float bdy, float halfWidth,
-        float u, float f, float th, float corner, float squeeze, float bendLen, float pinLen, float[] ox, float[] oy)
+        float u, float f, float th, float corner, float squeeze, float bendLen, float pinLen, float[] ox, float[] oy, float[] seam = null, float[] seamNx = null, float[] seamNy = null, int[] tris = null, int[] pieces = null)
     {
         float hp = Math.Max(halfWidth, 1e-4f);
         var elbow = Joint.Make(ex, ey, sx - ex, sy - ey, wx - ex, wy - ey, f, corner, squeeze, bendLen, hp);
@@ -107,8 +111,200 @@ public static class LDArmHinge
             elbow.Map(x0[i], y0[i], ref x, ref y);
             if (pin) shoulder.Map(x0[i], y0[i], ref x, ref y);
             else { float dx = x - sx, dy = y - sy; x = sx + cu * dx - su * dy; y = sy + su * dx + cu * dy; }
+            // 体の側の切り口(縫い目)の近くは、体に留めたまま(基準姿勢の位置へ寄せる)
             ox[i] = x; oy[i] = y;
         }
+        if (seam != null) PinSeam(x0, y0, ox, oy, seam, seamNx, seamNy, tris, pieces);
+    }
+
+    // 体の側の切り口(縫い目)の近くは、切り口が体から離れる向きに動く時だけ体に留める(基準姿勢の位置へ寄せて網目を伸ばす)。
+    // 体の上へ重なる向きに動く時は留めない(留めると押し縮めて折れ返る)。
+    // 腕を大きく回すと留めた所の端で網目が裏返ることがあるので、その姿勢では裏返らない所まで留める強さを全体で弱める。
+    static void PinSeam(float[] x0, float[] y0, float[] ox, float[] oy, float[] seam, float[] nx, float[] ny, int[] tris, int[] pieces)
+    {
+        int n = x0.Length; var k = new float[n]; var dx = new float[n]; var dy = new float[n]; bool any = false;
+        for (int i = 0; i < n; i++)
+        {
+            if (seam[i] <= 0f) continue;
+            float ex = ox[i] - x0[i], ey = oy[i] - y0[i], dl = (float)Math.Sqrt(ex * ex + ey * ey);
+            if (dl <= 1e-6f) continue;
+            float c = (ex * nx[i] + ey * ny[i]) / dl;
+            k[i] = seam[i] * Smooth(Clamp01((SeamAway - c) / (2f * SeamAway)));
+            if (k[i] > 0f) { dx[i] = ex; dy[i] = ey; any = true; }
+        }
+        if (!any) return;
+        float sc = 1f;
+        if (tris != null)
+        {
+            int base0 = Flips(x0, y0, ox, oy, k, dx, dy, 0f, tris, pieces);
+            if (Flips(x0, y0, ox, oy, k, dx, dy, 1f, tris, pieces) > base0)
+            {
+                float lo = 0f, hi = 1f;
+                for (int it = 0; it < 7; it++) { float m = (lo + hi) * .5f; if (Flips(x0, y0, ox, oy, k, dx, dy, m, tris, pieces) > base0) hi = m; else lo = m; }
+                sc = lo;
+            }
+        }
+        LastSeamScale = sc;
+        for (int i = 0; i < n; i++) if (k[i] > 0f) { ox[i] -= dx[i] * k[i] * sc; oy[i] -= dy[i] * k[i] * sc; }
+    }
+    // 最後の姿勢で、裏返りを避けるために切り口を留める強さを何倍にしたか(1 で弱めていない)
+    public static float LastSeamScale = 1f;
+
+    static int Flips(float[] x0, float[] y0, float[] ox, float[] oy, float[] k, float[] dx, float[] dy, float sc, int[] tris, int[] pieces)
+    {
+        int f = 0;
+        for (int t = 0; t + 2 < tris.Length; t += 3)
+        {
+            int a = tris[t], b = tris[t + 1], c = tris[t + 2];
+            if (k[a] <= 0f && k[b] <= 0f && k[c] <= 0f) continue;
+            if (pieces != null && Straddles(pieces, a, b, c)) continue;
+            float ax = ox[a] - dx[a] * k[a] * sc, ay = oy[a] - dy[a] * k[a] * sc;
+            float bx = ox[b] - dx[b] * k[b] * sc, by = oy[b] - dy[b] * k[b] * sc;
+            float cx = ox[c] - dx[c] * k[c] * sc, cy = oy[c] - dy[c] * k[c] * sc;
+            float ar = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+            float a0 = (x0[b] - x0[a]) * (y0[c] - y0[a]) - (x0[c] - x0[a]) * (y0[b] - y0[a]);
+            if (!(ar / a0 > SeamMinArea)) f++;   // 裏返る・ほぼつぶれる三角形を数える
+        }
+        return f;
+    }
+
+    // 腕の絵の縁のうち、線(輪郭)の無い所 = 体とつながる切り口を見つける。
+    //   rgba: 上の行からの RGBA。(spx,spy)・(epx,epy): 肩・肘の絵の上の位置(px)。
+    //   切り口は肘より肩に近い所だけを使う(手首の切り口は手の絵が隠すので除く)。
+    //   線かどうかは絵の明るさで決める(縁から 3px 以内の一番暗い所が、腕の明るい所の半分より暗ければ線)。どの絵柄にも同じに使う。
+    //   px,py: 切り口の画素、nx,ny: その外向き(腕の外=体の側。絵の上の向き)。lineLum: 線とみなす明るさ。
+    static int FindSeam(byte[] rgba, int w, int h, float spx, float spy, float epx, float epy,
+        out float[] px, out float[] py, out float[] nx, out float[] ny, out float lineLum, out bool[] op, out float[] lum)
+    {
+        lum = new float[w * h]; op = new bool[w * h];
+        var hist = new int[256]; int cnt = 0;
+        for (int i = 0; i < w * h; i++)
+        {
+            op[i] = rgba[4 * i + 3] >= 128;
+            lum[i] = .299f * rgba[4 * i] + .587f * rgba[4 * i + 1] + .114f * rgba[4 * i + 2];
+            if (op[i]) { hist[Math.Min(255, (int)lum[i])]++; cnt++; }
+        }
+        var lx = new System.Collections.Generic.List<float>(); var ly = new System.Collections.Generic.List<float>();
+        var lnx = new System.Collections.Generic.List<float>(); var lny = new System.Collections.Generic.List<float>();
+        lineLum = 0f;
+        if (cnt > 0)
+        {
+            int acc = 0, p90 = 255; for (int b = 0; b < 256; b++) { acc += hist[b]; if (acc >= cnt * .9f) { p90 = b; break; } }
+            lineLum = p90 * .5f;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x; if (!op[i]) continue;
+                bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1 || !op[i - 1] || !op[i + 1] || !op[i - w] || !op[i + w];
+                if (!edge) continue;
+                float ds = (x - spx) * (x - spx) + (y - spy) * (y - spy), de = (x - epx) * (x - epx) + (y - epy) * (y - epy);
+                if (ds >= de) continue;
+                float mn = 255f;
+                for (int yy = Math.Max(0, y - 3); yy <= Math.Min(h - 1, y + 3); yy++)
+                    for (int xx = Math.Max(0, x - 3); xx <= Math.Min(w - 1, x + 3); xx++)
+                    { int k = yy * w + xx; if (op[k] && lum[k] < mn) mn = lum[k]; }
+                if (mn < lineLum) continue;
+                // 外向き = 不透明の多い側から少ない側へ(周り 5×5 の不透明の重心の逆)
+                float cx = 0f, cy = 0f;
+                for (int yy = Math.Max(0, y - 2); yy <= Math.Min(h - 1, y + 2); yy++)
+                    for (int xx = Math.Max(0, x - 2); xx <= Math.Min(w - 1, x + 2); xx++)
+                        if (op[yy * w + xx]) { cx += xx - x; cy += yy - y; }
+                float cl = (float)Math.Sqrt(cx * cx + cy * cy);
+                if (cl < 1e-6f) continue;
+                lx.Add(x); ly.Add(y); lnx.Add(-cx / cl); lny.Add(-cy / cl);
+            }
+        }
+        if (lx.Count < 3) { lx.Clear(); ly.Clear(); lnx.Clear(); lny.Clear(); }
+        px = lx.ToArray(); py = ly.ToArray(); nx = lnx.ToArray(); ny = lny.ToArray();
+        return px.Length;
+    }
+
+    // 頂点ごとに「体に留める強さ」(0〜1)を返す。gx,gy: 頂点の絵の上の位置(px)。lenPx: 切り口から離れて留める強さが 0 になる距離(px)。
+    public static float[] SeamWeights(byte[] rgba, int w, int h, float[] gx, float[] gy, float spx, float spy, float epx, float epy, float lenPx)
+    { return SeamWeights(rgba, w, h, gx, gy, spx, spy, epx, epy, lenPx, out _, out _); }
+    // nx,ny: 頂点ごとに、近くの切り口の外向き(腕の外=体の側へ向く。絵の上の向きで、y は下向き)
+    public static float[] SeamWeights(byte[] rgba, int w, int h, float[] gx, float[] gy, float spx, float spy, float epx, float epy, float lenPx, out float[] nx, out float[] ny)
+    {
+        int n = gx.Length; var wt = new float[n]; nx = new float[n]; ny = new float[n];
+        if (lenPx <= 0f) return wt;
+        int m = FindSeam(rgba, w, h, spx, spy, epx, epy, out var sx, out var sy, out var snx, out var sny, out _, out _, out _);
+        if (m == 0) return wt;
+        float r2 = lenPx * lenPx / 9f, sex = epx - spx, sey = epy - spy, sel2 = Math.Max(sex * sex + sey * sey, 1e-6f);
+        for (int v = 0; v < n; v++)
+        {
+            float best = float.MaxValue; int bk = 0;
+            for (int k = 0; k < m; k++) { float dx = gx[v] - sx[k], dy = gy[v] - sy[k], d = dx * dx + dy * dy; if (d < best) { best = d; bk = k; } }
+            wt[v] = 1f - Smooth(Clamp01((float)Math.Sqrt(best) / lenPx));
+            // 上腕の短い絵でも肘まで留めないよう、肩から肘への道のりの 2 割を越えたら弱め、5.5 割で 0 にする
+            float t = ((gx[v] - spx) * sex + (gy[v] - spy) * sey) / sel2;
+            wt[v] *= 1f - Smooth(Clamp01((t - .2f) / .35f));
+            if (wt[v] <= 0f) continue;
+            // 向きは近くの切り口(lenPx/3 の内)を距離で重み付けしてならす(切り口の角で急に変わらないように)
+            float ax = 0f, ay = 0f;
+            for (int k = 0; k < m; k++)
+            {
+                float dx = sx[k] - sx[bk], dy = sy[k] - sy[bk], d = dx * dx + dy * dy;
+                if (d < r2) { float q = 1f - d / r2; ax += snx[k] * q; ay += sny[k] * q; }
+            }
+            float al = (float)Math.Sqrt(ax * ax + ay * ay);
+            if (al > 1e-6f) { nx[v] = ax / al; ny[v] = ay / al; }
+        }
+        return wt;
+    }
+
+    // 切り口に線を引いた絵を返す(元の絵は変えない。切り口が無ければ同じ中身の写し)。
+    //   線の太さと色は、同じ腕の絵の、線のある縁から測る(縁から内側へ暗い所が続く長さの中央値と、その色の平均)。
+    //   width: 測った太さに掛ける倍率(0 で線を引かない)。
+    public static byte[] DrawSeamLine(byte[] rgba, int w, int h, float spx, float spy, float epx, float epy, float width)
+    {
+        var o = (byte[])rgba.Clone();
+        if (width <= 0f) return o;
+        int m = FindSeam(rgba, w, h, spx, spy, epx, epy, out var sx, out var sy, out var snx, out var sny, out float lineLum, out var op, out var lum);
+        if (m == 0) return o;
+        // 線のある縁で、内側へ暗い所が続く長さと色を測る
+        var runs = new System.Collections.Generic.List<int>(); double cr = 0, cg = 0, cb = 0; int cn = 0;
+        for (int y = 2; y < h - 2; y += 2) for (int x = 2; x < w - 2; x += 2)
+        {
+            int i = y * w + x; if (!op[i]) continue;
+            if (op[i - 1] && op[i + 1] && op[i - w] && op[i + w]) continue;
+            if (lum[i] >= lineLum) continue;
+            float cx = 0f, cy = 0f;
+            for (int yy = y - 2; yy <= y + 2; yy++) for (int xx = x - 2; xx <= x + 2; xx++) if (op[yy * w + xx]) { cx += xx - x; cy += yy - y; }
+            float cl = (float)Math.Sqrt(cx * cx + cy * cy); if (cl < 1e-6f) continue;
+            cx /= cl; cy /= cl; int run = 0;
+            for (int s = 0; s < 12; s++)
+            {
+                int xx = (int)Math.Round(x + cx * s), yy = (int)Math.Round(y + cy * s);
+                if (xx < 0 || yy < 0 || xx >= w || yy >= h) break;
+                int k = yy * w + xx; if (!op[k] || lum[k] >= lineLum) break;
+                run++; cr += rgba[4 * k]; cg += rgba[4 * k + 1]; cb += rgba[4 * k + 2]; cn++;
+            }
+            if (run > 0) runs.Add(run);
+        }
+        if (runs.Count == 0 || cn == 0) return o;
+        runs.Sort(); float t = Math.Max(1f, runs[runs.Count / 2] * width);
+        byte lr = (byte)(cr / cn), lg = (byte)(cg / cn), lb = (byte)(cb / cn);
+        // 切り口の画素からの距離が t 以内の不透明な画素を線の色へ(端は半分だけ)
+        int rad = (int)Math.Ceiling(t) + 1;
+        var dist = new float[w * h]; for (int i = 0; i < dist.Length; i++) dist[i] = float.MaxValue;
+        for (int k = 0; k < m; k++)
+        {
+            int x0 = (int)sx[k], y0 = (int)sy[k];
+            for (int yy = Math.Max(0, y0 - rad); yy <= Math.Min(h - 1, y0 + rad); yy++)
+                for (int xx = Math.Max(0, x0 - rad); xx <= Math.Min(w - 1, x0 + rad); xx++)
+                {
+                    float dx = xx - x0, dy = yy - y0, d = (float)Math.Sqrt(dx * dx + dy * dy);
+                    int i = yy * w + xx; if (d < dist[i]) dist[i] = d;
+                }
+        }
+        for (int i = 0; i < w * h; i++)
+        {
+            if (!op[i] || dist[i] == float.MaxValue) continue;
+            float a = Clamp01(t + .5f - dist[i]); if (a <= 0f) continue;
+            o[4 * i] = (byte)(rgba[4 * i] + (lr - rgba[4 * i]) * a);
+            o[4 * i + 1] = (byte)(rgba[4 * i + 1] + (lg - rgba[4 * i + 1]) * a);
+            o[4 * i + 2] = (byte)(rgba[4 * i + 2] + (lb - rgba[4 * i + 2]) * a);
+        }
+        return o;
     }
 
     // 頂点ごとの部分(基準姿勢で決める): 0 = 体(肩より体の側)、1 = 上腕、2 = 前腕。

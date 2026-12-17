@@ -14,6 +14,7 @@ for f in fake_unity_types fake_openeko_types fake_unity_editor armik_extra; do c
 # 共通の仮の型に、腕IKで使う項目だけを足す(元のファイルは変えない)
 sed -i 's/public bool Contains(Vector3 p){return false;} }/public bool Contains(Vector3 p){return false;} public void Expand(float a){} }/' "$W/fake_unity_types.cs"
 sed -i 's/public class Camera : Behaviour {/public class Camera : Behaviour { public Color backgroundColor;/' "$W/fake_unity_types.cs"
+sed -i 's/public void Apply(){} public void Apply(bool a,bool b){}/public void Apply(){} public void Apply(bool a){} public void Apply(bool a,bool b){}/' "$W/fake_unity_types.cs"
 sed -i 's/public RequireComponent(Type t){}/public RequireComponent(Type t){} public RequireComponent(Type t, Type u){}/' "$W/fake_unity_types.cs"
 sed -i 's/public class TextureImporter : AssetImporter { public bool isReadable; }/public class TextureImporter : AssetImporter { public bool isReadable, alphaIsTransparency, mipmapEnabled; public TextureImporterType textureType; public SpriteImportMode spriteImportMode; public float spritePixelsPerUnit; public UnityEngine.TextureWrapMode wrapMode; public TextureImporterNPOTScale npotScale; public TextureImporterCompression textureCompression; }/' "$W/fake_unity_editor.cs"
 sed -i 's/public static bool IsValidFolder(string s){return true;}/public static bool IsValidFolder(string s){return true;} public static void CreateAsset(UnityEngine.Object o, string p){}/' "$W/fake_unity_editor.cs"
