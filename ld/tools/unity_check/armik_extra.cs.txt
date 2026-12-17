@@ -2,7 +2,10 @@
 using UnityEngine;
 // LDForearm は OpenekoMotion を使うので、ここでは名前だけの仮を置く
 public class LDForearm : UnityEngine.MonoBehaviour {}
-namespace UnityEngine { public static class GUI { public static void Label(Rect r, string s){} } public class UnityException : System.Exception {} }
+namespace UnityEngine { public static class GUI { public static void Label(Rect r, string s){} } public class UnityException : System.Exception {}
+  public enum RenderTextureFormat { ARGB32 } public enum RenderTextureReadWrite { Default, Linear, sRGB }
+  public class RenderTexture : Texture { public static RenderTexture active; public static RenderTexture GetTemporary(int w,int h,int d,RenderTextureFormat f,RenderTextureReadWrite rw){return null;} public static void ReleaseTemporary(RenderTexture t){} }
+  public static class Graphics { public static void Blit(Texture s, RenderTexture d){} } }
 namespace UnityEditor {
   public enum TextureImporterType { Default, Sprite }
   public enum SpriteImportMode { None, Single, Multiple }

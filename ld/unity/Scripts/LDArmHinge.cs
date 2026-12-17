@@ -17,6 +17,10 @@ public static class LDArmHinge
     const float MinSqueeze = .35f;
     // 肩の伸びる側の角の丸み(肩は丸いので肘より大きく)
     const float ShoulderRound = 1f;
+    // 奥行きで上腕を縮める間は、元の長さのこの割合より短くしない
+    const float MinDepthSpan = .15f;
+    // 手首の外側の角の丸み(丸めると手の付け根の角から前腕がはみ出すので付けない)
+    const float WristRound = 0f;
     // 角の丸みは、基準姿勢からこの角度(度)曲げるまでに少しずつ付ける(基準姿勢では絵のまま)
     const float RoundInDegrees = 20f;
     // 切り口が体から離れるか重なるかの見分けのなだらかさ(動く向きと切り口の向きの余弦)
@@ -97,29 +101,188 @@ public static class LDArmHinge
     // bendLen: 肘で伸び縮みする長さ、pinLen: 肩で伸び縮みする長さ(halfWidth の倍。pinLen が 0 なら付け根も腕と一緒に回す)
     public static void Pose(float[] x0, float[] y0, float[] ww,
         float sx, float sy, float ex, float ey, float wx, float wy, float bdx, float bdy, float halfWidth,
-        float u, float f, float th, float corner, float squeeze, float bendLen, float pinLen, float[] ox, float[] oy, float[] seam = null, float[] seamNx = null, float[] seamNy = null, int[] tris = null, int[] pieces = null)
+        float u, float f, float th, float corner, float squeeze, float bendLen, float pinLen, float[] ox, float[] oy, float[] seam = null, float[] seamNx = null, float[] seamNy = null, int[] tris = null, int[] pieces = null,
+        float wristLen = 0f, float hx = float.NaN, float hy = float.NaN, float upperScale = 1f)
     {
         float hp = Math.Max(halfWidth, 1e-4f);
+        if (float.IsNaN(hx) || float.IsNaN(hy)) { hx = wx + (wx - ex); hy = wy + (wy - ey); }
+        // 奥行き(upperScale < 1): 腕を手前へ出したと見て、基準姿勢の絵のうち上腕を肩から伸びる向きに縮め(肘より先はその分ずらし)、
+        //   縮めた形を元の絵の代わりに曲げる(縮めてから曲げるので、肘・肩の突き合わせの形はそのまま保たれる)。
+        //   上腕は肩の境目(二等分線)と肘の境目の間で、境目からの割合で縮める(境目を越えて親子が入れ替わらないように)。
+        //   脇の切り口を体に留める時も、縮めた形を基準にする
+        float lux = ex - sx, luy = ey - sy, lu = (float)Math.Sqrt(lux * lux + luy * luy);
+        bool depth = upperScale < 1f && lu > 1e-6f;
+        float lex = depth ? lux / lu : 0f, ley = depth ? luy / lu : 0f;
+        float dk = depth ? (Math.Max(upperScale, .05f) - 1f) * lu : 0f;
+        float[] cx0 = depth && seam != null ? new float[x0.Length] : x0, cy0 = depth && seam != null ? new float[y0.Length] : y0;
+        float eUx = sx - ex, eUy = sy - ey, eFx = wx - ex, eFy = wy - ey;
+        if (depth) { float a = (float)Math.Sqrt(eFx * eFx + eFy * eFy); eUx = -lex; eUy = -ley; eFx /= Math.Max(a, 1e-6f); eFy /= Math.Max(a, 1e-6f); }
+        float ex0 = ex, ey0 = ey;
+        // 肩の境目の法線(子=腕の側が正)と、肘の境目の法線(前腕の側が正)。腕の向き le に沿った境目までの距離に使う
+        float bl = (float)Math.Sqrt(bdx * bdx + bdy * bdy), n1x = lex - bdx / Math.Max(bl, 1e-6f), n1y = ley - bdy / Math.Max(bl, 1e-6f);
+        float n2x = eFx - eUx, n2y = eFy - eUy, l1 = lex * n1x + ley * n1y, l2 = lex * n2x + ley * n2y;
+        bool lines = depth && l1 > 1e-3f && l2 > 1e-3f;
+        ex += dk * lex; ey += dk * ley; wx += dk * lex; wy += dk * ley; hx += dk * lex; hy += dk * ley;
+        // 上腕を縮めた時は、肘と肩で伸び縮みする長さも同じ割合で短くする(縮んだ上腕の中で二つが重ならないように)
+        if (depth) { float ks = Math.Max(upperScale, .05f); bendLen *= ks; pinLen *= ks; }
         var elbow = Joint.Make(ex, ey, sx - ex, sy - ey, wx - ex, wy - ey, f, corner, squeeze, bendLen, hp);
+        // 手を別の絵にした時(ww が無い時)の手首: 前腕の先(切り口)も手と同じだけ回し、手首で突き合わせて曲げる
+        bool wj = ww == null && wristLen > 0f && th != 0f;
+        var wrist = wj ? Joint.Make(wx, wy, ex - wx, ey - wy, hx - wx, hy - wy, th, WristRound, squeeze, wristLen, hp) : default(Joint);
         bool pin = pinLen > 0f;
         var shoulder = Joint.Make(sx, sy, bdx, bdy, ex - sx, ey - sy, u, ShoulderRound, squeeze, pinLen, hp);
         float cu = (float)Math.Cos(u), su = (float)Math.Sin(u);
         for (int i = 0; i < x0.Length; i++)
         {
-            float x = x0[i], y = y0[i];
+            float rx = x0[i], ry = y0[i];
+            if (depth)
+            {
+                float bx = rx - ex0, by = ry - ey0;
+                bool fore = bx * eFx + by * eFy > bx * eUx + by * eUy;   // 肘より先(Pieces と同じ分け方)
+                float d;
+                if (fore) d = dk;
+                else if (lines)
+                {
+                    float s1 = ((rx - sx) * n1x + (ry - sy) * n1y) / l1, s2 = -(bx * n2x + by * n2y) / l2;
+                    d = s1 <= 0f ? 0f : dk * Math.Min(s1 / Math.Max(s1 + s2, 1e-6f), 1f);
+                }
+                else { float t = (rx - sx) * lex + (ry - sy) * ley; d = dk / lu * Math.Min(Math.Max(t, 0f), lu); }
+                rx += d * lex; ry += d * ley;
+                if (cx0 != x0) { cx0[i] = rx; cy0[i] = ry; }
+            }
+            float x = rx, y = ry;
             if (ww != null && th != 0f) Rot(ref x, ref y, wx, wy, th * ww[i]);
-            elbow.Map(x0[i], y0[i], ref x, ref y);
-            if (pin) shoulder.Map(x0[i], y0[i], ref x, ref y);
+            else if (wj) wrist.Map(rx, ry, ref x, ref y);
+            elbow.Map(rx, ry, ref x, ref y);
+            if (pin) shoulder.Map(rx, ry, ref x, ref y);
             else { float dx = x - sx, dy = y - sy; x = sx + cu * dx - su * dy; y = sy + su * dx + cu * dy; }
-            // 体の側の切り口(縫い目)の近くは、体に留めたまま(基準姿勢の位置へ寄せる)
             ox[i] = x; oy[i] = y;
         }
-        if (seam != null) PinSeam(x0, y0, ox, oy, seam, seamNx, seamNy, tris, pieces);
+        // 体の側の切り口(縫い目)の近くは、体に留めたまま(基準姿勢の位置へ寄せる)
+        if (seam != null) PinSeam(cx0, cy0, ox, oy, seam, seamNx, seamNy, tris, pieces);
     }
+
+    // 手を別の絵にした時の前腕の先(手首の切り口): 薄く消えていく所を、手前の濃い所の色のまま不透明にした絵を返す(元の絵は変えない)。
+    //   手首を曲げると前腕の先と手が少しずれるので、薄い所の後ろに手が無くなって背景が透けて見える。それを防ぐ。
+    //   (wpx,wpy)・(epx,epy): 絵の上の手首・肘の位置(px、y 下向き)。reachPx: 手首からこの距離の中だけを見る。
+    public static byte[] FillWristEnd(byte[] rgba, int w, int h, float wpx, float wpy, float epx, float epy, float reachPx)
+    {
+        var o = (byte[])rgba.Clone();
+        float ax = wpx - epx, ay = wpy - epy, al = (float)Math.Sqrt(ax * ax + ay * ay);
+        if (al < 1e-6f || reachPx <= 0f) return o;
+        ax /= al; ay /= al;
+        int x0 = Math.Max(0, (int)Math.Floor(wpx - 2f * reachPx)), x1 = Math.Min(w - 1, (int)Math.Ceiling(wpx + 2f * reachPx));
+        int y0 = Math.Max(0, (int)Math.Floor(wpy - 2f * reachPx)), y1 = Math.Min(h - 1, (int)Math.Ceiling(wpy + 2f * reachPx));
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int k = 4 * (y * w + x);
+                if (rgba[k + 3] == 0 || rgba[k + 3] >= OpaqueByte) continue;
+                float dx = x + .5f - wpx, dy = y + .5f - wpy, d = dx * ax + dy * ay;
+                if (d < -reachPx || d > reachPx) continue;
+                // 肘の方へ戻って、いちばん近い濃い画素を探す(その線の上に濃い所が無ければそのまま)
+                for (float t = 1f; t <= reachPx; t += 1f)
+                {
+                    int qx = (int)Math.Floor(x + .5f - ax * t), qy = (int)Math.Floor(y + .5f - ay * t);
+                    if (qx < 0 || qy < 0 || qx >= w || qy >= h) break;
+                    int q = 4 * (qy * w + qx);
+                    if (rgba[q + 3] >= OpaqueByte) { o[k] = rgba[q]; o[k + 1] = rgba[q + 1]; o[k + 2] = rgba[q + 2]; o[k + 3] = 255; break; }
+                    if (rgba[q + 3] == 0) break;
+                }
+            }
+        return o;
+    }
+    const byte OpaqueByte = 247;
+
+    // 別の絵の手(付け根が前腕の下へ入り込んでいる絵)から、基準姿勢で前腕に隠れている所と、
+    // 手首より肘の側で前腕の横へはみ出している所(付け根の薄い端)を消した絵を返す(元の絵は変えない)。
+    //   基準姿勢では見えていない所だけを消すので、基準姿勢の見た目はほぼ変わらない。手首を返した時に付け根の端が横へはみ出さない。
+    //   hand: 手の絵(上の行から、RGBA)。手の画素 (x,y)(画素の真ん中、y 下向き)の腕の絵の上の位置は (a*x+b*y+tx, c*x+d*y+ty)。
+    //   arm: 腕の絵(上の行から、RGBA、元の絵)。(wpx,wpy)・(epx,epy): 腕の絵の上の手首・肘(px)。reachPx: 手首からこの距離の中だけを見る。
+    public static byte[] TrimHand(byte[] hand, int hw, int hh, float a, float b, float c, float d, float tx, float ty,
+        byte[] arm, int w, int h, float wpx, float wpy, float epx, float epy, float reachPx)
+    {
+        var o = (byte[])hand.Clone();
+        float ax = wpx - epx, ay = wpy - epy, al = (float)Math.Sqrt(ax * ax + ay * ay);
+        if (al < 1e-6f) return o;
+        ax /= al; ay /= al;
+        for (int y = 0; y < hh; y++)
+            for (int x = 0; x < hw; x++)
+            {
+                int k = 4 * (y * hw + x);
+                if (hand[k + 3] == 0) continue;
+                float px = a * (x + .5f) + b * (y + .5f) + tx, py = c * (x + .5f) + d * (y + .5f) + ty;
+                float keep = 1f;
+                int ix = (int)Math.Floor(px), iy = (int)Math.Floor(py);
+                if (ix >= 0 && iy >= 0 && ix < w && iy < h)
+                {
+                    // 前腕に隠れている所(前腕がほぼ不透明)
+                    float aa = arm[4 * (iy * w + ix) + 3] / 255f;
+                    keep = Clamp01((1f - aa) / HiddenMargin);
+                }
+                float dd = (px - wpx) * ax + (py - wpy) * ay;
+                if (keep > 0f && dd < 0f && dd > -reachPx)
+                {
+                    // 手首より肘の側: 肘の方へたどって前腕に当たらなければ、前腕の横へはみ出した付け根の端
+                    bool hit = false;
+                    for (float t = 1f; t <= reachPx && !hit; t += 1f)
+                    {
+                        int qx = (int)Math.Floor(px - ax * t), qy = (int)Math.Floor(py - ay * t);
+                        if (qx >= 0 && qy >= 0 && qx < w && qy < h && arm[4 * (qy * w + qx) + 3] >= 128) hit = true;
+                    }
+                    if (!hit) keep = 0f;
+                }
+                if (keep < 1f) o[k + 3] = (byte)Math.Round(hand[k + 3] * keep);
+            }
+        return o;
+    }
+    // 前腕の濃さがこの割合(1 から引いた残り)より濃い所は、隠れているとみなす
+    const float HiddenMargin = .03f;
 
     // 体の側の切り口(縫い目)の近くは、切り口が体から離れる向きに動く時だけ体に留める(基準姿勢の位置へ寄せて網目を伸ばす)。
     // 体の上へ重なる向きに動く時は留めない(留めると押し縮めて折れ返る)。
     // 腕を大きく回すと留めた所の端で網目が裏返ることがあるので、その姿勢では裏返らない所まで留める強さを全体で弱める。
+    // 奥行き: 肩 us(ラジアン)と肘 fs(ラジアン、Pose の u・f と同じ)の組み合わせのどれでも、境目をまたがない三角形が
+    //   上腕を縮めない時より多く裏返らない、一番短い上腕の割合を返す(kMin まで)。腕を体の前へ出す時の肩・肘を渡す
+    public static float SafeUpperScale(float[] x0, float[] y0, float[] ww,
+        float sx, float sy, float ex, float ey, float wx, float wy, float bdx, float bdy, float halfWidth, float[] us, float[] fs,
+        float corner, float squeeze, float bendLen, float pinLen, float[] seam, float[] seamNx, float[] seamNy, int[] tris, int[] pieces, float kMin)
+    {
+        kMin = Math.Min(Math.Max(kMin, .05f), 1f);
+        if (kMin >= 1f || tris == null || us == null || fs == null || us.Length == 0 || fs.Length == 0) return 1f;
+        int n = x0.Length; var ox = new float[n]; var oy = new float[n];
+        int poses = us.Length * fs.Length; var base0 = new int[poses];
+        for (int p = 0; p < poses; p++) base0[p] = SafeFlips(x0, y0, ww, sx, sy, ex, ey, wx, wy, bdx, bdy, halfWidth, us[p / fs.Length], fs[p % fs.Length], corner, squeeze, bendLen, pinLen, seam, seamNx, seamNy, tris, pieces, 1f, ox, oy);
+        Func<float, bool> ok = k =>
+        {
+            for (int p = 0; p < poses; p++)
+                if (SafeFlips(x0, y0, ww, sx, sy, ex, ey, wx, wy, bdx, bdy, halfWidth, us[p / fs.Length], fs[p % fs.Length], corner, squeeze, bendLen, pinLen, seam, seamNx, seamNy, tris, pieces, k, ox, oy) > base0[p]) return false;
+            return true;
+        };
+        if (ok(kMin)) return kMin;
+        float lo = kMin, hi = 1f;   // lo は裏返る、hi は裏返らない
+        for (int it = 0; it < SafeBisect; it++) { float m = .5f * (lo + hi); if (ok(m)) hi = m; else lo = m; }
+        return hi;
+    }
+    const int SafeBisect = 5;
+
+    static int SafeFlips(float[] x0, float[] y0, float[] ww,
+        float sx, float sy, float ex, float ey, float wx, float wy, float bdx, float bdy, float halfWidth, float u, float f,
+        float corner, float squeeze, float bendLen, float pinLen, float[] seam, float[] seamNx, float[] seamNy, int[] tris, int[] pieces, float k, float[] ox, float[] oy)
+    {
+        Pose(x0, y0, ww, sx, sy, ex, ey, wx, wy, bdx, bdy, halfWidth, u, f, 0f, corner, squeeze, bendLen, pinLen, ox, oy, seam, seamNx, seamNy, tris, pieces, 0f, float.NaN, float.NaN, k);
+        int bad = 0;
+        for (int t = 0; t + 2 < tris.Length; t += 3)
+        {
+            int a = tris[t], b = tris[t + 1], c = tris[t + 2];
+            if (pieces != null && Straddles(pieces, a, b, c)) continue;
+            float ar = (ox[b] - ox[a]) * (oy[c] - oy[a]) - (ox[c] - ox[a]) * (oy[b] - oy[a]);
+            float a0 = (x0[b] - x0[a]) * (y0[c] - y0[a]) - (x0[c] - x0[a]) * (y0[b] - y0[a]);
+            if (!(ar / a0 > 0f)) bad++;
+        }
+        return bad;
+    }
+
     static void PinSeam(float[] x0, float[] y0, float[] ox, float[] oy, float[] seam, float[] nx, float[] ny, int[] tris, int[] pieces)
     {
         int n = x0.Length; var k = new float[n]; var dx = new float[n]; var dy = new float[n]; bool any = false;

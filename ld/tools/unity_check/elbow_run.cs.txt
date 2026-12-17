@@ -5,6 +5,11 @@
 //   3) 肩と手首の近くの頂点が補正で動かないか
 //   4) 突き合わせて曲げる(LDArmHinge): 基準姿勢で元の網目のままか、部分の境目をまたがない三角形が裏返らないか
 //   5) 脇の切り口を体に留める(LDArmHinge.SeamWeights): 基準姿勢で元のままか、裏返らないか
+//   6) 手を別の絵にした腕の手首(LDArmHinge.Pose の wristLen): 手首を少し返した時に元の網目からほぼ動かないか、
+//      手首を返しても手首の境目をまたがない三角形が裏返らないか
+//   7) 奥行き(LDArmHinge.Pose の upperScale、上腕を短く見せる): 1 で前と同じか、LDArmHinge.SafeUpperScale が測った
+//      裏返らない一番短い割合から 1 まで(LDArmIK と同じく肩を寄せた時だけ短くする)で境目をまたがない三角形が裏返らないか。
+//      脇の切り口を体に留めた時も同じに確かめる
 // 引数: rgba.bin joints.txt
 using System; using System.IO; using System.Globalization; using System.Text; using UnityEngine;
 class ElbowCheck { static void Main(string[] a){
@@ -80,5 +85,51 @@ class ElbowCheck { static void Main(string[] a){
         float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
         float r=ar/a0; if(!(r>0))sFlips++; if(r<sMin)sMin=r; } } }
   Console.WriteLine(string.Format(ci,"   脇の切り口を体に留める: 強く留める頂点 {0}(長さ2倍)、基準姿勢でのずれ 最大 {1:F6}px、{2} 姿勢で境目をまたがない三角形の裏返り {3}、面積の比の最小 {4:F4}",sCount,sRest,sTotal,sFlips,sMin));
-  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f && hRest<1e-3f && hFlips==0 && sRest<1e-3f && sFlips==0;
+  // 6) 手首(手を別の絵にした腕だけ)
+  int wFlips=0,wTotal=0,wSeam=0; float wMin=float.PositiveInfinity, wSmall=0;
+  if(sep){
+    var wp=(int[])pc.Clone(); float wux=ex-wx,wuy=ey-wy,wfx=hx-wx,wfy=hy-wy, wul=(float)Math.Sqrt(wux*wux+wuy*wuy), wfl=(float)Math.Sqrt(wfx*wfx+wfy*wfy);
+    for(int i=0;i<n;i++){ float qbx=x[i]-wx,qby=y[i]-wy; if((qbx*wfx+qby*wfy)/wfl>(qbx*wux+qby*wuy)/wul) wp[i]=3; }
+    for(int t=0;t<tr.Length;t+=3) if(LDArmHinge.Straddles(wp,tr[t],tr[t+1],tr[t+2])) wSeam++;
+    // 少し(0.01度)返した時に、返した分(手首の先の回転)より大きく動かないか
+    LDArmHinge.Pose(x,y,null,sx,sy,ex,ey,wx,wy,bdx,bdy,half,0,0,.01f*Mathf.Deg2Rad,.5f,1,3,2,px,py,null,null,null,null,null,1f,hx,hy);
+    for(int i=0;i<n;i++) wSmall=Math.Max(wSmall,Math.Max(Math.Abs(px[i]-x[i]),Math.Abs(py[i]-y[i])));
+    foreach(float wl in new[]{.5f,1f,2f}) foreach(float sq in new[]{0f,1f})
+    for(int th=-40;th<=40;th+=5) for(int u=-40;u<=100;u+=35) for(int fl=-10;fl<=135;fl+=29){
+      if(th==0) continue;
+      LDArmHinge.Pose(x,y,null,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*Mathf.Deg2Rad,(rest-fl)*Mathf.Deg2Rad,th*Mathf.Deg2Rad,.5f,sq,3,2,px,py,null,null,null,null,null,wl,hx,hy); wTotal++;
+      for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2]; if(LDArmHinge.Straddles(wp,A,B,C)) continue;
+        float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
+        float r=ar/a0; if(!(r>0))wFlips++; if(r<wMin)wMin=r; } }
+    Console.WriteLine(string.Format(ci,"   手首で前腕の先も曲げる: 0.01度返した時のずれ 最大 {0:F4}px、{1} 姿勢(手首 -40〜40度)で境目をまたがない三角形の裏返り {2}、面積の比の最小 {3:F4}(境目をまたぐ三角形 {4})",wSmall,wTotal,wFlips,wMin,wSeam));
+  }
+  // 7) 奥行き
+  var qx1=new float[n]; var qy1=new float[n]; float dSame=0; int dFlips=0,dTotal=0; float dMin=float.PositiveInfinity;
+  LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,-.5f,(rest-120)*Mathf.Deg2Rad,0,.5f,1,3,2,px,py);
+  LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,-.5f,(rest-120)*Mathf.Deg2Rad,0,.5f,1,3,2,qx1,qy1,null,null,null,null,null,0f,float.NaN,float.NaN,1f);
+  for(int i=0;i<n;i++) dSame=Math.Max(dSame,Math.Max(Math.Abs(px[i]-qx1[i]),Math.Abs(py[i]-qy1[i])));
+  // 腕を体の前へ出す時の姿勢(LDArmIK と同じ: 肩を寄せる上限 40 度の半分より寄せた所で一番短く、肩 0 度で元の長さ)
+  var dsw=System.Diagnostics.Stopwatch.StartNew(); var safe=new float[2];
+  var dus=new[]{-40*Mathf.Deg2Rad,-30*Mathf.Deg2Rad,-20*Mathf.Deg2Rad}; var dfs=new float[10]; for(int i=0;i<10;i++) dfs[i]=(rest-15*i)*Mathf.Deg2Rad;
+  for(int q=0;q<2;q++) safe[q]=LDArmHinge.SafeUpperScale(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,dus,dfs,.5f,q,3,2,null,null,null,tr,pc,.5f);
+  long safeMs=dsw.ElapsedMilliseconds/2;
+  for(int q=0;q<2;q++) foreach(float uf in new[]{0f,.5f,.75f}){ float kk=safe[q]+(1f-safe[q])*uf, sq=q; if(kk>=1f) continue;
+  for(int u=-40;u<=0;u+=5) for(int fl=-10;fl<=135;fl+=5){ float us=1f-(1f-kk)*Mathf.Clamp01(-u/20f);
+    LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*Mathf.Deg2Rad,(rest-fl)*Mathf.Deg2Rad,0,.5f,sq,3,2,px,py,null,null,null,null,null,0f,float.NaN,float.NaN,us); dTotal++;
+    for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2]; if(LDArmHinge.Straddles(pc,A,B,C)) continue;
+      float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
+      float r=ar/a0; if(!(r>0))dFlips++; if(r<dMin)dMin=r; } } }
+  Console.WriteLine(string.Format(ci,"   奥行き(上腕を短く見せる): 1 の時の前とのずれ 最大 {0:F6}px、裏返らない一番短い割合 押しつぶし0で {4:F3}・1で {5:F3}(測るのに約 {6}ms)、その割合から1まで(肩を寄せた時だけ)の {1} 姿勢で境目をまたがない三角形の裏返り {2}、面積の比の最小 {3:F4}",dSame,dTotal,dFlips,dMin,safe[0],safe[1],safeMs));
+  // 脇の切り口を体に留めた時(留める長さ 3 倍、押しつぶし 1。Inspector の標準): 裏返らない一番短い割合と、その割合から1までの裏返り
+  { var sw3=LDArmHinge.SeamWeights(tex,w,h,gx,gy,sx-tlx,sy-tly,ex-tlx,ey-tly,3f*half,out var snx3,out var sny3);
+    float safeS=LDArmHinge.SafeUpperScale(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,dus,dfs,.5f,1,3,2,sw3,snx3,sny3,tr,pc,.5f);
+    int t0=dTotal; float m0=dMin;
+    foreach(float uf in new[]{0f,.5f}){ float kk=safeS+(1f-safeS)*uf; if(kk>=1f) continue;
+    for(int u=-40;u<=0;u+=5) for(int fl=-10;fl<=135;fl+=5){ float us=1f-(1f-kk)*Mathf.Clamp01(-u/20f);
+      LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*Mathf.Deg2Rad,(rest-fl)*Mathf.Deg2Rad,0,.5f,1,3,2,px,py,sw3,snx3,sny3,tr,pc,0f,float.NaN,float.NaN,us); dTotal++;
+      for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2]; if(LDArmHinge.Straddles(pc,A,B,C)) continue;
+        float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
+        float r=ar/a0; if(!(r>0))dFlips++; if(r<dMin)dMin=r; } } }
+    Console.WriteLine(string.Format(ci,"   奥行きと脇の切り口を一緒に使う時: 裏返らない一番短い割合 {0:F3}、{1} 姿勢を足して裏返りは合わせて {2}",safeS,dTotal-t0,dFlips)); }
+  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f && hRest<1e-3f && hFlips==0 && sRest<1e-3f && sFlips==0 && wFlips==0 && wSmall<.05f && dSame<1e-4f && dFlips==0;
   Console.WriteLine(ok?"   合格":"   不合格"); Environment.Exit(ok?0:1); } }

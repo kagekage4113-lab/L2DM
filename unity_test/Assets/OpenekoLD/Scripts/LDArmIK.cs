@@ -9,6 +9,9 @@
 //   つかんだだけでは動かない(手首の目標が今の手首と同じなら、肘も肩もそのまま)。
 //   手首を元の位置の近くまで戻すと、肩も肘も基準姿勢そのものへ戻る(「基準姿勢へ戻る近さ」)。
 //   手首の返しは LDHandSwitch が決める(腕を組んだ時に手先を反対の上腕へ向ける)。
+//   奥行き: 体の前へ寄せる上限を越える所(反対の頬・あごなど)へは、腕を手前へ出したと見て上腕を短く見せ(肘の支点を肩へ寄せる)、
+//   可動域の中で届かせる(「体の前へ出す時に上腕が一番短く見える割合」。1 で前のまま)。上腕の網目は LDArmMesh が肘の支点の近さから縮める。
+//   手首が肩より上(顔の高さ)へ来たら、腕と手を顔の部品(目・眉)より前、横髪より奥に描く(「顔の前に出す時に足す描く順」)。
 // 同じ Transform に LDForearm(呼吸で肘から先を回す)が付いていれば、この試作が動いている間は止める(二重に回さない)。
 using UnityEngine;
 using Openeko;
@@ -39,6 +42,12 @@ public sealed class LDArmIK : MonoBehaviour
     [Tooltip("上腕を外へ上げる回り。画面左の腕は 1。逆に動いて見える時だけ -1 にします。")]
     [LDLabel("肩を外へ上げる回り", -1f, 1f)] public float abductionSign = 1f;
 
+    [Header("奥行き(腕を体の前へ出す)")]
+    [Tooltip("「肩を体の前へ寄せる上限」を越える所(反対の頬・あご・胸の反対側など)へ手を動かすと、腕を手前へ出したと見て上腕を短く見せ、可動域の中で届かせます。上腕は元の長さのこの割合まで短くなります。1 で前のまま(上限で止まります)。網目の腕(LDArmMesh、突き合わせて曲げる)で効きます。")]
+    [LDLabel("体の前へ出す時に上腕が一番短く見える割合", .2f, 1f)] public float depthMinScale = .5f;
+    [Tooltip("手首が肩の支点より上(顔の高さ)に来た時、腕と手を描く順にこの数を足して、顔の部品(目・眉。描く順 170 まで)より前、横髪(178 から)より奥に描きます。0 で足しません。")]
+    [LDLabel("顔の前に出す時に足す描く順", 0, 100)] public int faceFrontOrder = 48;
+
     [Header("動き")]
     [Tooltip("手首の回転を、前腕の向きに足す角度(度)。")]
     [LDLabel("手首の回転(度)", -90f, 90f)] public float wristDegrees = 0f;
@@ -66,6 +75,9 @@ public sealed class LDArmIK : MonoBehaviour
     Vector2 s0, e0, w0;          // 支点の位置(腕の親の座標を、画面左・下向き y の向きにそろえた座標)
     float l1, l2, aU0, aF0, f0;
     float tu, tf;                // 上腕・前腕の回転(ラジアン、そろえた座標、基準姿勢から)
+    float tk = 1f;               // 上腕の見かけの長さの割合(奥行き。1 で元の長さ)
+    Vector3 restElbowPos;        // 肘の支点の元の位置(肩の支点の子の座標)
+    Renderer[] frontRenderers; int[] frontBase; bool inFront;
     float handTurn;              // 手首の返し(ラジアン、そろえた座標。LDHandSwitch が決める)
     bool ready, dragging;
     Vector2 grabOffset;          // つかんだ所 - 手首(そろえた座標)
@@ -79,6 +91,8 @@ public sealed class LDArmIK : MonoBehaviour
         if (shoulder == null || elbow == null || wrist == null) { Debug.LogWarning("LD 腕IK: 肩・肘・手首の支点を入れてください。", this); enabled = false; return; }
         if (hand == null) hand = wrist.GetComponentInChildren<SpriteRenderer>();
         restS = shoulder.localRotation; restE = elbow.localRotation; restW = wrist.localRotation;
+        restElbowPos = elbow.localPosition;
+        CollectFront();
         Capture();
         // 同じ腕の LDForearm(呼吸の揺れ)は止める
         paused = shoulder.GetComponentsInChildren<LDForearm>();
@@ -87,7 +101,8 @@ public sealed class LDArmIK : MonoBehaviour
 
     void OnDisable()
     {
-        if (ready) { shoulder.localRotation = restS; elbow.localRotation = restE; wrist.localRotation = restW; }
+        if (ready) { shoulder.localRotation = restS; elbow.localRotation = restE; wrist.localRotation = restW; elbow.localPosition = restElbowPos; }
+        SetFront(false);
         if (paused != null) foreach (var f in paused) if (f) f.enabled = true;
         dragging = false;
     }
@@ -120,9 +135,10 @@ public sealed class LDArmIK : MonoBehaviour
     [ContextMenu("基準姿勢に戻す")]
     public void ResetPose()
     {
-        tu = tf = 0f; handTurn = 0f; dragging = false; Reached = true;
+        tu = tf = 0f; tk = 1f; handTurn = 0f; dragging = false; Reached = true;
         if (shoulder != null) shoulder.localRotation = restS;
-        if (elbow != null) elbow.localRotation = restE;
+        if (elbow != null) { elbow.localRotation = restE; if (ready) elbow.localPosition = restElbowPos; }
+        SetFront(false);
         if (wrist != null) wrist.localRotation = restW;
     }
 
@@ -132,7 +148,7 @@ public sealed class LDArmIK : MonoBehaviour
     void Joints(out Vector2 e, out Vector2 w)
     {
         float a1 = aU0 + tu, a2 = aF0 + tu + tf;
-        e = s0 + l1 * new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
+        e = s0 + l1 * tk * new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
         w = e + l2 * new Vector2(Mathf.Cos(a2), Mathf.Sin(a2));
     }
 
@@ -149,22 +165,43 @@ public sealed class LDArmIK : MonoBehaviour
     /// <summary>今の肘の曲げ(度)。体の側へ曲げると正、反ると負。</summary>
     public float FlexDegrees => (f0 + tf * FS) * Mathf.Rad2Deg;
 
-    // 手首の目標 t(そろえた座標)に対する、可動域の中の上腕と前腕の回転
-    void Angles(Vector2 t, out float u, out float f)
+    // 手首の目標 t(そろえた座標)に対する、可動域の中の上腕と前腕の回転と、上腕の見かけの長さの割合
+    void Angles(Vector2 t, out float u, out float f, out float k)
     {
+        k = 1f;
         // 元の手首の近くまで戻したら、基準姿勢そのものへ(行き来で肘の向きや肩の角度が残らないように)
         if (restSnapFraction > 0f && (t - w0).magnitude <= restSnapFraction * (l1 + l2)) { u = 0f; f = 0f; return; }
+        if (AnglesAt(t, l1, out u, out f) || depthMinScale >= 1f) return;
+        // 体の前へ寄せる上限を越えた時だけ: 上腕を短く見せて(腕を手前へ出して)上限の中で届く、いちばん長い割合を探す
+        float km = MinUpperScale(), lo = 1f, hi = -1f;
+        if (km >= 1f) return;
+        const int Steps = 16;
+        for (int i = 1; i <= Steps; i++)
+        {
+            float kk = 1f - (1f - km) * i / Steps;
+            if (AnglesAt(t, l1 * kk, out _, out _)) { hi = kk; break; }
+            lo = kk;
+        }
+        if (hi < 0f) return;   // 一番短くしても届かない: 前のまま(上限の中で一番近い姿勢)
+        for (int i = 0; i < 12; i++) { float m = .5f * (lo + hi); if (AnglesAt(t, l1 * m, out _, out _)) hi = m; else lo = m; }
+        k = hi; AnglesAt(t, l1 * k, out u, out f);
+    }
+
+    // 上腕の長さ L1 で解く。肩が「体の前へ寄せる上限」の外にはみ出さなければ true(それ以外は false で、上限の中の一番近い姿勢)
+    bool AnglesAt(Vector2 t, float L1, out float u, out float f)
+    {
+        bool ok = true;
         var v = t - s0; float d = v.magnitude;
         float flo = -extensionMaxDegrees * Mathf.Deg2Rad, fhi = flexMaxDegrees * Mathf.Deg2Rad;
         // 肩から目標までの距離で、肘の曲げの大きさが決まる
-        float c = Mathf.Clamp((l1 * l1 + l2 * l2 - d * d) / (2f * l1 * l2), -1f, 1f);
+        float c = Mathf.Clamp((L1 * L1 + l2 * l2 - d * d) / (2f * L1 * l2), -1f, 1f);
         float mag = Mathf.PI - Mathf.Acos(c);
         float cur = f0 + tf * FS;
         float fl = (mag <= -flo && cur < 0f) ? -mag : mag;   // 反りの範囲の中では今の側を保つ(つかんだだけで変わらない)
         fl = Mathf.Clamp(fl, flo, fhi);
         // その曲げで手首が目標の向きに来るよう上腕を回す
         float rel = fl * FS;
-        float ox = l1 + l2 * Mathf.Cos(rel), oy = l2 * Mathf.Sin(rel);
+        float ox = L1 + l2 * Mathf.Cos(rel), oy = l2 * Mathf.Sin(rel);
         float au = Mathf.Atan2(v.y, v.x) - Mathf.Atan2(oy, ox);
         float uu = Wrap(au - aU0);
         float lo, hi;
@@ -174,28 +211,40 @@ public sealed class LDArmIK : MonoBehaviour
         {
             // 肩が可動域の外: 胴を突き抜けて反対の端へ飛ばないよう、今いる側の端で止める
             bool nearLo = Mathf.Abs(Wrap(uu - lo)) <= Mathf.Abs(Wrap(uu - hi));
+            // 体の前へ寄せる側(AS が正なら lo の側)へはみ出した時だけ、奥行きで届かせる余地がある
+            ok = AS > 0f ? !nearLo : nearLo;
             float one = Mathf.Deg2Rad;
             if (Mathf.Abs(tu - lo) < one) uu = lo;
             else if (Mathf.Abs(tu - hi) < one) uu = hi;
             else uu = nearLo ? lo : hi;
             // 肘の位置が決まったので、前腕を目標へ向ける(届く範囲で一番近い姿勢)
             float a1 = aU0 + uu;
-            var e = s0 + l1 * new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
+            var e = s0 + L1 * new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
             rel = Wrap(Mathf.Atan2(t.y - e.y, t.x - e.x) - a1);
             fl = Mathf.Clamp(rel * FS, flo, fhi);
         }
         u = uu; f = (fl - f0) * FS;
+        return ok;
     }
 
     // 手首の目標(そろえた座標)へ1ステップ近づける。テストからも呼ぶ。届いていれば true。
     public bool SolveCanon(Vector2 t, float dt)
     {
         if (!ready || (t - s0).sqrMagnitude < 1e-12f) return false;
-        Angles(t, out float u1, out float f1);
+        Angles(t, out float u1, out float f1, out float k1);
         float lim = maxDegreesPerSecond > 0f ? maxDegreesPerSecond * Mathf.Deg2Rad * dt : 1e9f;
         float k = followSeconds > 0f ? 1f - Mathf.Exp(-dt / followSeconds) : 1f;
         tu += Mathf.Clamp(k * Wrap(u1 - tu), -lim, lim);
         tf += Mathf.Clamp(k * Wrap(f1 - tf), -lim, lim);
+        tk += k * (k1 - tk);
+        // 肩を体の前へ寄せていない時は上腕を短くしない(寄せる上限の半分より寄せた所で一番短くでき、肩 0 度で元の長さ)。
+        //   戻る途中で、肩を外へ上げたまま上腕が短い姿勢にならないように
+        if (tk < 1f)
+        {
+            float half = .5f * adductionMaxDegrees * Mathf.Deg2Rad;
+            float floor = half > 1e-6f ? 1f - (1f - MinUpperScale()) * Mathf.Clamp(-tu * AS / half, 0f, 1f) : 1f;
+            tk = Mathf.Min(Mathf.Max(tk, floor), 1f);
+        }
         Joints(out _, out var w);
         Reached = (w - t).magnitude <= .01f * (l1 + l2);
         Apply();
@@ -214,6 +263,51 @@ public sealed class LDArmIK : MonoBehaviour
         shoulder.localRotation = restS * Quaternion.AngleAxis(ToUnityDeg(tu), Vector3.forward);
         elbow.localRotation = restE * Quaternion.AngleAxis(ToUnityDeg(tf), Vector3.forward);
         wrist.localRotation = restW * Quaternion.AngleAxis(wristDegrees + ToUnityDeg(handTurn), Vector3.forward);
+        elbow.localPosition = restElbowPos * tk;
+        Joints(out _, out var w);
+        SetFront(faceFrontOrder != 0 && w.y < s0.y);
+    }
+
+    /// <summary>上腕の見かけの長さの割合(奥行き。1 で元の長さ)。</summary>
+    public float UpperScale => tk;
+
+    // 顔の前に出す時に描く順を変える絵: この腕の網目(LDArmMesh)と、手首の支点の下の手の絵
+    // 上腕を一番短く見せる割合: 「体の前へ出す時に上腕が一番短く見える割合」と、この腕の網目が裏返らない一番短い割合の長い方
+    //   (網目は、肩を寄せる上限〜その半分で肘を 0 度〜曲げる上限まで曲げた姿勢で確かめる。網目が無ければ前者だけ)
+    float MinUpperScale()
+    {
+        float km = Mathf.Clamp(depthMinScale, .05f, 1f);
+        if (km >= 1f || armMesh == null) return km;
+        float key = km * 1000003f + adductionMaxDegrees * 1009f + flexMaxDegrees * 17f + AS * FS * Mathf.Sign(side == 0f ? 1f : side) * 3f + f0;
+        if (key != safeKeyIK || safeUs == null)
+        {
+            safeKeyIK = key;
+            float sg = Mathf.Sign(side == 0f ? 1f : side), ad = -AS * adductionMaxDegrees * Mathf.Deg2Rad;
+            safeUs = new[] { sg * ad, sg * ad * .75f, sg * ad * .5f };
+            safeFs = new float[SafeFlexSteps + 1];
+            for (int i = 0; i <= SafeFlexSteps; i++) safeFs[i] = sg * (flexMaxDegrees * Mathf.Deg2Rad * i / SafeFlexSteps - f0) * FS;
+        }
+        return Mathf.Max(km, armMesh.SafeUpperScale(safeUs, safeFs, km));
+    }
+    LDArmMesh armMesh; float safeKeyIK = float.NaN; float[] safeUs, safeFs;
+    const int SafeFlexSteps = 9;
+
+    void CollectFront()
+    {
+        var list = new System.Collections.Generic.List<Renderer>();
+        armMesh = null;
+        foreach (var m in FindObjectsOfType<LDArmMesh>()) if (m != null && m.shoulder == shoulder) { if (armMesh == null) armMesh = m; var r = m.GetComponent<Renderer>(); if (r != null) list.Add(r); }
+        foreach (var r in wrist.GetComponentsInChildren<SpriteRenderer>(true)) if (!list.Contains(r)) list.Add(r);
+        frontRenderers = list.ToArray(); frontBase = new int[frontRenderers.Length];
+        for (int i = 0; i < frontRenderers.Length; i++) frontBase[i] = frontRenderers[i].sortingOrder;
+        inFront = false;
+    }
+
+    void SetFront(bool on)
+    {
+        if (on == inFront || frontRenderers == null) return;
+        inFront = on;
+        for (int i = 0; i < frontRenderers.Length; i++) if (frontRenderers[i] != null) frontRenderers[i].sortingOrder = frontBase[i] + (on ? faceFrontOrder : 0);
     }
 
     /// <summary>手首の返し(ラジアン、そろえた座標で正が小指側)を決めて、すぐに支点へ反映する。</summary>

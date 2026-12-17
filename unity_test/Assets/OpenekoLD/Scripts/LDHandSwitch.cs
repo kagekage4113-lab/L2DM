@@ -80,7 +80,8 @@ public sealed class LDHandSwitch : MonoBehaviour
             arm.CanonJointsNow(out var s, out _, out var w);
             var os = arm.CanonOf(otherArm.shoulder.position); var oe = arm.CanonOf(otherArm.elbow.position);
             if (LDHandMath.Across(s.x, w.x, os.x)) want = crossedHand;   // 体の前を横切ったら手の甲を見せる手に
-            if (LDHandMath.Crossed(s.x, w.x, w.y, os.x, os.y, oe.x, oe.y, nearFraction, out float qx, out float qy))
+            // 手首が反対の肩より上(顔の高さ。頬やあごへ手を当てた時)は腕組みと見ない(手先を下の上腕へ向けない)
+            if (w.y >= os.y && LDHandMath.Crossed(s.x, w.x, w.y, os.x, os.y, oe.x, oe.y, nearFraction, out float qx, out float qy))
             {
                 Crossed = true;
                 target = LDHandMath.Turn(handDir0, arm.UpperRadians, arm.ForeRadians, w.x, w.y, qx, qy, radialMaxDegrees * Mathf.Deg2Rad, ulnarMaxDegrees * Mathf.Deg2Rad);
