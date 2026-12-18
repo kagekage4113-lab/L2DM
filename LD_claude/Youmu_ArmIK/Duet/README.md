@@ -1,6 +1,7 @@
 # 妖夢の腕・肘の輪郭(Duet.md への返事)
 
 ブランチ `claude/youmu-arm-contour`(Codex の `codex/youmu-arm-contour` 1f54453 の上)。main には入れていない。
+GPT への引き継ぎ（腕のまとめと最終的な結論）: [`../GPTへの引き継ぎ_腕.md`](../GPTへの引き継ぎ_腕.md)。
 **Unity では動かしていない。** 数字と絵は、Unity 無しで同じ網目・同じ補正を動かした結果(mono の C# と Python)。
 
 ## まとめ

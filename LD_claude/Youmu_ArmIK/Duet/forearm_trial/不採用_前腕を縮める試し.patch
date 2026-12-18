@@ -1,0 +1,95 @@
+diff --git a/ld/tools/unity_check/elbow_run.cs.txt b/ld/tools/unity_check/elbow_run.cs.txt
+index c6eede9..ee308f9 100644
+--- a/ld/tools/unity_check/elbow_run.cs.txt
++++ b/ld/tools/unity_check/elbow_run.cs.txt
+@@ -131,5 +131,18 @@ class ElbowCheck { static void Main(string[] a){
+         float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
+         float r=ar/a0; if(!(r>0))dFlips++; if(r<dMin)dMin=r; } } }
+     Console.WriteLine(string.Format(ci,"   奥行きと脇の切り口を一緒に使う時: 裏返らない一番短い割合 {0:F3}、{1} 姿勢を足して裏返りは合わせて {2}",safeS,dTotal-t0,dFlips)); }
+-  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f && hRest<1e-3f && hFlips==0 && sRest<1e-3f && sFlips==0 && wFlips==0 && wSmall<.05f && dSame<1e-4f && dFlips==0;
++  // 8) 前腕の奥行き(LDArmHinge.Pose の foreScale、前腕を短く見せる): 1 で前と同じか、短くした時(0.25〜0.8)の肩 -40〜10・肘 -10〜135 度で裏返らないか(脇の切り口を留めた時も)
++  float fSame=0; int fFlips=0,fTotal=0; float fMin=float.PositiveInfinity;
++  LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,-.5f,(rest-120)*Mathf.Deg2Rad,0,.5f,1,3,2,px,py);
++  LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,-.5f,(rest-120)*Mathf.Deg2Rad,0,.5f,1,3,2,qx1,qy1,null,null,null,null,null,0f,float.NaN,float.NaN,1f,1f);
++  for(int i=0;i<n;i++) fSame=Math.Max(fSame,Math.Max(Math.Abs(px[i]-qx1[i]),Math.Abs(py[i]-qy1[i])));
++  { var sw4=LDArmHinge.SeamWeights(tex,w,h,gx,gy,sx-tlx,sy-tly,ex-tlx,ey-tly,3f*half,out var snx4,out var sny4);
++    for(int sm=0;sm<2;sm++) for(int q=0;q<2;q++) foreach(float kf in new[]{.8f,.6f,.4f,.25f}) foreach(float ku in new[]{1f,.8f})
++    for(int u=-40;u<=10;u+=5) for(int fl=-10;fl<=135;fl+=5){
++      LDArmHinge.Pose(x,y,sep?null:ww,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*Mathf.Deg2Rad,(rest-fl)*Mathf.Deg2Rad,0,.5f,q,3,2,px,py,sm==1?sw4:null,snx4,sny4,tr,pc,0f,float.NaN,float.NaN,ku,kf); fTotal++;
++      for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2]; if(LDArmHinge.Straddles(pc,A,B,C)) continue;
++        float ar=(px[B]-px[A])*(py[C]-py[A])-(px[C]-px[A])*(py[B]-py[A]), a0=(x[B]-x[A])*(y[C]-y[A])-(x[C]-x[A])*(y[B]-y[A]);
++        float r=ar/a0; if(!(r>0)){fFlips++; if(Environment.GetEnvironmentVariable("FDBG")=="1"){ float cx=(x[A]+x[B]+x[C])/3-ex, cy=(y[A]+y[B]+y[C])/3-ey; float fx=wx-ex,fy=wy-ey,fl0=(float)Math.Sqrt(fx*fx+fy*fy); fx/=fl0; fy/=fl0; Console.WriteLine($"F sm{sm} q{q} kf{kf} ku{ku} u{u} fl{fl} t{(int)(cx*fx+cy*fy)} n{(int)(-cx*fy+cy*fx)} p{pc[A]}{pc[B]}{pc[C]}");}} if(r<fMin)fMin=r; } } }
++  Console.WriteLine(string.Format(ci,"   前腕の奥行き(前腕を短く見せる、試し): 1 の時の前とのずれ 最大 {0:F6}px、前腕0.25〜0.8・上腕0.8と1 の {1} 姿勢で境目をまたがない三角形の裏返り {2}、面積の比の最小 {3:F4}",fSame,fTotal,fFlips,fMin));
++  bool ok=offDiff<1e-4f && white && flips==0 && drift<1e-4f && hRest<1e-3f && hFlips==0 && sRest<1e-3f && sFlips==0 && wFlips==0 && wSmall<.05f && dSame<1e-4f && dFlips==0 && fSame<1e-4f && fFlips==0;
+   Console.WriteLine(ok?"   合格":"   不合格"); Environment.Exit(ok?0:1); } }
+diff --git a/ld/unity/Scripts/LDArmHinge.cs b/ld/unity/Scripts/LDArmHinge.cs
+index 3e0e014..57fb1ec 100644
+--- a/ld/unity/Scripts/LDArmHinge.cs
++++ b/ld/unity/Scripts/LDArmHinge.cs
+@@ -99,10 +99,14 @@ public static class LDArmHinge
+     // corner: 肘の角の丸み(0 で角が立つ。外側の線の横の位置に比べた丸める半径)
+     // squeeze: 内側の押しつぶし(縮む側を横の位置の何倍まで縮めて突き合わせるか。0 で固いまま重ね、子の側を上に描く)
+     // bendLen: 肘で伸び縮みする長さ、pinLen: 肩で伸び縮みする長さ(halfWidth の倍。pinLen が 0 なら付け根も腕と一緒に回す)
++    // 前腕の奥行きで一番短くする割合と、縮み方をなめらかに変える長さ(前腕の長さに対する割合)。
++    //   ramp を前腕の 0.2 倍にすると、縮み方が一番強い所でも元の 0.06 倍の長さは残る(0.25 の時)
++    public const float MinForeScale = .25f, ForeRamp = .2f;
++
+     public static void Pose(float[] x0, float[] y0, float[] ww,
+         float sx, float sy, float ex, float ey, float wx, float wy, float bdx, float bdy, float halfWidth,
+         float u, float f, float th, float corner, float squeeze, float bendLen, float pinLen, float[] ox, float[] oy, float[] seam = null, float[] seamNx = null, float[] seamNy = null, int[] tris = null, int[] pieces = null,
+-        float wristLen = 0f, float hx = float.NaN, float hy = float.NaN, float upperScale = 1f)
++        float wristLen = 0f, float hx = float.NaN, float hy = float.NaN, float upperScale = 1f, float foreScale = 1f)
+     {
+         float hp = Math.Max(halfWidth, 1e-4f);
+         if (float.IsNaN(hx) || float.IsNaN(hy)) { hx = wx + (wx - ex); hy = wy + (wy - ey); }
+@@ -148,8 +152,8 @@ public static class LDArmHinge
+                 }
+                 else { float t = (rx - sx) * lex + (ry - sy) * ley; d = dk / lu * Math.Min(Math.Max(t, 0f), lu); }
+                 rx += d * lex; ry += d * ley;
+-                if (cx0 != x0) { cx0[i] = rx; cy0[i] = ry; }
+             }
++            if (cx0 != x0) { cx0[i] = rx; cy0[i] = ry; }
+             float x = rx, y = ry;
+             if (ww != null && th != 0f) Rot(ref x, ref y, wx, wy, th * ww[i]);
+             else if (wj) wrist.Map(rx, ry, ref x, ref y);
+@@ -158,6 +162,40 @@ public static class LDArmHinge
+             else { float dx = x - sx, dy = y - sy; x = sx + cu * dx - su * dy; y = sy + su * dx + cu * dy; }
+             ox[i] = x; oy[i] = y;
+         }
++        // 前腕の奥行き(foreScale < 1): 手を体の前へ出したと見て、曲げた後の前腕を肘から手首へ向かう向きに縮め、手首より先はその分ずらす。
++        //   肘の境目より先(前腕)の頂点だけを、前腕の向きの距離だけで縮める(向きに沿った単調な縮みなので、前腕の中の三角形は裏返らない)
++        if (foreScale < 1f)
++        {
++            // 曲げた後の肘と手首の位置(頂点と同じ順に、手首・肘・肩で曲げる)
++            float[] qx = { ex, wx }, qy = { ey, wy };
++            for (int j = 0; j < 2; j++)
++            {
++                float rx = qx[j], ry = qy[j], x = rx, y = ry;
++                if (wj) wrist.Map(rx, ry, ref x, ref y);
++                elbow.Map(rx, ry, ref x, ref y);
++                if (pin) shoulder.Map(rx, ry, ref x, ref y);
++                else { float dx = x - sx, dy = y - sy; x = sx + cu * dx - su * dy; y = sy + su * dx + cu * dy; }
++                qx[j] = x; qy[j] = y;
++            }
++            float pex = qx[0], pey = qy[0], pwx = qx[1], pwy = qy[1];
++            float fx = pwx - pex, fy = pwy - pey, lf = (float)Math.Sqrt(fx * fx + fy * fy);
++            if (lf > 1e-6f)
++            {
++                fx /= lf; fy /= lf; float dkf = (Math.Max(foreScale, MinForeScale) - 1f) * lf, ramp = Math.Min(2f * hp, ForeRamp * lf);
++                float gUx = eUx, gUy = eUy, gFx = eFx, gFy = eFy;
++                if (!depth) { float a = (float)Math.Sqrt(gUx * gUx + gUy * gUy), b = (float)Math.Sqrt(gFx * gFx + gFy * gFy); gUx /= Math.Max(a, 1e-6f); gUy /= Math.Max(a, 1e-6f); gFx /= Math.Max(b, 1e-6f); gFy /= Math.Max(b, 1e-6f); }
++                for (int i = 0; i < x0.Length; i++)
++                {
++                    float bx = x0[i] - ex0, by = y0[i] - ey0;
++                    if (bx * gFx + by * gFy <= bx * gUx + by * gUy) continue;   // 肘より手前(上腕)は縮めない(Pieces と同じ分け方)
++                    float t = (ox[i] - pex) * fx + (oy[i] - pey) * fy;
++                    // 縮み方は肘と手首の近く(ramp の長さ)でなめらかに始まり・終わる(急に縮み方が変わる所で細い三角形が裏返らないように)
++                    float hh = t <= 0f ? 0f : t < ramp ? t * t / (2f * ramp) : t < lf - ramp ? t - ramp * .5f : t < lf ? lf - ramp - (lf - t) * (lf - t) / (2f * ramp) : lf - ramp;
++                    float d = dkf * hh / (lf - ramp);
++                    ox[i] += d * fx; oy[i] += d * fy;
++                }
++            }
++        }
+         // 体の側の切り口(縫い目)の近くは、体に留めたまま(基準姿勢の位置へ寄せる)
+         if (seam != null) PinSeam(cx0, cy0, ox, oy, seam, seamNx, seamNy, tris, pieces);
+     }
