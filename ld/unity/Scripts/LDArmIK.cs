@@ -99,6 +99,13 @@ public sealed class LDArmIK : MonoBehaviour
         foreach (var f in paused) if (f) f.enabled = false;
     }
 
+    // 両腕の網目が OnEnable で用意された後、初めて腕を動かす前に下限を測る。
+    void Start()
+    {
+        if (ready && armMesh != null && armMesh.Built && armMesh.hinge && depthMinScale < 1f)
+            MinUpperScale();
+    }
+
     void OnDisable()
     {
         if (ready) { shoulder.localRotation = restS; elbow.localRotation = restE; wrist.localRotation = restW; elbow.localPosition = restElbowPos; }

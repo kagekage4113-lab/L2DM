@@ -403,13 +403,22 @@ public sealed class LDArmMesh : MonoBehaviour
         if (c == null)
         {
             var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default);
-            Graphics.Blit(src, rt);
-            var prev = RenderTexture.active; RenderTexture.active = rt;
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            t.ReadPixels(new Rect(x0, y0, w, h), 0, 0); t.Apply(false);
-            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
-            c = t.GetPixels32();
-            if (Application.isPlaying) Destroy(t); else DestroyImmediate(t);
+            var prev = RenderTexture.active;
+            Texture2D t = null;
+            try
+            {
+                Graphics.Blit(src, rt);
+                RenderTexture.active = rt;
+                t = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                t.ReadPixels(new Rect(x0, y0, w, h), 0, 0); t.Apply(false);
+                c = t.GetPixels32();
+            }
+            finally
+            {
+                RenderTexture.active = prev;
+                RenderTexture.ReleaseTemporary(rt);
+                if (t != null) { if (Application.isPlaying) Destroy(t); else DestroyImmediate(t); }
+            }
         }
         var o = new byte[w * h * 4];   // Unity の画素は下の行から。上の行からに並べ直す
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var p = c[(h - 1 - y) * w + x]; int k = 4 * (y * w + x); o[k] = p.r; o[k + 1] = p.g; o[k + 2] = p.b; o[k + 3] = p.a; }
