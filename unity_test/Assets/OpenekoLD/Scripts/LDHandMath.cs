@@ -15,6 +15,18 @@ public static class LDHandMath
         return System.Math.Sign(wx - cx) != System.Math.Sign(sx - cx);
     }
 
+    /// <summary>Across に「余裕」を付けたもの(境目で手が行ったり来たりしないように)。
+    /// 今が越えた側(was)なら、自分の側へ margin 戻るまで越えたままにする。今が自分の側なら、反対側へ margin 越えた時に越えたとする。
+    /// margin は肩どうしの間の長さに対する割合。0 なら Across と同じ。</summary>
+    public static bool AcrossKeep(float sx, float wx, float osx, float margin, bool was)
+    {
+        float cx = (sx + osx) * .5f, side = System.Math.Sign(sx - cx);
+        float m = margin * System.Math.Abs(sx - osx);
+        float d = (wx - cx) * -side;   // 反対側へ越えた長さ(自分の側ではマイナス)
+        if (margin <= 0f) return Across(sx, wx, osx);
+        return was ? d > -m : d > m;
+    }
+
     /// <summary>腕を組んでいるか。手首 w が体の中心線(自分の肩 s と反対の肩 os の真ん中)を越え、
     /// 反対の上腕(os→oe)までの距離が上腕の長さ×nearFrac より近い時。qx,qy は反対の上腕でいちばん近い点。</summary>
     public static bool Crossed(float sx, float wx, float wy, float osx, float osy, float oex, float oey, float nearFrac, out float qx, out float qy)
