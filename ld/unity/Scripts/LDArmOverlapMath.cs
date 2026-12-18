@@ -25,6 +25,7 @@ public static class LDArmOverlapMath
         public float elbowFade;      // 肘の支点からこの長さ(腕の太さの半分の倍)までで線と影を消す
         public float lineGap;        // 線の下の絵が、前腕の続きからこの長さ(腕の太さの半分の倍)ずれたら線を濃く出す(0 でずれを見ない)
         public float cutLine;        // 前腕の切り口(上腕との境目)に引く線の濃さ(0 で引かない)
+        public float cutWidth;       // 切り口の線の太さ(絵の線の太さに掛ける倍率)
     }
 
     // 腕ひとつ(LDArmMesh の網目)。Build で一度作り、姿勢ごとに Pose で共通の座標の頂点を入れる。
@@ -463,8 +464,8 @@ public static class LDArmOverlapMath
                 prev = b;
             }
             // 前腕の切り口の線(前腕の後に描き、ギザギザの切り口を覆う)
-            if (C.cuts == null || s.cutLine <= 0f) continue;
-            float hw = .5f * Math.Max(C.lineWidthPx * s.lineWidth, .8f * C.StepPx) * C.scale, fr = .75f * C.scale;
+            if (C.cuts == null || s.cutLine <= 0f || s.cutWidth <= 0f) continue;
+            float hw = .5f * C.lineWidthPx * s.cutWidth * C.scale, fr = .6f * C.scale;
             for (int ci = 0; ci < C.cuts.Length; ci++)
             {
                 var ch = C.cuts[ci]; var tt = C.cutTri[ci]; int L = ch.Length, b0 = rb.x.Count;

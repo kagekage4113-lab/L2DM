@@ -16,7 +16,7 @@ class OvlRun {
     for(int i=0;i<2;i++){ var R=rigs[i]; var pc=LDArmHinge.Pieces(R.x,R.y,R.sx,R.sy,R.ex,R.ey,R.wx,R.wy,(float)Math.Cos(R.bodyA),(float)Math.Sin(R.bodyA));
       arms[i]=LDArmOverlapMath.Build(R.tex,R.w,R.h,R.gx,R.gy,R.tr,pc,R.ex-R.tlx,R.ey-R.tly,R.wx-R.tlx,R.wy-R.tly,R.halfPx,R.cr,R.cg,R.cb);
       Console.Error.WriteLine($"arm {i}: cuts {arms[i].cuts.Length}/{arms[i].cutPoints} edge {arms[i].m} line {arms[i].lineWidthPx}px rgb({arms[i].lineR},{arms[i].lineG},{arms[i].lineB}) measured={arms[i].lineMeasured} half {R.halfPx}"); }
-    var s=new LDArmOverlapMath.Settings{ lineWidth=E("LW",1f), lineStrength=E("LS",1f), shadowOwn=E("SO",.5f), shadowOther=E("SR",.35f), shadowHand=E("SH",.45f), offset=E("OFF",.08f), soft=E("SOFT",.15f), elbowFade=E("FADE",.8f), lineGap=E("GAP",.5f), cutLine=E("CUT",1f)};
+    var s=new LDArmOverlapMath.Settings{ lineWidth=E("LW",.25f), lineStrength=E("LS",.8f), shadowOwn=E("SO",.15f), shadowOther=E("SR",.12f), shadowHand=E("SH",.15f), offset=E("OFF",.1f), soft=E("SOFT",.6f), elbowFade=E("FADE",.8f), lineGap=E("GAP",.5f), cutLine=E("CUT",1f), cutWidth=E("CW",.8f)};
     float dg=E("DIR",90f)*Mathf.Deg2Rad; s.dirX=(float)Math.Cos(dg); s.dirY=(float)Math.Sin(dg);
     var hl=File.ReadAllLines(a[7]); int hi=0;
     var o=new BinaryWriter(File.Create(a[13]));

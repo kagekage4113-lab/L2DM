@@ -15,25 +15,27 @@ using Openeko;
 public sealed class LDArmOverlap : MonoBehaviour
 {
     [Header("重なった所の線")]
-    [Tooltip("前腕の縁に足す線の太さ。腕の絵から測った線の太さに掛けます。0 で線を引きません。")]
-    [LDLabel("線の太さ(絵の線の何倍)", 0f, 3f)] public float lineWidth = 1f;
-    [LDLabel("線の濃さ", 0f, 1f)] public float lineStrength = 1f;
+    [Tooltip("前腕の縁に足す線の太さ。腕の絵から測った線の太さに掛けます。前腕の絵にも線があるので、0.25 ほどで絵の線と同じくらいの太さに見えます。0 で線を引きません。")]
+    [LDLabel("線の太さ(絵の線の何倍)", 0f, 3f)] public float lineWidth = .25f;
+    [LDLabel("線の濃さ", 0f, 1f)] public float lineStrength = .8f;
     [Tooltip("肘を曲げて、前腕の切り口(上腕との境目)が上腕の上に乗った所に引く線の濃さ。0 で引きません。")]
     [LDLabel("前腕の切り口に線を引く", 0f, 1f)] public float cutLine = 1f;
+    [Tooltip("前腕の切り口の線の太さ。腕の絵から測った線の太さに掛けます。1 で絵の線と同じ太さ。")]
+    [LDLabel("切り口の線の太さ(絵の線の何倍)", 0f, 3f)] public float cutWidth = .8f;
     [Tooltip("線の下の絵が、前腕をそのまま延ばした所の絵からこの長さ(腕の太さの半分の倍)ずれた時に、線を濃く出します。小さいほど、軽く曲げただけで線が出ます。0 にすると、ずれを見ずに「肘の奥で消す長さ」で消します。")]
     [LDLabel("線を出す、下の絵のずれ", 0f, 3f)] public float lineGap = .5f;
 
     [Header("重なった所の影")]
     [Tooltip("前腕が自分の上腕・袖に重なった時、その縁に落とす影。")]
-    [LDLabel("前腕が自分の上腕に落とす影", 0f, 1f)] public float shadowOwn = .4f;
+    [LDLabel("前腕が自分の上腕に落とす影", 0f, 1f)] public float shadowOwn = .15f;
     [Tooltip("前腕が下に描く反対の腕に重なった時(腕組み)、その縁に落とす影。")]
-    [LDLabel("前腕が反対の腕に落とす影", 0f, 1f)] public float shadowOther = .3f;
+    [LDLabel("前腕が反対の腕に落とす影", 0f, 1f)] public float shadowOther = .12f;
     [Tooltip("手が下に描く腕(袖)に触れた時、手のまわりに落とす影。")]
-    [LDLabel("手が袖に落とす影", 0f, 1f)] public float shadowHand = .35f;
+    [LDLabel("手が袖に落とす影", 0f, 1f)] public float shadowHand = .15f;
     [Tooltip("影を落ちる向きへずらす長さ(腕の太さの半分に対する割合)。")]
-    [LDLabel("影のずれ", 0f, 1f)] public float offset = .15f;
+    [LDLabel("影のずれ", 0f, 1f)] public float offset = .1f;
     [Tooltip("影のぼかしの幅(腕の太さの半分に対する割合)。")]
-    [LDLabel("影のぼかし", .01f, 1f)] public float soft = .3f;
+    [LDLabel("影のぼかし", .01f, 1f)] public float soft = .6f;
     [Tooltip("影の落ちる向き(画面の上で、0 = 右、90 = 下、-90 = 上)。")]
     [LDLabel("影の落ちる向き(度)", -180f, 180f)] public float directionDegrees = 90f;
     [Tooltip("肘の支点からこの長さ(腕の太さの半分の倍)までで、影を薄くして消す(「線を出す、下の絵のずれ」が 0 の時は線も)。")]
@@ -91,7 +93,7 @@ public sealed class LDArmOverlap : MonoBehaviour
         // 変わった時だけ計算する
         stamp.Clear();
         stamp.Add(lineWidth); stamp.Add(lineStrength); stamp.Add(shadowOwn); stamp.Add(shadowOther); stamp.Add(shadowHand);
-        stamp.Add(offset); stamp.Add(soft); stamp.Add(directionDegrees); stamp.Add(elbowFade); stamp.Add(cutLine); stamp.Add(lineGap); stamp.Add(ok.Count);
+        stamp.Add(offset); stamp.Add(soft); stamp.Add(directionDegrees); stamp.Add(elbowFade); stamp.Add(cutLine); stamp.Add(cutWidth); stamp.Add(lineGap); stamp.Add(ok.Count);
         foreach (var a in ok) { stamp.Add(a.PoseVersion); stamp.Add(a.GetComponent<MeshRenderer>().sortingOrder); Stamp(a.transform.localToWorldMatrix); }
         foreach (var r in handR) { stamp.Add(r.sprite.GetInstanceID()); stamp.Add(r.color.a); stamp.Add(r.sortingOrder); stamp.Add(r.flipX ? 1 : 0); stamp.Add(r.flipY ? 1 : 0); Stamp(r.transform.localToWorldMatrix); }
         bool same = stamp.Count == lastStamp.Count;
@@ -136,7 +138,7 @@ public sealed class LDArmOverlap : MonoBehaviour
         {
             lineWidth = lineWidth, lineStrength = lineStrength, shadowOwn = shadowOwn, shadowOther = shadowOther, shadowHand = shadowHand,
             offset = offset, soft = soft, dirX = Mathf.Cos(dg), dirY = Mathf.Sin(dg), elbowFade = elbowFade,
-            cutLine = cutLine, lineGap = lineGap
+            cutLine = cutLine, cutWidth = cutWidth, lineGap = lineGap
         };
         LDArmOverlapMath.Evaluate(mArms, hands.ToArray(), s, shade, ribbon);
         for (int i = 0; i < n; i++)
