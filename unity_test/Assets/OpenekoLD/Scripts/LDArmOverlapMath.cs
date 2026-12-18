@@ -1,6 +1,7 @@
 // 腕どうし・腕と手が重なった所の、輪郭線と接触影の計算(Unity に頼らない部分。LDArmOverlap が使う)。
 //   ・線: 前腕の外側の縁(絵の線のある縁)を、下にある腕(自分の上腕・袖、または下に描く反対の腕)の上にだけ太らせる。
 //     線は前腕の絵の縁に沿うだけで腕を横切らない。肘の奥(支点のそば)では細くなって消える。
+//     肘を曲げて前腕の切り口(上腕との境目)が上腕の上に乗る所にも線を引く(まっすぐの時は下の絵が前腕の続きなので引かない)。
 //   ・影: 前腕と手の形を少しずらしてぼかし、下にある腕の頂点の色を暗くする(体・背景・ほかの服は暗くしない)。
 //     影の色は肘の内側の影(LDElbowProfile)と同じく、受ける絵の色から決める。
 //   線の色と太さ、腕の太さは、それぞれの腕の絵から測る。キャラ専用の値は無い。
@@ -22,6 +23,8 @@ public static class LDArmOverlapMath
         public float soft;           // 影のぼかし(腕の太さの半分に対する割合)
         public float dirX, dirY;     // 影の落ちる向き(共通の座標、長さ 1)
         public float elbowFade;      // 肘の支点からこの長さ(腕の太さの半分の倍)までで線と影を消す
+        public float lineGap;        // 線の下の絵が、前腕の続きからこの長さ(腕の太さの半分の倍)ずれたら線を濃く出す(0 でずれを見ない)
+        public float cutLine;        // 前腕の切り口(上腕との境目)に引く線の濃さ(0 で引かない)
     }
 
     // 腕ひとつ(LDArmMesh の網目)。Build で一度作り、姿勢ごとに Pose で共通の座標の頂点を入れる。
@@ -35,6 +38,8 @@ public static class LDArmOverlapMath
         public int m; public int[] side; public float[] t;             // t: 肘の支点からの長さ(腕の太さの半分の倍)
         public int[] ca, cb, cc; public float[] l1, l2, l3;               // 縁の点を含む前腕の三角形と、その中の割合
         public byte lineR, lineG, lineB; public float lineWidthPx; public bool lineMeasured;
+        // 前腕の切り口(前腕だけの三角形の外周のうち、上腕とまたぐ三角形に接する辺)をつないだ列。cutTri: 各辺の前腕側の三角形
+        public int[][] cuts; public int[][] cutTri; public int cutPoints;
         // 姿勢ごと
         public float[] qx, qy; public float scale = 1f; public int order;
         public float[] ex, ey, enx, eny; public bool[] link;              // 縁の点(共通の座標)・外向き・次の点とつながるか
@@ -74,6 +79,23 @@ public static class LDArmOverlapMath
         }
 
         // 共通の座標の点に、この腕の絵がどれだけ濃く描かれているか(0〜1)。lowerOnly: 前腕より先に描く所だけ
+        // 前腕より先に描く所の、共通の座標の点に描かれている絵の上の位置(px)。無ければ false
+        public bool LowerUv(float x, float y, out float u, out float v)
+        {
+            var g = lowerGrid ?? (lowerGrid = new Grid(this, lowerTris));
+            return g.Sample(x, y, out u, out v) > .5f;
+        }
+
+        // 前腕の三角形(A,B,C)を共通の座標の点まで延ばした時の、絵の上の位置(px)
+        public bool ForeUv(int A, int B, int C, float x, float y, out float u, out float v)
+        {
+            float ax = qx[A], ay = qy[A], bx = qx[B], by = qy[B], cx = qx[C], cy = qy[C];
+            float d = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+            if (Math.Abs(d) < 1e-12f) { u = v = 0f; return false; }
+            float u1 = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / d, u2 = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / d, u3 = 1f - u1 - u2;
+            u = u1 * gx[A] + u2 * gx[B] + u3 * gx[C]; v = u1 * gy[A] + u2 * gy[B] + u3 * gy[C]; return true;
+        }
+
         public float Cover(float x, float y, bool lowerOnly)
         {
             var g = lowerOnly ? (lowerGrid ?? (lowerGrid = new Grid(this, lowerTris))) : (allGrid ?? (allGrid = new Grid(this, Concat(lowerTris, foreTris))));
@@ -151,8 +173,10 @@ public static class LDArmOverlapMath
             }
         }
         static int Cl(int v, int n) => v < 0 ? 0 : v >= n ? n - 1 : v;
-        public float Alpha(float x, float y)
+        public float Alpha(float x, float y) => Sample(x, y, out _, out _);
+        public float Sample(float x, float y, out float bu, out float bv)
         {
+            bu = bv = 0f;
             int i = (int)Math.Floor((x - x0) / cs), j = (int)Math.Floor((y - y0) / cs);
             if (i < 0 || j < 0 || i >= nx || j >= ny) return 0f;
             var c = cells[j * nx + i]; if (c == null) return 0f;
@@ -165,7 +189,7 @@ public static class LDArmOverlapMath
                 float u1 = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / d, u2 = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / d, u3 = 1f - u1 - u2;
                 if (u1 < -1e-5f || u2 < -1e-5f || u3 < -1e-5f) continue;
                 float px = u1 * a.gx[A] + u2 * a.gx[B] + u3 * a.gx[C], py = u1 * a.gy[A] + u2 * a.gy[B] + u3 * a.gy[C];
-                float al = Bilinear(a.alpha, a.w, a.h, px, py); if (al > best) best = al;
+                float al = Bilinear(a.alpha, a.w, a.h, px, py); if (al > best) { best = al; bu = px; bv = py; }
             }
             return best;
         }
@@ -261,8 +285,50 @@ public static class LDArmOverlapMath
             a.lineR = (byte)(r / c * .45); a.lineG = (byte)(g / c * .45); a.lineB = (byte)(b / c * .45);
             a.lineWidthPx = Math.Max(1f, a.halfPx * .03f); a.lineMeasured = false;
         }
+        BuildCuts(a, tris);
         MeasureDark(a, rgba);
         return a;
+    }
+
+    static long Key(int p, int q) => p < q ? ((long)p << 32) | (uint)q : ((long)q << 32) | (uint)p;
+
+    // 前腕の切り口: 前腕だけの三角形の外周の辺のうち、ほかの三角形(上腕とまたぐ物)にも接し、絵の描かれている所の辺をつなぐ
+    static void BuildCuts(Arm a, int[] tris)
+    {
+        var all = new Dictionary<long, int>(); var pure = new Dictionary<long, int>(); var pureTri = new Dictionary<long, int>();
+        for (int t = 0; t < tris.Length / 3; t++) for (int e = 0; e < 3; e++) { long k = Key(tris[3 * t + e], tris[3 * t + (e + 1) % 3]); all.TryGetValue(k, out int c); all[k] = c + 1; }
+        for (int t = 0; t < a.pureForeTris.Length / 3; t++) for (int e = 0; e < 3; e++)
+        { long k = Key(a.pureForeTris[3 * t + e], a.pureForeTris[3 * t + (e + 1) % 3]); pure.TryGetValue(k, out int c); pure[k] = c + 1; pureTri[k] = t; }
+        var adj = new Dictionary<int, List<int>>();
+        foreach (var kv in pure)
+        {
+            if (kv.Value != 1 || !all.TryGetValue(kv.Key, out int c) || c < 2) continue;
+            int p = (int)(kv.Key >> 32), q = (int)(kv.Key & 0xffffffff);
+            float mx = .5f * (a.gx[p] + a.gx[q]), my = .5f * (a.gy[p] + a.gy[q]);
+            if (Bilinear(a.alpha, a.w, a.h, mx, my) < .25f) continue;
+            if (!adj.TryGetValue(p, out var lp)) adj[p] = lp = new List<int>(); lp.Add(q);
+            if (!adj.TryGetValue(q, out var lq)) adj[q] = lq = new List<int>(); lq.Add(p);
+        }
+        var used = new HashSet<long>(); var chains = new List<int[]>(); var ctri = new List<int[]>();
+        // 端(つながる辺が1本)から先に、次に輪になった物
+        foreach (bool ends in new[] { true, false })
+            foreach (var kv in adj)
+            {
+                if (ends && kv.Value.Count != 1) continue;
+                foreach (int first in kv.Value)
+                {
+                    if (used.Contains(Key(kv.Key, first))) continue;
+                    var ch = new List<int> { kv.Key }; var tl = new List<int>(); int cur = kv.Key, nxt = first;
+                    while (true)
+                    {
+                        long k = Key(cur, nxt); if (used.Contains(k)) break; used.Add(k); ch.Add(nxt); tl.Add(pureTri[k]);
+                        int go = -1; foreach (int w in adj[nxt]) if (!used.Contains(Key(nxt, w))) { go = w; break; }
+                        if (go < 0) break; cur = nxt; nxt = go;
+                    }
+                    if (ch.Count >= 3) { chains.Add(ch.ToArray()); ctri.Add(tl.ToArray()); }
+                }
+            }
+        a.cuts = chains.ToArray(); a.cutTri = ctri.ToArray(); a.cutPoints = 0; foreach (var c in a.cuts) a.cutPoints += c.Length;
     }
 
     // 頂点のあたりの、絵の中の影の色の割合(暗い方 12〜30% の色 ÷ 明るい方 55〜85% の色)。線の色と透けた所は使わない。
@@ -311,7 +377,16 @@ public static class LDArmOverlapMath
     // 受ける腕の頂点ごとの影の強さ(0〜1)を shade[腕][頂点] に、線の帯を ribbon に返す。
     //   arms: Pose 済みの腕。hands: 見えている手の絵(opacity が濃さ)。
     //   帯は、腕ごとに「前腕より先に描く所 → 帯 → 前腕」の順に描く(帯の頂点は共通の座標、色は線の色と濃さ)。
-    public sealed class Ribbon { public List<float> x = new List<float>(), y = new List<float>(); public List<byte> a = new List<byte>(); public List<int> tris = new List<int>(); public byte r, g, b; }
+    public sealed class Ribbon { public List<float> x = new List<float>(), y = new List<float>(); public List<byte> a = new List<byte>(); public List<int> tris = new List<int>(), topTris = new List<int>(); public byte r, g, b; }
+
+    // 線の下の絵(自分の上腕の側)が、前腕を延ばした所の絵からどれだけずれているかで線の濃さを決める(まっすぐの時は 0)
+    static float GapFade(Arm C, int A, int B, int Cc, float x, float y, float lineGap)
+    {
+        if (lineGap <= 0f) return 1f;
+        if (!C.LowerUv(x, y, out float lu, out float lv) || !C.ForeUv(A, B, Cc, x, y, out float fu, out float fv)) return 1f;
+        float du = lu - fu, dv = lv - fv, g = (float)Math.Sqrt(du * du + dv * dv) / C.halfPx;
+        return Smooth((g - .25f * lineGap) / (.75f * lineGap));
+    }
 
     public static void Evaluate(Arm[] arms, Hand[] hands, Settings s, float[][] shade, Ribbon[] ribbon)
     {
@@ -354,21 +429,22 @@ public static class LDArmOverlapMath
         // 線の帯
         for (int i = 0; i < arms.Length; i++)
         {
-            var C = arms[i]; var rb = ribbon[i]; rb.x.Clear(); rb.y.Clear(); rb.a.Clear(); rb.tris.Clear();
+            var C = arms[i]; var rb = ribbon[i]; rb.x.Clear(); rb.y.Clear(); rb.a.Clear(); rb.tris.Clear(); rb.topTris.Clear();
             rb.r = C.lineR; rb.g = C.lineG; rb.b = C.lineB;
             if (C.qx == null || C.m == 0 || s.lineWidth <= 0f || s.lineStrength <= 0f) continue;
             float tuck = .5f * C.scale, fringe = .75f * C.scale;
             int prev = -1;
             for (int k = 0; k < C.m; k++)
             {
-                float fade = ElbowFade(C.t[k], s.elbowFade);
+                // 肘の奥で消すのは、下の絵のずれを見ない時(lineGap 0)だけ。見る時は、ずれが小さい所(まっすぐに近い所)で自然に消える
+                float fade = s.lineGap > 0f ? 1f : ElbowFade(C.t[k], s.elbowFade);
                 float wv = C.lineWidthPx * s.lineWidth * C.scale * (.35f + .65f * fade);
                 float sx = C.ex[k] + C.enx[k] * wv * .5f, sy = C.ey[k] + C.eny[k] * wv * .5f;
                 float cov = 0f;
                 for (int j = 0; j < arms.Length; j++)
                 {
                     var R = arms[j]; if (R.qx == null) continue;
-                    if (j == i) cov = Math.Max(cov, R.Cover(sx, sy, true));
+                    if (j == i) { float cv = R.Cover(sx, sy, true); if (cv > 0f) cov = Math.Max(cov, cv * GapFade(C, C.ca[k], C.cb[k], C.cc[k], sx, sy, s.lineGap)); }
                     else if (R.order < C.order) cov = Math.Max(cov, R.Cover(sx, sy, false));
                 }
                 // 自分の手の上には引かない(手は腕より先に描くので、帯が手に乗ってしまう)
@@ -385,6 +461,52 @@ public static class LDArmOverlapMath
                     rb.tris.Add(p + 1); rb.tris.Add(p + 2); rb.tris.Add(b + 1); rb.tris.Add(b + 1); rb.tris.Add(p + 2); rb.tris.Add(b + 2);
                 }
                 prev = b;
+            }
+            // 前腕の切り口の線(前腕の後に描き、ギザギザの切り口を覆う)
+            if (C.cuts == null || s.cutLine <= 0f) continue;
+            float hw = .5f * Math.Max(C.lineWidthPx * s.lineWidth, .8f * C.StepPx) * C.scale, fr = .75f * C.scale;
+            for (int ci = 0; ci < C.cuts.Length; ci++)
+            {
+                var ch = C.cuts[ci]; var tt = C.cutTri[ci]; int L = ch.Length, b0 = rb.x.Count;
+                var PX = new float[L]; var PY = new float[L]; var NX = new float[L]; var NY = new float[L]; var CV = new float[L]; var CR = new float[L];
+                for (int q = 0; q < L; q++)
+                {
+                    float px = 0f, py = 0f; int cnt = 0;
+                    for (int z = Math.Max(0, q - 2); z <= Math.Min(L - 1, q + 2); z++) { px += C.qx[ch[z]]; py += C.qy[ch[z]]; cnt++; }
+                    px /= cnt; py /= cnt;
+                    int qa = Math.Max(0, q - 1), qb = Math.Min(L - 1, q + 1);
+                    float tx = C.qx[ch[qb]] - C.qx[ch[qa]], ty = C.qy[ch[qb]] - C.qy[ch[qa]], tl = (float)Math.Sqrt(tx * tx + ty * ty);
+                    float nx = tl > 1e-9f ? -ty / tl : 0f, ny = tl > 1e-9f ? tx / tl : 0f;
+                    int e = Math.Min(q, L - 2), T = tt[e];
+                    int A = C.pureForeTris[3 * T], B = C.pureForeTris[3 * T + 1], Cc = C.pureForeTris[3 * T + 2];
+                    float cx = (C.qx[A] + C.qx[B] + C.qx[Cc]) / 3f, cy = (C.qy[A] + C.qy[B] + C.qy[Cc]) / 3f;
+                    if (nx * (px - cx) + ny * (py - cy) < 0f) { nx = -nx; ny = -ny; }
+                    float ox = px + nx * 2f * hw, oy = py + ny * 2f * hw;
+                    float cov = 0f, cv = C.Cover(ox, oy, true);
+                    if (cv > 0f) cov = cv * GapFade(C, A, B, Cc, ox, oy, s.lineGap);
+                    float raw = cv;
+                    for (int j = 0; j < arms.Length; j++) { var R = arms[j]; if (j != i && R.qx != null && R.order < C.order) { float o2 = R.Cover(ox, oy, false); cov = Math.Max(cov, o2); raw = Math.Max(raw, o2); } }
+                    CR[q] = raw; PX[q] = px; PY[q] = py; NX[q] = nx; NY[q] = ny; CV[q] = cov;
+                }
+                // 濃さを列に沿ってならし、筆で抜いたように細く薄く終える
+                const int Rw = 4;
+                for (int q = 0; q < L; q++)
+                {
+                    float sum = 0f, wsum = 0f;
+                    for (int z = Math.Max(0, q - Rw); z <= Math.Min(L - 1, q + Rw); z++) { float wt = Rw + 1 - Math.Abs(z - q); sum += CV[z] * wt; wsum += wt; }
+                    float cov = sum / wsum * CR[q];   // 下に絵の無い所には出さない
+                    float af = Clamp01(s.cutLine * s.lineStrength * cov), h = hw * (.3f + .7f * Clamp01(cov));
+                    byte al = (byte)Math.Round(255f * af); float px = PX[q], py = PY[q], nx = NX[q], ny = NY[q];
+                    rb.x.Add(px - nx * (h + fr)); rb.y.Add(py - ny * (h + fr)); rb.a.Add(0);
+                    rb.x.Add(px - nx * h); rb.y.Add(py - ny * h); rb.a.Add(al);
+                    rb.x.Add(px + nx * h); rb.y.Add(py + ny * h); rb.a.Add(al);
+                    rb.x.Add(px + nx * (h + fr)); rb.y.Add(py + ny * (h + fr)); rb.a.Add(0);
+                    if (q > 0)
+                    {
+                        int p0 = b0 + 4 * (q - 1), p1 = b0 + 4 * q;
+                        for (int z = 0; z < 3; z++) { rb.topTris.Add(p0 + z); rb.topTris.Add(p0 + z + 1); rb.topTris.Add(p1 + z); rb.topTris.Add(p1 + z); rb.topTris.Add(p0 + z + 1); rb.topTris.Add(p1 + z + 1); }
+                    }
+                }
             }
         }
     }

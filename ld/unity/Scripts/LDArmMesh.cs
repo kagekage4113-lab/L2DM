@@ -336,8 +336,8 @@ public sealed class LDArmMesh : MonoBehaviour
     internal void ApplyOverlap(float[] shade, LDArmOverlapMath.Ribbon rb, Vector2[] ribbonLocal)
     {
         var A = OverlapArm; if (A == null || mesh == null) return;
-        int n = px.Length, cap = 3 * A.m;
-        bool wantLine = rb != null && rb.tris.Count > 0;
+        int n = px.Length, cap = 3 * A.m + 4 * A.cutPoints;
+        bool wantLine = rb != null && (rb.tris.Count > 0 || rb.topTris.Count > 0);
         if (wantLine && !ovlWhite)
         {
             if (whiteX == -1 && !FindWhite()) whiteX = -2;
@@ -374,12 +374,15 @@ public sealed class LDArmMesh : MonoBehaviour
             if (j < rc) { ovlVerts[n + j] = new Vector3(ribbonLocal[j].x, ribbonLocal[j].y, 0f); ovlCols[n + j] = new Color32(rb.r, rb.g, rb.b, rb.a[j]); }
             else { ovlVerts[n + j] = n > 0 ? ovlVerts[0] : Vector3.zero; ovlCols[n + j] = new Color32(0, 0, 0, 0); }
         }
-        int nr = rc > 0 ? rb.tris.Count : 0;
+        int nr = rc > 0 ? rb.tris.Count : 0, nt = rc > 0 ? rb.topTris.Count : 0;
         for (int t = 0; t < nr; t++) if (rb.tris[t] >= rc) { nr = 0; break; }
-        var tri = new int[A.lowerTris.Length + nr + A.foreTris.Length];
+        for (int t = 0; t < nt; t++) if (rb.topTris[t] >= rc) { nt = 0; break; }
+        // 描く順: 前腕より先に描く所 → 前腕の縁の線 → 前腕 → 前腕の切り口の線
+        var tri = new int[A.lowerTris.Length + nr + A.foreTris.Length + nt];
         System.Array.Copy(A.lowerTris, tri, A.lowerTris.Length);
         for (int t = 0; t < nr; t++) tri[A.lowerTris.Length + t] = n + rb.tris[t];
         System.Array.Copy(A.foreTris, 0, tri, A.lowerTris.Length + nr, A.foreTris.Length);
+        for (int t = 0; t < nt; t++) tri[A.lowerTris.Length + nr + A.foreTris.Length + t] = n + rb.topTris[t];
         mesh.vertices = ovlVerts; mesh.colors32 = ovlCols; mesh.triangles = tri; mesh.RecalculateBounds();
     }
 

@@ -2,7 +2,7 @@
 // 引数: L(alpha joints rgba) R(alpha joints rgba) poses hands CX OX OY CW CH out
 //   poses の行: uL fL kL uR fR kR(度・度・上腕の見かけの割合)。R は L と同じ向きで計算し、x を 2CX-x にして置く。
 //   hands の行(姿勢ごとに2行 L,R): alpha.bin w h a b c d e f opacity order  (a..f: 窓の座標 → 手の絵の画素)
-//   環境変数: LW 線の太さ, LS 線の濃さ, SO 自分の影, SR 反対の腕の影, SH 手の影, OFF ずれ, SOFT ぼかし, DIR 向き(度, y 下向き), FADE 肘で消す長さ
+//   環境変数: LW 線の太さ, LS 線の濃さ, CUT 切り口の線, GAP 線を出す下の絵のずれ, ESH 肘の内側の影, SO 自分の影, SR 反対の腕の影, SH 手の影, OFF ずれ, SOFT ぼかし, DIR 向き(度, y 下向き), FADE 肘で消す長さ
 //   出力(姿勢ごと): R の層 RGBA、L の層 RGBA(窓 CW×CH)
 using System; using System.IO; using System.Globalization; using System.Collections.Generic; using UnityEngine;
 class OvlRun {
@@ -15,8 +15,8 @@ class OvlRun {
     var arms=new LDArmOverlapMath.Arm[2];
     for(int i=0;i<2;i++){ var R=rigs[i]; var pc=LDArmHinge.Pieces(R.x,R.y,R.sx,R.sy,R.ex,R.ey,R.wx,R.wy,(float)Math.Cos(R.bodyA),(float)Math.Sin(R.bodyA));
       arms[i]=LDArmOverlapMath.Build(R.tex,R.w,R.h,R.gx,R.gy,R.tr,pc,R.ex-R.tlx,R.ey-R.tly,R.wx-R.tlx,R.wy-R.tly,R.halfPx,R.cr,R.cg,R.cb);
-      Console.Error.WriteLine($"arm {i}: edge {arms[i].m} line {arms[i].lineWidthPx}px rgb({arms[i].lineR},{arms[i].lineG},{arms[i].lineB}) measured={arms[i].lineMeasured} half {R.halfPx}"); }
-    var s=new LDArmOverlapMath.Settings{ lineWidth=E("LW",1f), lineStrength=E("LS",1f), shadowOwn=E("SO",.5f), shadowOther=E("SR",.35f), shadowHand=E("SH",.45f), offset=E("OFF",.08f), soft=E("SOFT",.15f), elbowFade=E("FADE",.8f)};
+      Console.Error.WriteLine($"arm {i}: cuts {arms[i].cuts.Length}/{arms[i].cutPoints} edge {arms[i].m} line {arms[i].lineWidthPx}px rgb({arms[i].lineR},{arms[i].lineG},{arms[i].lineB}) measured={arms[i].lineMeasured} half {R.halfPx}"); }
+    var s=new LDArmOverlapMath.Settings{ lineWidth=E("LW",1f), lineStrength=E("LS",1f), shadowOwn=E("SO",.5f), shadowOther=E("SR",.35f), shadowHand=E("SH",.45f), offset=E("OFF",.08f), soft=E("SOFT",.15f), elbowFade=E("FADE",.8f), lineGap=E("GAP",.5f), cutLine=E("CUT",1f)};
     float dg=E("DIR",90f)*Mathf.Deg2Rad; s.dirX=(float)Math.Cos(dg); s.dirY=(float)Math.Sin(dg);
     var hl=File.ReadAllLines(a[7]); int hi=0;
     var o=new BinaryWriter(File.Create(a[13]));
@@ -26,7 +26,7 @@ class OvlRun {
       for(int i=0;i<2;i++){ var R=rigs[i]; float u=i==0?p[3]:p[0], f=i==0?p[4]:p[1], k=i==0?p[5]:p[2];
         var px=new float[R.n]; var py=new float[R.n];
         Environment.SetEnvironmentVariable("FSU",k.ToString(ci));
-        R.PoseHinge(new float[]{u,f,1,.35f,0,.8f,1,.5f,.5f,1},px,py,1,1,3,2);
+        R.PoseHinge(new float[]{u,f,1,.35f,0,E("ESH",.8f),1,.5f,.5f,1},px,py,1,1,3,2);
         if(mirror[i]) for(int v=0;v<R.n;v++) px[v]=2*CX-px[v];
         pxs[i]=px; pys[i]=py; arms[i].Pose(px,py,1f,orders[i]); shade[i]=new float[R.n]; rib[i]=new LDArmOverlapMath.Ribbon();
         shade[i]=(float[])shade[i]; }
@@ -38,16 +38,22 @@ class OvlRun {
         if(!mr){ H.toPx=new[]{M[0],M[1],M[2]-M[0]*OX-M[1]*OY, M[3],M[4],M[5]-M[3]*OX-M[4]*OY}; }
         else { H.toPx=new[]{-M[0],M[1],M[2]+M[0]*(2*CX-OX)-M[1]*OY, -M[3],M[4],M[5]+M[3]*(2*CX-OX)-M[4]*OY}; }
         H.owner=mr?arms[0]:arms[1]; hands.Add(H); }
+      var dumpE=Environment.GetEnvironmentVariable("DUMPEDGE"); if(!string.IsNullOrEmpty(dumpE)){ using(var dw=new StreamWriter(dumpE)){ for(int i=0;i<2;i++){ var A=arms[i]; for(int k=0;k<A.m;k++) dw.WriteLine($"{i} {A.side[k]} {A.t[k].ToString(ci)} {A.ex[k].ToString(ci)} {A.ey[k].ToString(ci)} {A.enx[k].ToString(ci)} {A.eny[k].ToString(ci)}"); } } }
+      var dumpM=Environment.GetEnvironmentVariable("DUMPMESH"); if(!string.IsNullOrEmpty(dumpM)){ using(var dw=new StreamWriter(dumpM)){ var A=arms[1]; dw.WriteLine(string.Join(" ",Array.ConvertAll(pxs[1],q=>q.ToString(ci)))); dw.WriteLine(string.Join(" ",Array.ConvertAll(pys[1],q=>q.ToString(ci)))); dw.WriteLine(string.Join(" ",A.pieces)); dw.WriteLine(string.Join(" ",A.lowerTris)); dw.WriteLine(string.Join(" ",A.foreTris)); dw.WriteLine(string.Join(" ",Array.ConvertAll(A.gx,q=>q.ToString(ci)))); dw.WriteLine(string.Join(" ",Array.ConvertAll(A.gy,q=>q.ToString(ci)))); } }
       var sw=System.Diagnostics.Stopwatch.StartNew();
       LDArmOverlapMath.Evaluate(arms,hands.ToArray(),s,shade,rib);
       Console.Error.WriteLine($"evaluate {sw.Elapsed.TotalMilliseconds:F1} ms, ribbon tris L {rib[1].tris.Count/3} R {rib[0].tris.Count/3}");
       for(int i=0;i<2;i++){ var R=rigs[i]; var A=arms[i]; var img=new float[CW*CH*4];
         var col=R.prof.Colors; var vr=new float[R.n]; var vg=new float[R.n]; var vb=new float[R.n];
         for(int v=0;v<R.n;v++){ float c=shade[i][v]; vr[v]=col[v].r/255f*LDArmOverlapMath.DarkMul(c,A.darkR[v]); vg[v]=col[v].g/255f*LDArmOverlapMath.DarkMul(c,A.darkG[v]); vb[v]=col[v].b/255f*LDArmOverlapMath.DarkMul(c,A.darkB[v]); }
+        if(Environment.GetEnvironmentVariable("TINT")=="1"){ for(int v=0;v<R.n;v++){ int pp=A.pieces[v]; if(pp==2){vg[v]*=.6f;vb[v]*=.6f;} else if(pp==1){vr[v]*=.6f;vg[v]*=.8f;} } }
         if(Environment.GetEnvironmentVariable("ORIG")=="1"){ Tex(img,CW,CH,OX,OY,R.tr,pxs[i],pys[i],R,vr,vg,vb); var bb=new byte[CW*CH*4]; for(int z=0;z<bb.Length;z++)bb[z]=(byte)Math.Min(255,Math.Max(0,Math.Round(z%4==3?img[z]:(img[z-(z%4)+3]>0?img[z]*255f/img[z-(z%4)+3]:0)))); o.Write(bb); continue; }
-        Tex(img,CW,CH,OX,OY,A.lowerTris,pxs[i],pys[i],R,vr,vg,vb);
+        var only=Environment.GetEnvironmentVariable("ONLY")??"";
+        if(only!="fore") Tex(img,CW,CH,OX,OY,A.lowerTris,pxs[i],pys[i],R,vr,vg,vb);
+        if(only=="lower"){ var b2=new byte[CW*CH*4]; for(int z=0;z<b2.Length;z++)b2[z]=(byte)Math.Min(255,Math.Max(0,Math.Round(z%4==3?img[z]:(img[z-(z%4)+3]>0?img[z]*255f/img[z-(z%4)+3]:0)))); o.Write(b2); continue; }
         var rb=rib[i]; for(int t=0;t<rb.tris.Count/3;t++) Solid(img,CW,CH,OX,OY,rb,rb.tris[3*t],rb.tris[3*t+1],rb.tris[3*t+2]);
         Tex(img,CW,CH,OX,OY,A.foreTris,pxs[i],pys[i],R,vr,vg,vb);
+        for(int t=0;t<rb.topTris.Count/3;t++) Solid(img,CW,CH,OX,OY,rb,rb.topTris[3*t],rb.topTris[3*t+1],rb.topTris[3*t+2]);
         var bytes=new byte[CW*CH*4]; for(int z=0;z<bytes.Length;z++)bytes[z]=(byte)Math.Min(255,Math.Max(0,Math.Round(z%4==3?img[z]:(img[z-(z%4)+3]>0?img[z]*255f/img[z-(z%4)+3]:0))));
         o.Write(bytes); } }
     o.Close(); }

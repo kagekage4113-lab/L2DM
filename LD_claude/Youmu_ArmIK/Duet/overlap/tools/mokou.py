@@ -6,7 +6,7 @@ def go(env,fn):
     e=dict(os.environ); e.update(SEAM='3',SEAMLINE='1',TH='0',WF='1',WCAP='8',BILINEAR='1',HINGE='1,1,3,2'); e.update(env)
     r=subprocess.run(['mono',CS+'/ovl.exe',f'{CS}/alpha_M.bin',f'{CS}/joints_M.txt',f'{CS}/rgba_M.bin',f'{CS}/alpha_R.bin',f'{CS}/joints_R.txt',f'{CS}/rgba_R.bin','/tmp/ovm_p.txt','/tmp/ovm_h.txt','864',str(OX),str(OY),str(CW),str(CH),fn],env=e,capture_output=True,text=True)
     print(r.stderr[-600:]); return np.fromfile(fn,np.uint8).reshape(-1,CH,CW,4)
-a=go(dict(LW='0',SO='0',SR='0',SH='0'),'/tmp/ovm_a.bin'); b=go(dict(SO='.8',SR='.6',SH='.7',OFF='.15',SOFT='.3'),'/tmp/ovm_b.bin')
+a=go(dict(LW='0',SO='0',SR='0',SH='0'),'/tmp/ovm_a.bin'); b=go(dict(SO='.4',SR='.3',SH='.35',OFF='.15',SOFT='.3'),'/tmp/ovm_b.bin')
 ims=[]
 for k in (1,3):
     for arr in (a,b):

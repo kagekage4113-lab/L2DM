@@ -1,7 +1,7 @@
 import sys; sys.path.insert(0,'/root/work/youmu/ovl'); from ovl import *
 import numpy as np
 L_=Side('L',Y+'/Arms/L','original'); R_=Side('R',Y+'/Arms/R','original')
-SH=dict(SO=.8,SR=.6,SH=.7,OFF=.15,SOFT=.3)
+SH=dict(SO=.4,SR=.3,SH=.35,OFF=.15,SOFT=.3)
 # 1) 何も重ならない姿勢: 基準姿勢・腕を横へ
 P=[(0,L_.REST,1,0,R_.REST,1),(40,L_.REST,1,40,R_.REST,1),(-20,L_.REST-30,1,-20,R_.REST-30,1)]
 a=run(P,('original','original'),dict(LW=0,SO=0,SR=0,SH=0)); b=run(P,('original','original'),SH)

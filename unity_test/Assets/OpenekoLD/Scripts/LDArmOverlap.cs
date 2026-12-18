@@ -1,5 +1,7 @@
 // 腕どうし・腕と手が重なった所に、輪郭線と接触影を足す(関節の計算は変えない)。
-//   ・線: 前腕が自分の上腕・袖や、下に描く反対の腕に重なった所だけ、前腕の外側の縁に線を足す。肘の奥では細くなって消える。
+//   ・線: 前腕が自分の上腕・袖や、下に描く反対の腕に重なった所だけ、前腕の外側の縁に線を足す。
+//     肘を曲げて前腕の切り口(上腕との境目)が上腕の上に乗る所にも、筆で抜いたように細く終わる線を引く。
+//     線の下の絵が前腕の続き(まっすぐに近い所)なら引かない。
 //   ・影: 前腕と手の形を少しずらしてぼかし、下にある腕(袖)の色を暗くする。体・背景・ほかの服は暗くしない。
 //   線の色と太さ、影の色、腕の太さは、それぞれの腕の絵から測る。キャラ専用の値は無い。
 //   両腕の共通の親に置く(無ければ再生した時に LDArmMesh が自動で足す)。止める・値を 0 にすると、線と影の無い元の見た目に戻る。
@@ -16,21 +18,25 @@ public sealed class LDArmOverlap : MonoBehaviour
     [Tooltip("前腕の縁に足す線の太さ。腕の絵から測った線の太さに掛けます。0 で線を引きません。")]
     [LDLabel("線の太さ(絵の線の何倍)", 0f, 3f)] public float lineWidth = 1f;
     [LDLabel("線の濃さ", 0f, 1f)] public float lineStrength = 1f;
+    [Tooltip("肘を曲げて、前腕の切り口(上腕との境目)が上腕の上に乗った所に引く線の濃さ。0 で引きません。")]
+    [LDLabel("前腕の切り口に線を引く", 0f, 1f)] public float cutLine = 1f;
+    [Tooltip("線の下の絵が、前腕をそのまま延ばした所の絵からこの長さ(腕の太さの半分の倍)ずれた時に、線を濃く出します。小さいほど、軽く曲げただけで線が出ます。0 にすると、ずれを見ずに「肘の奥で消す長さ」で消します。")]
+    [LDLabel("線を出す、下の絵のずれ", 0f, 3f)] public float lineGap = .5f;
 
     [Header("重なった所の影")]
     [Tooltip("前腕が自分の上腕・袖に重なった時、その縁に落とす影。")]
-    [LDLabel("前腕が自分の上腕に落とす影", 0f, 1f)] public float shadowOwn = .8f;
+    [LDLabel("前腕が自分の上腕に落とす影", 0f, 1f)] public float shadowOwn = .4f;
     [Tooltip("前腕が下に描く反対の腕に重なった時(腕組み)、その縁に落とす影。")]
-    [LDLabel("前腕が反対の腕に落とす影", 0f, 1f)] public float shadowOther = .6f;
+    [LDLabel("前腕が反対の腕に落とす影", 0f, 1f)] public float shadowOther = .3f;
     [Tooltip("手が下に描く腕(袖)に触れた時、手のまわりに落とす影。")]
-    [LDLabel("手が袖に落とす影", 0f, 1f)] public float shadowHand = .7f;
+    [LDLabel("手が袖に落とす影", 0f, 1f)] public float shadowHand = .35f;
     [Tooltip("影を落ちる向きへずらす長さ(腕の太さの半分に対する割合)。")]
     [LDLabel("影のずれ", 0f, 1f)] public float offset = .15f;
     [Tooltip("影のぼかしの幅(腕の太さの半分に対する割合)。")]
     [LDLabel("影のぼかし", .01f, 1f)] public float soft = .3f;
     [Tooltip("影の落ちる向き(画面の上で、0 = 右、90 = 下、-90 = 上)。")]
     [LDLabel("影の落ちる向き(度)", -180f, 180f)] public float directionDegrees = 90f;
-    [Tooltip("肘の支点からこの長さ(腕の太さの半分の倍)までで、線と影を薄くして消す。")]
+    [Tooltip("肘の支点からこの長さ(腕の太さの半分の倍)までで、影を薄くして消す(「線を出す、下の絵のずれ」が 0 の時は線も)。")]
     [LDLabel("肘の奥で消す長さ", 0f, 3f)] public float elbowFade = .8f;
 
     [Header("対象")]
@@ -85,7 +91,7 @@ public sealed class LDArmOverlap : MonoBehaviour
         // 変わった時だけ計算する
         stamp.Clear();
         stamp.Add(lineWidth); stamp.Add(lineStrength); stamp.Add(shadowOwn); stamp.Add(shadowOther); stamp.Add(shadowHand);
-        stamp.Add(offset); stamp.Add(soft); stamp.Add(directionDegrees); stamp.Add(elbowFade); stamp.Add(ok.Count);
+        stamp.Add(offset); stamp.Add(soft); stamp.Add(directionDegrees); stamp.Add(elbowFade); stamp.Add(cutLine); stamp.Add(lineGap); stamp.Add(ok.Count);
         foreach (var a in ok) { stamp.Add(a.PoseVersion); stamp.Add(a.GetComponent<MeshRenderer>().sortingOrder); Stamp(a.transform.localToWorldMatrix); }
         foreach (var r in handR) { stamp.Add(r.sprite.GetInstanceID()); stamp.Add(r.color.a); stamp.Add(r.sortingOrder); stamp.Add(r.flipX ? 1 : 0); stamp.Add(r.flipY ? 1 : 0); Stamp(r.transform.localToWorldMatrix); }
         bool same = stamp.Count == lastStamp.Count;
@@ -129,13 +135,14 @@ public sealed class LDArmOverlap : MonoBehaviour
         var s = new LDArmOverlapMath.Settings
         {
             lineWidth = lineWidth, lineStrength = lineStrength, shadowOwn = shadowOwn, shadowOther = shadowOther, shadowHand = shadowHand,
-            offset = offset, soft = soft, dirX = Mathf.Cos(dg), dirY = Mathf.Sin(dg), elbowFade = elbowFade
+            offset = offset, soft = soft, dirX = Mathf.Cos(dg), dirY = Mathf.Sin(dg), elbowFade = elbowFade,
+            cutLine = cutLine, lineGap = lineGap
         };
         LDArmOverlapMath.Evaluate(mArms, hands.ToArray(), s, shade, ribbon);
         for (int i = 0; i < n; i++)
         {
             var rb = ribbon[i]; var inv = ok[i].transform.worldToLocalMatrix;
-            if (local[i] == null || local[i].Length < rb.x.Count) local[i] = new Vector2[Mathf.Max(rb.x.Count, 3 * mArms[i].m)];
+            if (local[i] == null || local[i].Length < rb.x.Count) local[i] = new Vector2[Mathf.Max(rb.x.Count, 3 * mArms[i].m + 4 * mArms[i].cutPoints)];
             for (int j = 0; j < rb.x.Count; j++) { var p = inv.MultiplyPoint3x4(new Vector3(rb.x[j] / k, -rb.y[j] / k, 0f)); local[i][j] = new Vector2(p.x, p.y); }
             ok[i].ApplyOverlap(shade[i], rb, local[i]);
         }
