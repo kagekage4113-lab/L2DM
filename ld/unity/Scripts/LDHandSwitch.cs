@@ -2,7 +2,7 @@
 //   ふだん: 「ふだんの手」。手首が体の中心線を越えたら「腕組みの手」(例: 腕に添える手。手の甲が見える)に替える。
 //   さらに反対の上腕の近くにある時(腕を組んだ時)は、手先が反対の上腕のいちばん近い所へ向くよう手首を返す。
 //   手の甲がこちらを向いた絵では、画面の中で手首が回るのは横への曲げだけなので、親指側・小指側の上限で止める。
-//   入れ替えは少しの間だけ2枚を重ねてなめらかにする。キャラ専用の処理は無い(手の絵と腕の支点だけで決める)。
+//   入れ替えは少しの間だけ2枚を重ねてなめらかにする(新しい手ははじめから濃く、古い手を薄くしていく)。キャラ専用の処理は無い(手の絵と腕の支点だけで決める)。
 //   LDArmIK の後、LDArmMesh の前に動く。反対の腕の LDArmIK を入れない時は、入れ替えも返しもしない。
 using UnityEngine;
 using Openeko;
@@ -42,6 +42,8 @@ public sealed class LDHandSwitch : MonoBehaviour
     [LDLabel("手首が追いつく時間(秒)", 0f, .5f)] public float followSeconds = .08f;
     [Tooltip("手の絵を入れ替える時、2枚を重ねてなめらかにする時間。0 ですぐに替えます。")]
     [LDLabel("手を入れ替える時間(秒)", 0f, .5f)] public float fadeSeconds = .12f;
+    [Tooltip("オン: 入れ替えの間、新しい手ははじめから濃く出し、古い手だけを薄くする(2枚とも半分透けて重なって見えるのを防ぐ)。オフ: 2枚を半々に重ねる(前の動き)。")]
+    [LDLabel("入れ替えで新しい手をすぐ濃く出す")] public bool solidSwap = true;
 
     float handDir0, turn, mix = 1f;
     int cur = -1, prev = -1;
@@ -101,7 +103,7 @@ public sealed class LDHandSwitch : MonoBehaviour
         for (int i = 0; i < hands.Length; i++)
         {
             var r = hands[i] != null ? hands[i].renderer : null; if (r == null) continue;
-            float a = i == cur ? mix : (i == prev ? 1f - mix : 0f);
+            float a = i == cur ? (solidSwap ? 1f : mix) : (i == prev ? 1f - mix : 0f);
             var c = r.color; c.a = a; r.color = c; r.enabled = a > 0f;
         }
     }

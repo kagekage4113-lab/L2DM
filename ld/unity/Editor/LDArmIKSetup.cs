@@ -115,6 +115,8 @@ public static class LDArmIKSetup
         var hl = left.GetComponent<LDHandSwitch>(); var hr = right != null ? right.GetComponent<LDHandSwitch>() : null;
         if (hl != null) hl.otherArm = right;
         if (hr != null) hr.otherArm = left;
+        // 腕どうし・腕と手が重なった所の輪郭線と接触影(両腕の共通の親に置く)
+        if (useMesh) root.AddComponent<LDArmOverlap>();
 
         var cam = Camera.main;
         if (cam != null)

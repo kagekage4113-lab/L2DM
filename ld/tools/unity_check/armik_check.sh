@@ -25,7 +25,7 @@ echo "== 1) 組み立て(仮の Unity の型)"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -out:"$W/u.dll" "$W/fake_unity_types.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -out:"$W/rt.dll" "$W/fake_openeko_types.cs" \
   "$U/Scripts/LDLabel.cs" "$U/Scripts/LDArmIK.cs" "$U/Scripts/LDArmMeshMath.cs" "$U/Scripts/LDArmMesh.cs" \
-  "$U/Scripts/LDElbowProfile.cs" "$U/Scripts/LDArmDetail.cs" "$U/Scripts/LDArmHinge.cs" "$U/Scripts/LDHandMath.cs" "$U/Scripts/LDHandSwitch.cs" "$W/armik_extra.cs"
+  "$U/Scripts/LDElbowProfile.cs" "$U/Scripts/LDArmDetail.cs" "$U/Scripts/LDArmHinge.cs" "$U/Scripts/LDHandMath.cs" "$U/Scripts/LDHandSwitch.cs" "$U/Scripts/LDArmOverlapMath.cs" "$U/Scripts/LDArmOverlap.cs" "$W/armik_extra.cs"
 mcs -target:library -nowarn:0169,0649,0414,0219,0109 -r:"$W/u.dll" -r:"$W/rt.dll" -out:"$W/e.dll" "$W/fake_unity_editor.cs" "$U/Editor/LDArmIKSetup.cs"
 echo "   通った"
 if [ -n "$2" ]; then

@@ -108,6 +108,14 @@ public sealed class LDArmMesh : MonoBehaviour
     // 確かめ用: 直前の姿勢で実際に使った肘の補正の割合(1 = そのまま。裏返りを避けるために弱めた時は 1 より小さい)
     public float CorrectionUsed { get; private set; } = 1f;
 
+    // 重なった所の線と影(LDArmOverlap が使う。LDArmOverlap が無い・止めている時は何も変えない)
+    LDArmOverlapMath.Arm ovlArm; bool ovlOn, ovlTried, ovlWhite, lastOvlWhite, ovlUvWhite; int whiteX = -1, whiteY = -1;   // whiteX: -1 まだ探していない、-2 置ける所が無い
+    Vector2[] baseUv; float[] baseR, baseG, baseB; float halfPxMeasured;
+    Vector3[] ovlVerts; Vector2[] ovlUv; Color32[] ovlCols;
+    internal LDArmOverlap overlapOwner;
+    // 網目の形か色が変わるたびに増える(LDArmOverlap が描き直す時を決める)
+    internal int PoseVersion { get; private set; }
+
     Mesh mesh;
     float[] x0, y0, ws, we, ww, px, py;   // 頂点(y 下向きの座標)と重み
     Vector3[] verts;
@@ -120,7 +128,7 @@ public sealed class LDArmMesh : MonoBehaviour
     public bool Built => built;
     public int VertexCount => x0 == null ? 0 : x0.Length;
 
-    void OnEnable() { if (!built) Build(); }
+    void OnEnable() { if (!built) Build(); LDArmOverlap.Ensure(this); }
 
     [ContextMenu("網目を作り直す")]
     public void Build()
@@ -148,6 +156,7 @@ public sealed class LDArmMesh : MonoBehaviour
             x0[i] = topLeft.x + gx[i] / ppu; y0[i] = -(topLeft.y - gy[i] / ppu);     // y 下向きにそろえる
             uv[i] = new Vector2(gx[i] / w, 1f - gy[i] / h);
         }
+        baseUv = uv;
         restS = shoulder.localRotation; restE = elbow.localRotation; restW = wrist.localRotation; restElbowLen = elbow.localPosition.magnitude;
         Local(shoulder.position, out sx, out sy); Local(elbow.position, out ex, out ey); Local(wrist.position, out wx, out wy);
         float hx = wx + (wx - ex), hy = wy + (wy - ey);
@@ -178,6 +187,8 @@ public sealed class LDArmMesh : MonoBehaviour
         detailW = det;
         profile = new LDElbowProfile(x0, y0, we, new Vector2(sx, sy), new Vector2(ex, ey), new Vector2(wx, wy), halfPx / ppu, det, cr, cg, cb, ws);
         srcRgba = rgba; srcGx = gx; srcGy = gy; texW = w; texH = h; lastSeamPin = float.NaN; lastSeamLine = float.NaN; lastWristTidy = !wristTidy;
+        baseR = cr; baseG = cg; baseB = cb; halfPxMeasured = halfPx;
+        ovlArm = null; ovlTried = false; ovlOn = false; ovlWhite = false; lastOvlWhite = false; whiteX = -1; whiteY = -1;
 
         if (mesh == null) { mesh = new Mesh(); mesh.name = "LD 腕の網目"; mesh.hideFlags = HideFlags.DontSave; mesh.MarkDynamic(); }
         mesh.Clear();
@@ -228,18 +239,24 @@ public sealed class LDArmMesh : MonoBehaviour
             lastSeamPin = seamPin; lastU = float.NaN; safeSum = float.NaN;
         }
         bool tidy = wristTidy && !wristBendsSleeve;
-        if (seamLine != lastSeamLine || tidy != lastWristTidy)
+        if (seamLine != lastSeamLine || tidy != lastWristTidy || ovlWhite != lastOvlWhite)
         {
-            lastSeamLine = seamLine; lastWristTidy = tidy;
+            lastSeamLine = seamLine; lastWristTidy = tidy; lastOvlWhite = ovlWhite;
             var r = GetComponent<MeshRenderer>();
             if (block == null) block = new MaterialPropertyBlock();
             r.GetPropertyBlock(block);
-            if (seamLine > 0f || tidy)
+            if (seamLine > 0f || tidy || ovlWhite)
             {
                 var o = srcRgba;
                 // 手首: 前腕の切り口の薄い所を不透明に(手首を返した時に透けないように)
                 if (tidy) o = LDArmHinge.FillWristEnd(o, texW, texH, (wx - topLeft.x) * ppu, (wy + topLeft.y) * ppu, epx, epy, WristFillReach * halfW * ppu);
                 if (seamLine > 0f) o = LDArmHinge.DrawSeamLine(o, texW, texH, spx, spy, epx, epy, seamLine);
+                // 重なった所の線: 絵の透明な所に白い小さな四角を置き、線の帯はそこを塗る(色は頂点の色)
+                if (ovlWhite && whiteX >= 0)
+                {
+                    if (o == srcRgba) o = (byte[])srcRgba.Clone();
+                    for (int y = whiteY; y < whiteY + WhiteSize; y++) for (int x = whiteX; x < whiteX + WhiteSize; x++) { int k = 4 * (y * texW + x); o[k] = o[k + 1] = o[k + 2] = o[k + 3] = 255; }
+                }
                 if (seamTex == null || seamTex.width != texW || seamTex.height != texH)
                 {
                     if (seamTex != null) { if (Application.isPlaying) Destroy(seamTex); else DestroyImmediate(seamTex); }
@@ -278,17 +295,120 @@ public sealed class LDArmMesh : MonoBehaviour
         // 上腕の見かけの長さの割合(LDArmIK が肘の支点を肩へ寄せた割合。奥行き)
         float k = restElbowLen > 1e-6f ? Mathf.Clamp(elbow.localPosition.magnitude / restElbowLen, .05f, 1f) : 1f;
         var settings4 = new Vector2(wristBend, k);
+        if (ovlOn && (overlapOwner == null || !overlapOwner.isActiveAndEnabled || !hinge)) ClearOverlap();
         if (hinge != lastHinge) { drawTris = hinge ? hingeTris : oldTris; mesh.triangles = drawTris; lastHinge = hinge; lastU = float.NaN; }
-        if (seamPin != lastSeamPin || seamLine != lastSeamLine || (wristTidy && !wristBendsSleeve) != lastWristTidy) UpdateSeam();
+        if (seamPin != lastSeamPin || seamLine != lastSeamLine || (wristTidy && !wristBendsSleeve) != lastWristTidy || ovlWhite != lastOvlWhite) UpdateSeam();
         if (Application.isPlaying && (wristTidy && !wristBendsSleeve) != handsTrimmed) { RestoreHands(); if (wristTidy && !wristBendsSleeve) TrimHands(); }
         if (u == lastU && f == lastF && h == lastH && settings.Equals(lastSettings) && settings2.Equals(lastSettings2) && settings3.Equals(lastSettings3) && settings4.Equals(lastSettings4)) return;
         lastSettings = settings; lastSettings2 = settings2; lastSettings3 = settings3; lastSettings4 = settings4; upperScale = k;
         lastU = u; lastF = f; lastH = h;
         EvaluatePose(u, f, h);
-        mesh.colors32 = profile.Colors;
+        PoseVersion++;
         for (int i = 0; i < px.Length; i++) verts[i] = new Vector3(px[i], -py[i], 0f);
+        if (ovlOn) return;   // 網目へは LDArmOverlap が線と影を足して入れる
+        mesh.colors32 = profile.Colors;
         mesh.vertices = verts; mesh.RecalculateBounds();
     }
+
+    // ---------- 重なった所の線と影(LDArmOverlap から呼ぶ) ----------
+    internal LDArmOverlapMath.Arm OverlapArm
+    {
+        get
+        {
+            if (!built || !hinge || srcRgba == null || pieces == null || hingeTris == null) return null;
+            if (ovlArm == null && !ovlTried)
+            {
+                ovlTried = true;
+                float ppu = PixelsPerUnit;
+                ovlArm = LDArmOverlapMath.Build(srcRgba, texW, texH, srcGx, srcGy, hingeTris, pieces,
+                    (ex - topLeft.x) * ppu, (ey + topLeft.y) * ppu, (wx - topLeft.x) * ppu, (wy + topLeft.y) * ppu, halfPxMeasured, baseR, baseG, baseB);
+                ovlArm.StepPx = Mathf.Max(1, step);
+            }
+            return ovlArm;
+        }
+    }
+    internal float PixelsPerUnit => pixelsPerUnit > 0f ? pixelsPerUnit : 100f;
+    // 今の姿勢の頂点(この物の座標、y 下向き)
+    internal float[] PosedX => px;
+    internal float[] PosedY => py;
+
+    // 影の強さ(頂点ごと 0〜1)で色を暗くし、線の帯(この物の座標、y 上向き)を「前腕より先に描く所 → 帯 → 前腕」の間に入れる
+    internal void ApplyOverlap(float[] shade, LDArmOverlapMath.Ribbon rb, Vector2[] ribbonLocal)
+    {
+        var A = OverlapArm; if (A == null || mesh == null) return;
+        int n = px.Length, cap = 3 * A.m;
+        bool wantLine = rb != null && rb.tris.Count > 0;
+        if (wantLine && !ovlWhite)
+        {
+            if (whiteX == -1 && !FindWhite()) whiteX = -2;
+            if (whiteX >= 0) { ovlWhite = true; UpdateSeam(); }
+        }
+        if (!ovlOn)
+        {
+            ovlVerts = new Vector3[n + cap]; ovlUv = new Vector2[n + cap]; ovlCols = new Color32[n + cap];
+            System.Array.Copy(baseUv, ovlUv, n);
+            mesh.Clear(); mesh.vertices = ovlVerts; mesh.uv = ovlUv; ovlOn = true; ovlUvWhite = false;
+        }
+        if (ovlWhite && !ovlUvWhite)
+        {
+            var wuv = new Vector2((whiteX + WhiteSize * .5f) / texW, 1f - (whiteY + WhiteSize * .5f) / texH);
+            for (int i = n; i < n + cap; i++) ovlUv[i] = wuv;
+            mesh.uv = ovlUv; ovlUvWhite = true;
+        }
+        var col = profile.Colors;
+        for (int i = 0; i < n; i++)
+        {
+            ovlVerts[i] = new Vector3(px[i], -py[i], 0f);
+            var c = col[i]; float s = shade != null ? shade[i] : 0f;
+            if (s > 0f)
+            {
+                c.r = (byte)Mathf.RoundToInt(c.r * LDArmOverlapMath.DarkMul(s, A.darkR[i]));
+                c.g = (byte)Mathf.RoundToInt(c.g * LDArmOverlapMath.DarkMul(s, A.darkG[i]));
+                c.b = (byte)Mathf.RoundToInt(c.b * LDArmOverlapMath.DarkMul(s, A.darkB[i]));
+            }
+            ovlCols[i] = c;
+        }
+        int rc = wantLine && ovlWhite ? Mathf.Min(cap, rb.x.Count) : 0;
+        for (int j = 0; j < cap; j++)
+        {
+            if (j < rc) { ovlVerts[n + j] = new Vector3(ribbonLocal[j].x, ribbonLocal[j].y, 0f); ovlCols[n + j] = new Color32(rb.r, rb.g, rb.b, rb.a[j]); }
+            else { ovlVerts[n + j] = n > 0 ? ovlVerts[0] : Vector3.zero; ovlCols[n + j] = new Color32(0, 0, 0, 0); }
+        }
+        int nr = rc > 0 ? rb.tris.Count : 0;
+        for (int t = 0; t < nr; t++) if (rb.tris[t] >= rc) { nr = 0; break; }
+        var tri = new int[A.lowerTris.Length + nr + A.foreTris.Length];
+        System.Array.Copy(A.lowerTris, tri, A.lowerTris.Length);
+        for (int t = 0; t < nr; t++) tri[A.lowerTris.Length + t] = n + rb.tris[t];
+        System.Array.Copy(A.foreTris, 0, tri, A.lowerTris.Length + nr, A.foreTris.Length);
+        mesh.vertices = ovlVerts; mesh.colors32 = ovlCols; mesh.triangles = tri; mesh.RecalculateBounds();
+    }
+
+    // 線と影を外し、元の網目に戻す(線と影の無い時と同じ)
+    internal void ClearOverlap()
+    {
+        bool was = ovlOn; ovlOn = false;
+        if (ovlWhite) { ovlWhite = false; UpdateSeam(); }
+        if (!was || mesh == null || !built) return;
+        mesh.Clear(); mesh.vertices = verts; mesh.uv = baseUv; mesh.triangles = drawTris; mesh.colors32 = profile.Colors; mesh.RecalculateBounds();
+        lastU = float.NaN;
+    }
+
+    // 線の帯が塗る白い四角を置ける所(網目が絵を拾う所から十分離れた透明な所)を探す
+    bool FindWhite()
+    {
+        if (srcRgba == null) return false;
+        int w = texW, h = texH, R = 2 * Mathf.Max(1, step) + 4, S = WhiteSize;
+        var sum = new int[(w + 1) * (h + 1)];   // 不透明な画素の数の累積
+        for (int y = 0; y < h; y++) { int row = 0; for (int x = 0; x < w; x++) { row += srcRgba[4 * (y * w + x) + 3] > 0 ? 1 : 0; sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row; } }
+        for (int y = R; y + S + R <= h; y += 2) for (int x = R; x + S + R <= w; x += 2)
+        {
+            int x0 = x - R, y0 = y - R, x1 = x + S + R, y1 = y + S + R;
+            if (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0] == 0) { whiteX = x; whiteY = y; return true; }
+        }
+        Debug.LogWarning("LD 腕の網目: 腕の絵に透明な余白が無いので、重なった所の線を引けません(影は付きます)。", this);
+        return false;
+    }
+    const int WhiteSize = 4;
 
     void EvaluatePose(float u, float f, float h)
     {
@@ -393,7 +513,7 @@ public sealed class LDArmMesh : MonoBehaviour
     }
 
     // 手の絵の画素を読む(上の行から RGBA)。読み取りを許可していない絵は、一度描き写して読む
-    static byte[] ReadSprite(Sprite sp, out int w, out int h)
+    internal static byte[] ReadSprite(Sprite sp, out int w, out int h)
     {
         var tr = sp.textureRect; w = Mathf.RoundToInt(tr.width); h = Mathf.RoundToInt(tr.height);
         int x0 = Mathf.RoundToInt(tr.x), y0 = Mathf.RoundToInt(tr.y);
@@ -428,7 +548,7 @@ public sealed class LDArmMesh : MonoBehaviour
     // 前腕の切り口を不透明にする所(手首からの距離、肘の太さの半分の倍)と、手の付け根を整える所
     const float WristFillReach = .25f, HandTrimReach = .5f;
 
-    void OnDisable() { RestoreHands(); }
+    void OnDisable() { RestoreHands(); ClearOverlap(); }
 
     void OnDestroy()
     {
