@@ -16,3 +16,21 @@ unity_test の場面（scene.unity）の一部の部品が、Layout/rough_layout
 直し方: `python3 ld/tools/scene_layout_sync.py unity_test/Assets/LD/<キャラ> --write`。LD > 組み立てと同じ式で、ずれた部品の m_LocalPosition だけを書き換える（揺れの支点 `<名前>_Pivot` があればそれごと動かす）。Inspector の数値・回転・大きさ・並び、表で非表示の部品、オペねこの耳は触っていない。部品の絵は作り直していない。
 
 前と後の画像（仮の Unity で場面を描いた物）: `前と後_6体.png`、`頭_前と後.png`。霊夢の画面左の髪の下の灰色（後ろ髪の端）は、これで消えた。Unity の実機では未確認。
+
+## 2. 場面に無かった部品を足す（同じ日の続き）
+
+位置を直した後も、アリス・魔理沙・咲夜・オペねこ全身で前腕と手が無かった。表（rough_layout.json）と場面の部品の一覧を比べると、場面に入っていない部品があった。絵と .meta は Parts にある。場面が、今より古い表で組み立てられたまま。
+
+| キャラ | 場面に無かった部品 |
+|---|---|
+| アリス | forearm_L・forearm_R・eye_lower_R |
+| 魔理沙・咲夜 | forearm_L・forearm_R |
+| オペねこ全身 | forearm_L・forearm_R・hair_front_4・hair_back_L/R・hair_side_L/R_root |
+| オペねこ | collar_back・hair_back_L/R・hair_side_L/R_root |
+| 霊夢 | hair_side_L/R_root |
+
+直し方: `python3 ld/tools/scene_layout_sync.py unity_test/Assets/LD/<キャラ> --add --write`。LD > 1 組み立てと同じ置き方で、ただの絵として足す（表の親の支点の下、表の位置）。描く順は、古い番号の付け方の場面（オペねこ・オペねこ全身）では、今ある部品の順に合わせて決め、間に整数が無い時は同じ順で z を少し手前にした。揺れ（LD > 4・8）や肘（LDForearm）の仕組みは付けていないので、足した髪と前腕は揺れない。今ある部品の値は変えていない。
+
+画像: `部品を足した後_4体.png`・`部品を足した後_オペねこ2体.png`・`オペねこ全身の顔_足す前と後.png`。前腕と手が出た。オペねこ全身の右目の上の灰色（前髪 hair_front_4 が無かった）も消えた。
+
+残り（部品そのもの、作り直しが要る。していない）: オペねこ全身の口 `mouth_closed` が、元の立ち絵の小さな笑みと違い、長く下へ曲がった線になっている（`オペねこ全身の口の部品_mouth_closed.png`）。マイクの先がその端に重なる。
