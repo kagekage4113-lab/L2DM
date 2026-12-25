@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "poses": [
+  {"name": "悩む", "keys": ["think", "worry", "nayamu", "考える"], "blend": 0.5, "hold": 0,
+   "headRoll": 9, "yaw": 6, "pitch": 7, "lean": 2, "hipsX": -0.03, "hipsY": 0.0, "hipsRoll": 0,
+   "right": {"anchor": "Head", "along": 0.02, "outward": -0.1, "contact": 0.8, "turn": 0},
+   "left": {"anchor": "OtherLowerArm", "along": 0.12, "outward": 0.0, "contact": 0.4, "turn": 0}},
+  {"name": "腕組み", "keys": ["cross", "angry", "udegumi"], "blend": 0.5, "hold": 0,
+   "headRoll": 0, "yaw": 0, "pitch": 0, "lean": 0, "hipsX": 0.02, "hipsY": 0.0, "hipsRoll": 0,
+   "right": {"anchor": "OtherUpperArm", "along": 0.85, "outward": 0.05, "contact": 0.4, "turn": 0},
+   "left": {"anchor": "OtherUpperArm", "along": 0.7, "outward": 0.05, "contact": 0.4, "turn": 0}},
+  {"name": "腰に手", "keys": ["proud", "hips", "dya"], "blend": 0.45, "hold": 0,
+   "headRoll": -3, "yaw": 0, "pitch": -4, "lean": 0, "hipsX": 0.03, "hipsY": 0.0, "hipsRoll": 0,
+   "right": {"anchor": "Spine", "along": 0.2, "outward": 0.9, "contact": 0.5, "turn": 0},
+   "left": {"anchor": "Spine", "along": 0.2, "outward": 0.9, "contact": 0.5, "turn": 0}},
+  {"name": "喜ぶ", "keys": ["joy", "cheer", "happy"], "blend": 0.3, "hold": 0,
+   "headRoll": -4, "yaw": 0, "pitch": -6, "lean": 0, "hipsX": 0.0, "hipsY": 0.0, "hipsRoll": 0,
+   "right": {"anchor": "Chest", "along": 1.35, "outward": 2.2, "contact": 0.0, "turn": 0},
+   "left": {"anchor": "Chest", "along": 1.35, "outward": 2.2, "contact": 0.0, "turn": 0}},
+  {"name": "しょんぼり", "keys": ["sorrow", "slump", "sad"], "blend": 0.8, "hold": 0,
+   "headRoll": 6, "yaw": 0, "pitch": 12, "lean": 2, "hipsX": 0.0, "hipsY": 0.02, "hipsRoll": 0,
+   "right": {"anchor": "Hips", "along": 0.1, "outward": 0.05, "contact": 0.6, "turn": 0},
+   "left": {"anchor": "Hips", "along": 0.1, "outward": 0.05, "contact": 0.6, "turn": 0}},
+  {"name": "照れる", "keys": ["shame", "shy"], "blend": 0.4, "hold": 0,
+   "headRoll": -8, "yaw": -8, "pitch": 6, "lean": -2, "hipsX": 0.02, "hipsY": 0.01, "hipsRoll": 0,
+   "right": {"anchor": "Head", "along": 0.12, "outward": -0.25, "contact": 0.6, "turn": 0},
+   "left": {}},
+  {"name": "手を振る", "keys": ["wave", "hello", "bye"], "blend": 0.35, "hold": 2.5,
+   "headRoll": 4, "yaw": 0, "pitch": 0, "lean": 0, "hipsX": 0.0, "hipsY": 0.0, "hipsRoll": 0,
+   "right": {"anchor": "Chest", "along": 1.4, "outward": 2.2, "contact": 0.0, "turn": 0},
+   "left": {}}
+ ]
+}

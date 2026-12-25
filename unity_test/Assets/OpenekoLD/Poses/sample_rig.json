@@ -1,0 +1,256 @@
+{
+ "schema": 1,
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "bones": [
+  {
+   "name": "Hips",
+   "parent": "",
+   "head": [
+    430.0,
+    575.0
+   ],
+   "tail": [
+    430.0,
+    514.25
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "Spine",
+   "parent": "Hips",
+   "head": [
+    430.0,
+    514.25
+   ],
+   "tail": [
+    430.0,
+    440.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "Chest",
+   "parent": "Spine",
+   "head": [
+    430.0,
+    440.0
+   ],
+   "tail": [
+    430.0,
+    310.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "Neck",
+   "parent": "Chest",
+   "head": [
+    430.0,
+    310.0
+   ],
+   "tail": [
+    430.0,
+    275.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "Head",
+   "parent": "Neck",
+   "head": [
+    430.0,
+    275.0
+   ],
+   "tail": [
+    430.0,
+    100.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "RightShoulder",
+   "parent": "Chest",
+   "head": [
+    410.0,
+    336.375
+   ],
+   "tail": [
+    364.625,
+    341.375
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "RightUpperArm",
+   "parent": "RightShoulder",
+   "head": [
+    364.625,
+    341.375
+   ],
+   "tail": [
+    334.75,
+    463.375
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "RightLowerArm",
+   "parent": "RightUpperArm",
+   "head": [
+    334.75,
+    463.375
+   ],
+   "tail": [
+    282.875,
+    584.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "RightHand",
+   "parent": "RightLowerArm",
+   "head": [
+    282.875,
+    584.0
+   ],
+   "tail": [
+    250.0,
+    640.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "RightUpperLeg",
+   "parent": "Hips",
+   "head": [
+    388.0,
+    600.0
+   ],
+   "tail": [
+    372.0,
+    825.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "RightLowerLeg",
+   "parent": "RightUpperLeg",
+   "head": [
+    372.0,
+    825.0
+   ],
+   "tail": [
+    362.0,
+    1005.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "RightFoot",
+   "parent": "RightLowerLeg",
+   "head": [
+    362.0,
+    1005.0
+   ],
+   "tail": [
+    362.0,
+    1085.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "LeftShoulder",
+   "parent": "Chest",
+   "head": [
+    450.0,
+    336.375
+   ],
+   "tail": [
+    495.375,
+    341.375
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "LeftUpperArm",
+   "parent": "LeftShoulder",
+   "head": [
+    495.375,
+    341.375
+   ],
+   "tail": [
+    525.25,
+    463.375
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "LeftLowerArm",
+   "parent": "LeftUpperArm",
+   "head": [
+    525.25,
+    463.375
+   ],
+   "tail": [
+    577.125,
+    584.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "LeftHand",
+   "parent": "LeftLowerArm",
+   "head": [
+    577.125,
+    584.0
+   ],
+   "tail": [
+    610.0,
+    640.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "LeftUpperLeg",
+   "parent": "Hips",
+   "head": [
+    472.0,
+    600.0
+   ],
+   "tail": [
+    488.0,
+    825.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "LeftLowerLeg",
+   "parent": "LeftUpperLeg",
+   "head": [
+    488.0,
+    825.0
+   ],
+   "tail": [
+    498.0,
+    1005.0
+   ],
+   "width": 30.0
+  },
+  {
+   "name": "LeftFoot",
+   "parent": "LeftLowerLeg",
+   "head": [
+    498.0,
+    1005.0
+   ],
+   "tail": [
+    498.0,
+    1085.0
+   ],
+   "width": 30.0
+  }
+ ]
+}
