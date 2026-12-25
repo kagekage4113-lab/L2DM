@@ -3,24 +3,25 @@
 using System; using System.Collections.Generic;
 namespace UnityEngine {
   public static partial class Mathf { public const float PI=(float)Math.PI; public static float Sqrt(float f)=>(float)Math.Sqrt(f); public static int CeilToInt(float f)=>(int)Math.Ceiling(f); public static float Round(float f)=>(float)Math.Round(f); }
-  public class Object { public string name=""; public HideFlags hideFlags; public static implicit operator bool(Object o)=>o!=null; public static void Destroy(Object o){} public static void DestroyImmediate(Object o){} }
+  public class Object { string nm=""; public virtual string name { get{return nm;} set{nm=value;} } public HideFlags hideFlags; public static implicit operator bool(Object o)=>o!=null; public static void Destroy(Object o){} public static void DestroyImmediate(Object o){} }
   [Flags] public enum HideFlags { None=0, DontSave=52 }
-  public class Component : Object { public GameObject gameObject; public Transform transform=>gameObject.transform; public T GetComponent<T>() where T:class=>gameObject.GetComponent<T>();
+  public class Component : Object { public GameObject gameObject; public override string name { get{return gameObject!=null?gameObject.name:"";} set{gameObject.name=value;} } public Transform transform=>gameObject.transform; public T GetComponent<T>() where T:class=>gameObject.GetComponent<T>();
     public T[] GetComponentsInChildren<T>(bool b=false) where T:class { var o=new List<T>(); Walk(transform,o); return o.ToArray(); }
     static void Walk<T>(Transform t,List<T> o) where T:class { foreach(var c in t.gameObject.comps) if(c is T) o.Add(c as T); foreach(var k in t.children) Walk(k,o); } }
   public class Behaviour : Component { public bool enabled=true; public bool isActiveAndEnabled=>enabled; }
   public class MonoBehaviour : Behaviour {}
   public class GameObject : Object { public List<Component> comps=new List<Component>(); public Transform transform; public GameObject(string n){ name=n; transform=new Transform(); transform.gameObject=this; comps.Add(transform); }
-    public T AddComponent<T>() where T:Component,new(){ var c=new T(); c.gameObject=this; comps.Add(c); return c; } public T GetComponent<T>() where T:class { foreach(var c in comps) if(c is T) return c as T; return null; } }
+    public bool activeSelf=true; public void SetActive(bool b){ activeSelf=b; } public T AddComponent<T>() where T:Component,new(){ var c=new T(); c.gameObject=this; comps.Add(c); return c; } public T GetComponent<T>() where T:class { foreach(var c in comps) if(c is T) return c as T; return null; } }
   // 回転は z まわりだけ、大きさは x の反転だけを扱う
   public class Transform : Component { public Vector3 localPosition; public Quaternion localRotation=Quaternion.identity; public Vector3 localScale=new Vector3(1,1,1); Transform par; public List<Transform> children=new List<Transform>();
+    public int childCount=>children.Count; public Transform GetChild(int i)=>children[i]; public void SetParent(Transform t,bool stay){ parent=t; } public bool IsChildOf(Transform t){ for(var q=this;q!=null;q=q.par) if(q==t) return true; return false; }
     public Transform parent { get{return par;} set{ par=value; value.children.Add(this); } }
     Vector3 Up(Vector3 p){ p=new Vector3(p.x*localScale.x,p.y*localScale.y,p.z); p=localRotation*p; return new Vector3(p.x+localPosition.x,p.y+localPosition.y,p.z+localPosition.z); }
     Vector3 Down(Vector3 p){ p=new Vector3(p.x-localPosition.x,p.y-localPosition.y,p.z-localPosition.z); p=Quaternion.Inverse(localRotation)*p; return new Vector3(p.x/localScale.x,p.y/localScale.y,p.z); }
     public Vector3 TransformPoint(Vector3 p){ for(var t=this;t!=null;t=t.par) p=t.Up(p); return p; }
     public Vector3 InverseTransformPoint(Vector3 p){ if(par!=null) p=par.InverseTransformPoint(p); return Down(p); }
     public Vector3 position=>par!=null?par.TransformPoint(localPosition):localPosition; }
-  public struct Vector3 { public float x,y,z; public Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;} public static Vector3 zero=>new Vector3(0,0,0); public static Vector3 forward=>new Vector3(0,0,1); public float magnitude=>(float)Math.Sqrt(x*x+y*y+z*z); }
+  public struct Vector3 { public float x,y,z; public Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;} public static Vector3 zero=>new Vector3(0,0,0); public static Vector3 forward=>new Vector3(0,0,1); public static Vector3 operator+(Vector3 a,Vector3 b)=>new Vector3(a.x+b.x,a.y+b.y,a.z+b.z); public static Vector3 operator-(Vector3 a,Vector3 b)=>new Vector3(a.x-b.x,a.y-b.y,a.z-b.z); public float magnitude=>(float)Math.Sqrt(x*x+y*y+z*z); }
   public struct Vector4 { public float x,y,z,w; public Vector4(float x,float y,float z,float w){this.x=x;this.y=y;this.z=z;this.w=w;} }
   public struct Quaternion { public float x,y,z,w; public static Quaternion identity=>new Quaternion{w=1}; public static Quaternion Inverse(Quaternion q)=>new Quaternion{x=-q.x,y=-q.y,z=-q.z,w=q.w};
     public static Quaternion AngleAxis(float deg,Vector3 a){ float h=deg*Mathf.Deg2Rad*.5f; return new Quaternion{z=(float)Math.Sin(h)*a.z,w=(float)Math.Cos(h)}; }
@@ -34,9 +35,9 @@ namespace UnityEngine {
   public class Sprite : Object { public Rect rect, textureRect; public Vector2 pivot; public float pixelsPerUnit; public Texture2D texture;
     public static Sprite Create(Texture2D t,Rect r,Vector2 p,float ppu,uint e,SpriteMeshType m)=>new Sprite{texture=t,rect=r,textureRect=r,pivot=new Vector2(p.x*r.width,p.y*r.height),pixelsPerUnit=ppu}; }
   public class Mesh : Object { Vector3[] v; public Vector3[] vertices { get{return v;} set{ v=(Vector3[])value.Clone(); } } public Vector2[] uv; Color32[] c; public Color32[] colors32 { get{return c;} set{ c=(Color32[])value.Clone(); } } int[] t; public int[] triangles { get{return t;} set{ t=(int[])value.Clone(); } } public void Clear(){ v=null; c=null; t=null; uv=null; } public void MarkDynamic(){} public void RecalculateBounds(){} }
-  public class Renderer : Component { public int sortingOrder; public Material sharedMaterial; MaterialPropertyBlock b; public void GetPropertyBlock(MaterialPropertyBlock o){} public void SetPropertyBlock(MaterialPropertyBlock o){ b=o; } public MaterialPropertyBlock Block=>b; }
-  public class MeshRenderer : Renderer {} public class SpriteRenderer : Renderer { public Sprite sprite; public bool flipX, flipY; } public class MeshFilter : Component { public Mesh sharedMesh; }
-  public class MaterialPropertyBlock { public Texture tex; public void SetTexture(string n,Texture t){ tex=t; } }
+  public class Renderer : Component { public bool enabled=true; public int sortingOrder, sortingLayerID; public Material sharedMaterial; MaterialPropertyBlock b; public void GetPropertyBlock(MaterialPropertyBlock o){} public void SetPropertyBlock(MaterialPropertyBlock o){ b=o; } public MaterialPropertyBlock Block=>b; }
+  public class MeshRenderer : Renderer {} public class SpriteRenderer : Renderer { public Sprite sprite; public bool flipX, flipY; public Color color; } public struct Color { public float r,g,b,a; public Color(float r,float g,float b,float a){this.r=r;this.g=g;this.b=b;this.a=a;} } public class TextAsset : Object { public string text; } public class ScriptableObject : Object { public static T CreateInstance<T>() where T:new()=>new T(); } public class MeshFilter : Component { public Mesh sharedMesh; }
+  public class MaterialPropertyBlock { public Texture tex; public void SetTexture(string n,Texture t){ tex=t; } public void SetColor(string n,Color c){} }
   public class Shader : Object { public static Shader Find(string s)=>new Shader(); } public class Material : Object { public Texture mainTexture; public Material(Shader s){} }
   public class RenderTexture : Texture { public static RenderTexture active; public static RenderTexture GetTemporary(int w,int h,int d,RenderTextureFormat f,RenderTextureReadWrite r)=>null; public static void ReleaseTemporary(RenderTexture r){} }
   public enum RenderTextureFormat { ARGB32 } public enum RenderTextureReadWrite { Default } public static class Graphics { public static void Blit(Texture a,RenderTexture b){} }

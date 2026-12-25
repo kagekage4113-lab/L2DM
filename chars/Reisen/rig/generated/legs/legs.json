@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "Reisen",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   247,
+   477,
+   369,
+   675
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 432.0,
+  "half": 30.0,
+  "top": [
+   480.0,
+   480.0
+  ],
+  "edge": [
+   402.0,
+   462.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_L.png",
+   "box": [
+    291,
+    892,
+    132,
+    260
+   ],
+   "order": 101,
+   "joints": [
+    [
+     350.2,
+     951.4
+    ],
+    [
+     370.5,
+     1272.6
+    ],
+    [
+     370.5,
+     1589.9
+    ]
+   ],
+   "tip": [
+    370.5,
+    1698.2
+   ],
+   "half": [
+    55.5,
+    44.4,
+    38.85
+   ],
+   "limits": {
+    "hip": [
+     -5.0,
+     7.5
+    ],
+    "knee": [
+     0.0,
+     0.0
+    ],
+    "foot": [
+     0.0,
+     0.0
+    ]
+   },
+   "stop": "内へ: 脚が絵の下で切れている、外へ: 脚が絵の下で切れている",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     350.2,
+     951.4
+    ],
+    "bottom": 984.56,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_R.png",
+   "box": [
+    442,
+    892,
+    131,
+    260
+   ],
+   "order": 101,
+   "joints": [
+    [
+     512.8,
+     951.4
+    ],
+    [
+     492.5,
+     1272.6
+    ],
+    [
+     492.5,
+     1589.9
+    ]
+   ],
+   "tip": [
+    492.5,
+    1698.2
+   ],
+   "half": [
+    55.5,
+    44.4,
+    38.85
+   ],
+   "limits": {
+    "hip": [
+     -5.0,
+     7.5
+    ],
+    "knee": [
+     0.0,
+     0.0
+    ],
+    "foot": [
+     0.0,
+     0.0
+    ]
+   },
+   "stop": "内へ: 脚が絵の下で切れている、外へ: 脚が絵の下で切れている",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     512.8,
+     951.4
+    ],
+    "bottom": 984.56,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}

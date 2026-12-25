@@ -5,6 +5,7 @@ import numpy as np
 from .bones import ARC, HINGE, BendSetting, kind
 
 MIN_SQUEEZE, ROUND_IN, ARC_EPS, ARC_TIGHT, SHARE = .35, math.radians(20), 1e-4, 1.1, .95
+FULL_FROM, FULL_TO, FULL_LEN, FULL_IN = math.radians(10), math.radians(130), 3., .3   # 深く曲げた時の肉: ふくらみ始める曲げ、全部ふくらむ曲げ、関節から片側へ消えるまでの長さ(太さの半分の倍)、内側のふくらみは外側の何倍か
 ROOT_INWARD = math.radians(40)   # 腕・脚の付け根で体へつながる向き: 骨の反対の向きから体の中心の側へ
 
 
@@ -40,6 +41,8 @@ class Joint:
         self.th2 = abs(math.pi - a) / 2
         self.R = max(setting.round, 0.) * smooth(min(abs(a - a0) / ROUND_IN, 1.))
         self.T = self.R * math.tan(self.th2)
+        self.half = half
+        self.fat = max(setting.full, 0.) * smooth(min(max((abs(a - a0) - FULL_FROM) / (FULL_TO - FULL_FROM), 0.), 1.))
         if setting.bend == ARC:
             b = min(max(abs(self.b0), abs(self.b1)), math.radians(150))
             need = math.tan(b / 2) * half
@@ -61,6 +64,9 @@ class Joint:
 
     def _butt(self, al, sd):
         r, d = sd / self.s0, al + sd * self.c0 / self.s0
+        if self.fat > 0:   # 深く曲げた時の肉: 外側へふくらませ、内側も少し押し出す(関節から離れるほど消える)
+            sd = sd * (1 + np.where((sd > 0) == self.convex, 1, FULL_IN) * self.fat * (1 - smooth(np.clip(d / (FULL_LEN * self.half), 0, 1))))
+            r = sd / self.s0
         Dx, Dy = r * (-self.g * self.c1 + self.c0), r * (self.g * self.s1 - self.s0)
         cap = self.squeeze * np.abs(sd)
         over = (Dx > 0) & (Dx > cap)
@@ -168,13 +174,15 @@ class Chain:
         self.ease = np.ones((len(self.P0), n))
         for j, J in enumerate(self._joints([0.] * n)):
             c = J.is_child(self.P0)
-            self.forced[(k > j + 1) & ~c, j] = 1
-            self.forced[(k < j) & c, j] = -1
+            soft = self.settings[j].bend == ARC   # しなりは絵のどこでもなめらかにつながる式なので、持ち主の骨では分けない(胴の横の腕などに段を作らない)
+            if not soft:
+                self.forced[(k > j + 1) & ~c, j] = 1
+                self.forced[(k < j) & c, j] = -1
             ch = (self.forced[:, j] > 0) | ((self.forced[:, j] == 0) & c)
             self.pieces[ch] = j + 1
             near = (self.settings[j].length * self.fit[j] + 1) * self.half[j]
             e = 1 - smooth(np.clip(np.hypot(*(self.P0 - self.J[j]).T) / near - 1, 0, 1))
-            self.ease[:, j] = np.where((k == j) | (k == j + 1), 1., e)
+            self.ease[:, j] = np.where((k == j) | (k == j + 1) | soft, 1., e)
         if tris is not None:
             rank = np.concatenate([[0], np.cumsum([1 if s.child_on_top else -1 for s in self.settings])])
             tris = np.asarray(tris).reshape(-1, 3)
@@ -193,9 +201,9 @@ class Chain:
             D.append((((P - o) - t[:, None] * v) ** 2).sum(1))
         return np.argmin(np.array(D), 0)
 
-    def pose(self, rot):
-        """rot: 関節ごとの回転(親に比べた回転、ラジアン)。動かした頂点を返す"""
-        P = self.P0.copy()
+    def pose(self, rot, start=None):
+        """rot: 関節ごとの回転(親に比べた回転、ラジアン)。動かした頂点を返す。start: ほかの物が先に動かした後の頂点(その上に曲げを足す)"""
+        P = (self.P0 if start is None else np.asarray(start, float)).copy()
         for j, J in reversed(list(enumerate(self._joints(rot)))):
             if rot[j] == 0:
                 continue

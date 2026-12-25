@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "Cirno",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   300,
+   289,
+   264,
+   842
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 437.0,
+  "half": 9.0,
+  "top": [
+   296.0,
+   296.0
+  ],
+  "edge": [
+   428.0,
+   446.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_L.png",
+   "box": [
+    301,
+    551,
+    114,
+    580
+   ],
+   "order": 101,
+   "joints": [
+    [
+     355.8,
+     605.5
+    ],
+    [
+     369.6,
+     834.4
+    ],
+    [
+     378.9,
+     1054.3
+    ]
+   ],
+   "tip": [
+    384.6,
+    1127.0
+   ],
+   "half": [
+    45.0,
+    27.5,
+    20.0
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     45.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     355.8,
+     605.5
+    ],
+    "bottom": 676.54,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_R.png",
+   "box": [
+    409,
+    550,
+    137,
+    580
+   ],
+   "order": 101,
+   "joints": [
+    [
+     464.7,
+     605.5
+    ],
+    [
+     464.6,
+     812.9
+    ],
+    [
+     518.3,
+     1054.3
+    ]
+   ],
+   "tip": [
+    504.0,
+    1127.0
+   ],
+   "half": [
+    46.0,
+    29.0,
+    23.0
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     45.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     464.7,
+     605.5
+    ],
+    "bottom": 679.2,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}

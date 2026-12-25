@@ -39,10 +39,12 @@ public sealed class LDRigPartMesh : MonoBehaviour
         [LDLabel("伸び縮みする長さ", .2f, 8f)] public float length = 2f;
         [Tooltip("深く曲げて重なった時に、先の側を手前に描きます(ひじはオン、ひざは腿が手前になるようオフが標準)。")]
         [LDLabel("重なったら先の側を手前に")] public bool childOnTop = true;
+        [Tooltip("突き合わせの時だけ。深く曲げた時に、外側の肉をふくらませて太さを保つ量(関節の太さの半分の何倍か)。0 でふくらませません。ひざは 0.5 が標準です。")]
+        [LDLabel("深く曲げた時の肉のふくらみ", 0f, 1f)] public float full;
         [Tooltip("関節の太さの半分(絵の px)。0 なら絵から自動で測ります。")]
         [LDLabel("太さの半分(px、0で自動)")] public float halfPx;
-        public LDRigBendSetting Setting => new LDRigBendSetting((LDRigBend)(int)bend, round, squeeze, length, childOnTop);
-        public void Set(LDRigBendSetting s) { bend = (BendKind)(int)s.bend; round = s.round; squeeze = s.squeeze; length = s.length; childOnTop = s.childOnTop; }
+        public LDRigBendSetting Setting => new LDRigBendSetting((LDRigBend)(int)bend, round, squeeze, length, childOnTop, full);
+        public void Set(LDRigBendSetting s) { bend = (BendKind)(int)s.bend; round = s.round; squeeze = s.squeeze; length = s.length; childOnTop = s.childOnTop; full = s.full; }
     }
 
     [Tooltip("オフにすると曲げません(元の絵のまま)。")]
@@ -157,13 +159,13 @@ public sealed class LDRigPartMesh : MonoBehaviour
     // 今の支点の回転と設定(変わっていなければ何もしない)
     float[] State()
     {
-        int m = chain.Count; var s = new float[m * 6 + 2];
+        int m = chain.Count; var s = new float[m * 7 + 2];
         for (int j = 0; j < m; j++)
         {
             var q = joints[j]; s[j] = useRig && q.pivot != null ? -LDRigMeshTools.DeltaZ(rest[j], q.pivot.localRotation) : 0f;   // y を下向きにそろえた座標では回る向きが逆になる
-            int o = m + 5 * j; s[o] = (float)q.bend; s[o + 1] = q.round; s[o + 2] = q.squeeze; s[o + 3] = q.length; s[o + 4] = q.childOnTop ? 1f : 0f;
+            int o = m + 6 * j; s[o] = (float)q.bend; s[o + 1] = q.round; s[o + 2] = q.squeeze; s[o + 3] = q.length; s[o + 4] = q.childOnTop ? 1f : 0f; s[o + 5] = q.full;
         }
-        s[m * 6] = seamPin; s[m * 6 + 1] = fitLengths ? 1f : 0f;
+        s[m * 7] = seamPin; s[m * 7 + 1] = fitLengths ? 1f : 0f;
         return s;
     }
 

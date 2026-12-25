@@ -20,7 +20,7 @@ def spec(p):
 if sys.argv[1] == 'table':
     L = [l.split() for l in open(sys.argv[2]).read().strip().split('\n')]; bad = [l[0] for l in L] != RB.all_names()
     for l in L:
-        k = RB.kind(l[0]); s = k.bend; e = [*k.rot, *k.flex, k.outward, s.bend, s.round, s.squeeze, s.length, int(s.child_on_top)]
+        k = RB.kind(l[0]); s = k.bend; e = [*k.rot, *k.flex, k.outward, s.bend, s.round, s.squeeze, s.length, int(s.child_on_top), s.full]
         if (RB.parent(l[0]) or '-') != l[1] or any(abs(float(a) - b) > 1e-6 for a, b in zip(l[2:], e)): bad = True; print('   違う:', l[0])
     print(f"   骨 {len(L)} 本の名前・親・可動域・曲げ方: {'不合格' if bad else '合格(C# と Python で同じ)'}"); sys.exit(int(bad))
 sk, chain, pin, poses = spec(sys.argv[1])

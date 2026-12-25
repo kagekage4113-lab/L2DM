@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "Alice",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   257,
+   309,
+   350,
+   843
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 431.5,
+  "half": 27.5,
+  "top": [
+   312.0,
+   312.0
+  ],
+  "edge": [
+   404.0,
+   459.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_L.png",
+   "box": [
+    297,
+    719,
+    123,
+    433
+   ],
+   "order": 101,
+   "joints": [
+    [
+     352.4,
+     774.5
+    ],
+    [
+     372.6,
+     1077.0
+    ],
+    [
+     372.6,
+     1385.9
+    ]
+   ],
+   "tip": [
+    372.6,
+    1491.4
+   ],
+   "half": [
+    50.5,
+    36.0,
+    25.2
+   ],
+   "limits": {
+    "hip": [
+     -5.0,
+     7.5
+    ],
+    "knee": [
+     0.0,
+     0.0
+    ],
+    "foot": [
+     0.0,
+     0.0
+    ]
+   },
+   "stop": "内へ: 脚が絵の下で切れている、外へ: 脚が絵の下で切れている",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     352.4,
+     774.5
+    ],
+    "bottom": 857.06,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_R.png",
+   "box": [
+    447,
+    723,
+    117,
+    429
+   ],
+   "order": 101,
+   "joints": [
+    [
+     510.6,
+     774.5
+    ],
+    [
+     491.4,
+     1082.2
+    ],
+    [
+     491.4,
+     1391.1
+    ]
+   ],
+   "tip": [
+    491.4,
+    1496.6
+   ],
+   "half": [
+    47.0,
+    36.0,
+    25.2
+   ],
+   "limits": {
+    "hip": [
+     -5.0,
+     7.5
+    ],
+    "knee": [
+     0.0,
+     0.0
+    ],
+    "foot": [
+     0.0,
+     0.0
+    ]
+   },
+   "stop": "内へ: 脚が絵の下で切れている、外へ: 脚が絵の下で切れている",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     510.6,
+     774.5
+    ],
+    "bottom": 857.06,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}

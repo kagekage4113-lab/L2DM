@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "Patchouli",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   230,
+   290,
+   403,
+   838
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 432.0,
+  "half": 20.0,
+  "top": [
+   295.0,
+   293.0
+  ],
+  "edge": [
+   412.0,
+   452.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_L.png",
+   "box": [
+    324,
+    565,
+    108,
+    563
+   ],
+   "order": 101,
+   "joints": [
+    [
+     377.4,
+     617.8
+    ],
+    [
+     383.8,
+     839.7
+    ],
+    [
+     373.2,
+     1043.0
+    ]
+   ],
+   "tip": [
+    390.1,
+    1125.0
+   ],
+   "half": [
+    44.5,
+    27.5,
+    30.0
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     27.5
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "外へ: 脚が服の横から出る",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     377.4,
+     617.8
+    ],
+    "bottom": 677.54,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_R.png",
+   "box": [
+    432,
+    565,
+    108,
+    563
+   ],
+   "order": 101,
+   "joints": [
+    [
+     485.6,
+     617.8
+    ],
+    [
+     479.7,
+     842.3
+    ],
+    [
+     489.6,
+     1043.0
+    ]
+   ],
+   "tip": [
+    473.0,
+    1125.0
+   ],
+   "half": [
+    44.5,
+    27.5,
+    29.5
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     27.5
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "外へ: 脚が服の横から出る",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     485.6,
+     617.8
+    ],
+    "bottom": 677.54,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}

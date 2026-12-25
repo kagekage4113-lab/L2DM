@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "Flandre",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   201,
+   407,
+   462,
+   717
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 431.5,
+  "half": 25.5,
+  "top": [
+   410.0,
+   410.0
+  ],
+  "edge": [
+   406.0,
+   457.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "hem",
+   "image": "leg_L.png",
+   "box": [
+    341,
+    660,
+    84,
+    464
+   ],
+   "order": 99,
+   "joints": [
+    [
+     384.3,
+     693.1
+    ],
+    [
+     379.2,
+     882.5
+    ],
+    [
+     374.3,
+     1054.5
+    ]
+   ],
+   "tip": [
+    385.0,
+    1121.0
+   ],
+   "half": [
+    27.5,
+    26.0,
+    23.5
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     45.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     384.3,
+     693.1
+    ],
+    "bottom": 796.7,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "hem",
+   "image": "leg_R.png",
+   "box": [
+    442,
+    659,
+    81,
+    465
+   ],
+   "order": 99,
+   "joints": [
+    [
+     475.4,
+     693.1
+    ],
+    [
+     483.6,
+     882.5
+    ],
+    [
+     488.7,
+     1054.5
+    ]
+   ],
+   "tip": [
+    478.2,
+    1121.0
+   ],
+   "half": [
+    27.0,
+    26.0,
+    23.5
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     45.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     475.4,
+     693.1
+    ],
+    "bottom": 796.7,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}

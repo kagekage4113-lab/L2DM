@@ -23,6 +23,8 @@ public struct LDRigJoint
     const float MinSqueeze = .35f;
     // 角の丸みは、基準姿勢からこの角度(度)曲げるまでに少しずつ付ける(基準姿勢では絵のまま)
     const float RoundInDegrees = 20f;
+    // 深く曲げた時の肉: ふくらみ始める曲げと全部ふくらむ曲げ(度)、関節から片側へ消えるまでの長さ(太さの半分の倍)
+    const float FullFrom = 10f, FullTo = 130f, FullLength = 3f, FullInner = .3f;   // FullInner: 内側(折りたたむ側)のふくらみは、外側の何倍か
     // しなり: この角度(ラジアン)より小さい曲がりは、まっすぐとみなす
     const float ArcEps = 1e-4f;
     // しなり: 場所が無い時も、円の半径を太さの半分のこの倍より小さくしない(内側の縁が裏返らない)
@@ -31,12 +33,13 @@ public struct LDRigJoint
     public float px, py, Ux, Uy, oUx, oUy, Fx, Fy, oFx, oFy, F1x, F1y, oF1x, oF1y;
     public float s0, c0, s1, c1, g, th2, R, T, L, squeeze;
     public bool convexOuter;
+    public float fat, fatLen;   // 深く曲げた時に外側の肉をふくらませる量(今の姿勢での倍)と、それが消えるまでの長さ
     // しなり: 円弧にする長さの半分(0 なら突き合わせ)、基準と今の曲がり(ラジアン、外側が伸びる向きが正)
     public float arc, bend0, bend1;
 
     // 突き合わせの関節。(pivX,pivY): 支点、(ux,uy): 親の向き(支点から親の骨の元へ)、(fx,fy): 子の向き(支点から子の骨の先へ。どちらも基準姿勢)、
-    // rot: 子の回転、round: 角の丸み、squeeze: 押しつぶし、len: 伸び縮みする長さ、hp: 関節の太さの半分
-    public static LDRigJoint Make(float pivX, float pivY, float ux, float uy, float fx, float fy, float rot, float round, float squeeze, float len, float hp)
+    // rot: 子の回転、round: 角の丸み、squeeze: 押しつぶし、len: 伸び縮みする長さ、hp: 関節の太さの半分、full: 深く曲げた時に外側の肉をふくらませる量(0 で無し)
+    public static LDRigJoint Make(float pivX, float pivY, float ux, float uy, float fx, float fy, float rot, float round, float squeeze, float len, float hp, float full = 0f)
     {
         var j = new LDRigJoint();
         j.px = pivX; j.py = pivY; j.squeeze = Math.Max(squeeze, 0f); j.L = Math.Max(len, .2f) * hp;
@@ -54,6 +57,7 @@ public struct LDRigJoint
         // 角ができる側(180 度より小さく曲がった時は外側、反り返った時は内側)と、その丸め方
         j.convexOuter = a < (float)Math.PI;
         j.th2 = Math.Abs((float)Math.PI - a) * .5f; j.R = Math.Max(round, 0f) * LDRigHinge.Smooth(LDRigHinge.Clamp01(Math.Abs(rot1) / LDRigHinge.Deg(RoundInDegrees))); j.T = j.R * (float)Math.Tan(j.th2);
+        if (full > 0f) { j.fat = full * LDRigHinge.Smooth(LDRigHinge.Clamp01((Math.Abs(rot1) - LDRigHinge.Deg(FullFrom)) / LDRigHinge.Deg(FullTo - FullFrom))); j.fatLen = FullLength * hp; }
         j.bend0 = (float)Math.PI - a0; j.bend1 = (float)Math.PI - a;
         return j;
     }
@@ -94,14 +98,16 @@ public struct LDRigJoint
             return child;
         }
         // 二等分線の上の同じ横位置の点まで(r: 二等分線に沿った支点からの距離、外側が正)と、そこからの距離 d
-        float r = sd / s0, d = al + sd * c0 / s0;
+        float r = sd / s0, d = al + sd * c0 / s0, sf = sd;
+        // 深く曲げた時の肉: 外側へふくらませ、内側も少し押し出す(関節から離れるほど消える)。角の丸みもこの太さに合わせて大きくなる
+        if (fat > 0f) { sf = sd * (1f + ((sd > 0f) == convexOuter ? fat : fat * FullInner) * (1f - LDRigHinge.Smooth(LDRigHinge.Clamp01(d / fatLen)))); r = sf / s0; }
         float Dx = r * (-g * c1 + c0), Dy = r * (g * s1 - s0);
         // 縮む所は squeeze*|横の位置| まで突き合わせ、残りは重ねる
-        if (Dx > 0f) { float cap = squeeze * Math.Abs(sd); if (Dx > cap) { Dy *= cap / Dx; Dx = cap; } }
+        if (Dx > 0f) { float cap = squeeze * Math.Abs(sf); if (Dx > cap) { Dy *= cap / Dx; Dx = cap; } }
         float len = L;
         if (Dx > 0f) len = Math.Max(L, Dx * 1.5f / (1f - MinSqueeze));   // smoothstep の傾き 1.5 を見込む
         float k = 1f - LDRigHinge.Smooth(LDRigHinge.Clamp01(d / len));
-        float al1 = al + Dx * k, sd1 = sd + Dy * k;
+        float al1 = al + Dx * k, sd1 = sf + Dy * k;
         // 角を丸める: 角(二等分線の上)から T*|s| までを、両側の線に接する円へのせる(|s| に比べた大きさなので入れ子の円になる)
         float m = Math.Abs(sd1);
         if (T > 0f && m > 0f && (sd1 > 0f) == convexOuter)

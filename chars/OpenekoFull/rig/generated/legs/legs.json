@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "OpenekoFull",
+ "image": {
+  "w": 832,
+  "h": 1248
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   183,
+   384,
+   466,
+   864
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 415.5,
+  "half": 35.5,
+  "top": [
+   386.0,
+   386.0
+  ],
+  "edge": [
+   380.0,
+   451.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_L.png",
+   "box": [
+    243,
+    888,
+    165,
+    360
+   ],
+   "order": 101,
+   "joints": [
+    [
+     315.9,
+     960.4
+    ],
+    [
+     349.1,
+     1354.0
+    ],
+    [
+     349.1,
+     1742.9
+    ]
+   ],
+   "tip": [
+    349.1,
+    1875.7
+   ],
+   "half": [
+    67.5,
+    54.0,
+    47.25
+   ],
+   "limits": {
+    "hip": [
+     -2.5,
+     10.0
+    ],
+    "knee": [
+     0.0,
+     0.0
+    ],
+    "foot": [
+     0.0,
+     0.0
+    ]
+   },
+   "stop": "内へ: 脚が絵の下で切れている、外へ: 脚が絵の下で切れている",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     315.9,
+     960.4
+    ],
+    "bottom": 1035.0,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_R.png",
+   "box": [
+    424,
+    888,
+    165,
+    360
+   ],
+   "order": 101,
+   "joints": [
+    [
+     515.1,
+     960.4
+    ],
+    [
+     481.1,
+     1354.0
+    ],
+    [
+     481.1,
+     1742.9
+    ]
+   ],
+   "tip": [
+    481.1,
+    1875.7
+   ],
+   "half": [
+    67.5,
+    54.0,
+    47.25
+   ],
+   "limits": {
+    "hip": [
+     -2.5,
+     10.0
+    ],
+    "knee": [
+     0.0,
+     0.0
+    ],
+    "foot": [
+     0.0,
+     0.0
+    ]
+   },
+   "stop": "内へ: 脚が絵の下で切れている、外へ: 脚が絵の下で切れている",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     515.1,
+     960.4
+    ],
+    "bottom": 1034.78,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}

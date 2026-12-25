@@ -1,0 +1,70 @@
+// legs_check.sh 用: アバターを仮の Unity で組み立て、LDRigLegs・LDRigNeckSpine を本当に動かして、頂点を書き出す。
+//   run.exe <legs_prep.py の出力> <out.bin>
+using System; using System.IO; using System.Text; using System.Globalization; using System.Collections.Generic; using System.Reflection; using UnityEngine; using Openeko;
+class LegsRun { const float ppu=100f; static readonly CultureInfo ci=CultureInfo.InvariantCulture; static int bad=0;
+  static Texture2D Tex(string p,bool mirror=false){ var r=File.ReadAllBytes(p); int nl=Array.IndexOf(r,(byte)'\n'); var q=Encoding.ASCII.GetString(r,0,nl).Split(' '); int w=int.Parse(q[0]),h=int.Parse(q[1]); var t=new Texture2D(w,h,TextureFormat.RGBA32,false){name=Path.GetFileNameWithoutExtension(p)}; for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int k=nl+1+4*(y*w+(mirror?w-1-x:x)); t.pix[(h-1-y)*w+x]=new Color32(r[k],r[k+1],r[k+2],r[k+3]); } return t; }
+  static void Up(object o){ o.GetType().GetMethod("LateUpdate",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(o,null); }
+  static object F(object o,string n)=>o.GetType().GetField(n,BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance).GetValue(o);
+  static void Check(bool ok,string what){ if(!ok){ bad++; Console.WriteLine("   不合格: "+what); } }
+  static BinaryWriter o; static void S(string s){ var b=Encoding.UTF8.GetBytes(s); o.Write(b.Length); o.Write(b); }
+  class Av { public GameObject root; public Transform body,neck,head; public Dictionary<string,SpriteRenderer> sr=new Dictionary<string,SpriteRenderer>(); public LDRigLegs legs; public LDRigNeckSpine ns; public Vector3 bp,hp; public Dictionary<string,Vector3> pos=new Dictionary<string,Vector3>(); }
+  static LDRigAsset rig;
+  static Av Build(string d,bool flip){
+    var a=new Av(); a.root=new GameObject("avatar"); rig=new LDRigAsset(); rig.Read(File.ReadAllText(d+"/rig.json"));
+    Func<string,Transform,Vector2,Transform> piv=(n,par,p)=>{ var t=new GameObject(n).transform; t.parent=par; var l=rig.ToLocal(p); t.localPosition=par.InverseTransformPoint(new Vector3(l.x,l.y,0)); return t; };
+    a.body=piv("BodyPivot",a.root.transform,rig.Bone("Hips").head); a.neck=piv("NeckPivot",a.body,rig.Bone("Neck").head); a.head=piv("HeadPivot",a.neck,rig.Bone("Head").head+new Vector2(7f,-11f));
+    var bone=new Dictionary<string,string>(); foreach(var p in rig.parts) bone[p.id]=p.bone;
+    var legT=new Dictionary<string,Texture2D>();
+    foreach(var l in File.ReadAllLines(d+"/avatar.txt")){ var q=l.Split(' ');
+      if(q[0]=="tex"){ legT[q[1]]=Tex(d+"/"+q[2],false); if(flip&&q[1]=="body_rest") legT[q[1]]=Tex(d+"/"+q[2],true); }
+      if(q[0]!="item") continue; string b; if(!bone.TryGetValue(q[1],out b)) b=q[2]=="head"||q[2]=="face"?"Head":"Hips"; bool hd=b=="Head"||b=="LeftEye"||b=="RightEye"; float x=F(q[3]),y=F(q[4]),w=F(q[5]),h=F(q[6]);
+      // flip の組: 左右反転の置き方(flipX)と、支点が真ん中の絵でも同じになるか
+      var t=new GameObject(q[1]).transform; t.parent=hd?a.head:q[1]=="neck"?a.neck:a.body; var s=t.gameObject.AddComponent<SpriteRenderer>(); s.sharedMaterial=new Material(null); var pv=flip?new Vector2(w*.5f,h*.5f):new Vector2(0,h); s.flipX=flip;
+      s.sprite=new Sprite{name=q[1],texture=Tex(d+"/"+q[8],flip),rect=new Rect(0,0,w,h),textureRect=new Rect(0,0,w,h),pivot=pv,pixelsPerUnit=ppu}; s.sortingOrder=int.Parse(q[7]); var at=rig.ToLocal(new Vector2(x+pv.x,y+h-pv.y)); t.localPosition=t.parent.InverseTransformPoint(new Vector3(at.x,at.y,0)); a.sr[q[1]]=s; a.pos[q[1]]=t.localPosition; }
+    var js=new TextAsset{text=File.ReadAllText(d+"/legs.json")};
+    a.legs=a.root.AddComponent<LDRigLegs>(); a.legs.data=js; Texture2D tx; legT.TryGetValue("leg_L",out tx); a.legs.legL=tx; legT.TryGetValue("leg_R",out tx); a.legs.legR=tx; legT.TryGetValue("body_rest",out tx); a.legs.bodyRest=tx; a.legs.Build();
+    a.ns=a.root.AddComponent<LDRigNeckSpine>(); a.ns.rig=rig; a.ns.data=js; a.ns.Setup(); a.bp=a.body.localPosition; a.hp=a.head.localPosition; return a; }
+  static float F(string s)=>float.Parse(s,ci);
+  // OpenekoNeck・OpenekoSoftBody の網目の代わり: 等間隔の升目を、決まった式でずらした物
+  static void Soft(SpriteRenderer s,int g,bool extra){ var sp=s.sprite; int k=g+1; var v=new Vector3[k*(k+(extra?1:0))]; for(int i=0;i<v.Length;i++){ float x=((i%k)/(float)g*sp.rect.width-sp.pivot.x)/ppu,y=(Math.Min(i/k,g)/(float)g*sp.rect.height-sp.pivot.y)/ppu; v[i]=new Vector3(x+.03f+.01f*y,y-.02f+.02f*x,0); }
+    var c=new GameObject(s.name+"_soft"); c.transform.parent=s.transform; c.AddComponent<MeshFilter>().sharedMesh=new Mesh{vertices=v}; c.AddComponent<MeshRenderer>().sharedMaterial=new Material(null){mainTexture=sp.texture}; s.enabled=false; }
+  static void Dump(string name,Vector3[] v){ S(name); o.Write(v.Length); foreach(var q in v){ o.Write(q.x); o.Write(q.y); } }
+  static int Main(string[] arg){
+    var d=arg[0]; o=new BinaryWriter(File.Create(arg[1]));
+    foreach(var kind in new[]{"plain","soft","flip"}){ bool soft=kind=="soft";
+      var a=Build(d,kind=="flip"); var pcs=(System.Collections.IList)F(a.ns,"pieces"); var all=new List<object>(); foreach(var p in pcs) all.Add(p); var nk=F(a.ns,"neckPiece"); if(nk!=null) all.Add(nk);
+      if(soft){ Soft(a.sr["body"],48,false); if(a.sr.ContainsKey("neck")) Soft(a.sr["neck"],24,true); }
+      S(kind); o.Write(all.Count+a.legs.legs.Count);
+      foreach(var p in all){ var s=(SpriteRenderer)F(p,"sr"); var ch=(LDRigChain)F(p,"chain"); var x0=(float[])F(p,"x0"); var y0=(float[])F(p,"y0"); var tr=ch.DrawTris; S(s.name); o.Write(x0.Length); o.Write(tr.Length); foreach(var v in x0)o.Write(v); foreach(var v in y0)o.Write(v); foreach(var v in tr)o.Write(v); }
+      foreach(var L in a.legs.legs){ var m=L.mesh.GetComponent<MeshFilter>().sharedMesh; S(L.id); o.Write(m.vertices.Length); o.Write(m.triangles.Length); var b0=rig.ToLocal(new Vector2(0,0)); foreach(var v in m.vertices){ var q=L.mesh.transform.TransformPoint(v); o.Write((q.x-b0.x)*ppu); } foreach(var v in m.vertices){ var q=L.mesh.transform.TransformPoint(v); o.Write((b0.y-q.y)*ppu); } foreach(var v in m.triangles)o.Write(v); }
+      var body=a.sr["body"]; var osp=body.sprite; var bs=soft?body.transform.GetChild(0).GetComponent<MeshRenderer>():null; var otex=osp.texture;
+      Action<string> off=w=>{ Check(body.sprite==osp,w+": 体の絵が元に戻らない"); foreach(var p in all){ var s=(SpriteRenderer)F(p,"sr"); bool so=soft&&(s.name=="body"||s.name=="neck"); Check(s.enabled!=so&&!((MeshRenderer)F(p,"mr")).enabled,w+": "+s.name+" の元の絵が出ていない"); if(so) Check(s.transform.GetChild(0).GetComponent<MeshRenderer>().enabled,w+": "+s.name+" の網目が出ていない"); }
+        if(soft) Check(bs.sharedMaterial.mainTexture==otex,w+": 体の網目の絵が元に戻らない"); foreach(var L in a.legs.legs) Check(!L.mesh.GetComponent<MeshRenderer>().enabled,w+": 脚の網目が出たまま"); foreach(var k in a.sr) Check(k.Value.transform.localPosition.Equals(a.pos[k.Key]),w+": "+k.Key+" が動いたまま"); };
+      Up(a.legs); Up(a.ns); off("角度 0");
+      // 姿勢: 脚(左の股・膝・足首、右の…)、背骨・胸・首・頭、体全体の動き(度・x・y)、頭の元からの傾き
+      var P=new List<float[]>(); foreach(int s in new[]{0,1,-1}) foreach(int k in new[]{0,40,90,140,-60,-140}) P.Add(new float[]{s*20,k,-k/10f,-s*15,-k,10,0,0,0,0,0,0,0,0});
+      foreach(var q in new[]{new float[]{10,10,0,0},new float[]{-10,-10,0,0},new float[]{0,0,15,15},new float[]{0,0,-15,-15},new float[]{5,-3,9,-12},new float[]{-4,8,-6,3}}) foreach(int mv in new[]{0,1}) P.Add(new float[]{mv*12,30*mv,0,0,0,0,q[0],q[1],q[2],q[3],mv*4,mv*.13f,mv*-.07f,mv*-6});
+      P.Add(new float[]{0,0,0,0,0,0,0,0,0,0,5,.2f,.1f,8});
+      o.Write(P.Count);
+      foreach(var p in P){
+        a.body.localRotation=Quaternion.AngleAxis(-p[10],Vector3.forward); a.body.localPosition=a.bp+new Vector3(p[11],p[12],0); a.head.localPosition=a.hp; a.head.localRotation=Quaternion.AngleAxis(-p[13],Vector3.forward);
+        foreach(var L in a.legs.legs){ int k=L.id=="leg_L"?0:3; a.legs.SetTurn(L.bones[0],p[k],p[k+1],p[k+2]); }
+        a.ns.SetTurn(p[6],p[7],p[8],p[9]); for(int rep=0;rep<2;rep++){ Up(a.legs); foreach(var L in a.legs.legs) Up(L.mesh); Up(a.ns); }   // 2回動かしても重ならないか
+        foreach(var v in p)o.Write(v); foreach(var L in a.legs.legs){ o.Write(Deg(L.hip)); o.Write(Deg(L.knee)); o.Write(Deg(L.foot)); }
+        int shown=0; foreach(var x in all) if(((MeshRenderer)F(x,"mr")).enabled) shown++; if(a.legs.Showing) shown+=a.legs.legs.Count; o.Write(shown);
+        foreach(var x in all) if(((MeshRenderer)F(x,"mr")).enabled) Dump(((SpriteRenderer)F(x,"sr")).name,((Mesh)F(x,"mesh")).vertices);
+        if(a.legs.Showing) foreach(var L in a.legs.legs) Dump(L.id,L.mesh.GetComponent<MeshFilter>().sharedMesh.vertices);
+        if(a.legs.Showing) Check(body.sprite!=osp&&body.sprite.texture==a.legs.bodyRest&&(!soft||bs.sharedMaterial.mainTexture==a.legs.bodyRest),"体の絵が「脚を除いた体」に替わっていない");
+        // 頭の支点の中の2点(体の支点の中の位置で)
+        foreach(var q in new[]{new Vector3(0,0,0),new Vector3(1,2,0)}){ var g=a.body.InverseTransformPoint(a.head.TransformPoint(q)); o.Write(g.x); o.Write(g.y); }
+      }
+      // 切った時・角度を戻した時に、元の絵へ戻るか
+      a.body.localRotation=Quaternion.identity; a.body.localPosition=a.bp; a.head.localPosition=a.hp; a.head.localRotation=Quaternion.identity;
+      a.ns.SetTurn(8,8,8,8); foreach(var L in a.legs.legs) a.legs.SetTurn(L.bones[0],5,60,0); Up(a.legs); Up(a.ns); a.legs.useRig=a.ns.useRig=false; Up(a.legs); Up(a.ns); off("切った時"); Check(a.head.localPosition.Equals(a.hp)&&a.head.localRotation.Equals(Quaternion.identity),"切った時: 頭が動いたまま");
+      a.legs.useRig=a.ns.useRig=true; Up(a.legs); Up(a.ns); Check(all.Count==0||((MeshRenderer)F(all[0],"mr")).enabled,"入れ直しても曲がらない"); a.ns.SetTurn(0,0,0,0); foreach(var L in a.legs.legs) a.legs.SetTurn(L.bones[0],0,0,0); Up(a.legs); Up(a.ns); off("戻した時");
+      var pr=a.body; var r2=rig.ToLocal(new Vector2(0,0)); o.Write(a.bp.x); o.Write(a.bp.y); o.Write(a.hp.x+a.neck.localPosition.x); o.Write(a.hp.y+a.neck.localPosition.y);
+    }
+    o.Close(); if(bad==0) Console.WriteLine("   角度0・切った時・戻した時: 元の絵のまま(ずれ 0)  合格"); return bad==0?0:1; }
+  static float Deg(Transform t)=>-LDRigMeshTools.DeltaZ(Quaternion.identity,t.localRotation)*Mathf.Rad2Deg;
+}
+namespace Openeko { public class OpenekoNeck : MonoBehaviour { public float bendDeg, headDeg, topCutPx=5; public Vector2 shift; } }

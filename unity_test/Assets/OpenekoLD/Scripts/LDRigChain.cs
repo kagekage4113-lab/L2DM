@@ -101,10 +101,12 @@ public sealed class LDRigChain
                 bool c = js[j].IsChild(x[v], y[v]);
                 // その関節につながる骨の持ち物なら二等分線で分ける。もっと離れた骨の持ち物なら、二等分線で反対側に見えてもその骨の側にする
                 //   (曲がった姿勢で描かれた手足で、別の骨の所が関節の線の向こう側へ回り込んでいる時のため)
-                if (k > j + 1 && !c) forced[v * Count + j] = 1; else if (k < j && c) forced[v * Count + j] = -1;
+                //   しなりは絵のどこでもなめらかにつながる式なので、持ち主の骨では分けない(胴の横の腕などに段を作らない)
+                bool soft = settings[j].bend == LDRigBend.Arc;
+                if (soft) { } else if (k > j + 1 && !c) forced[v * Count + j] = 1; else if (k < j && c) forced[v * Count + j] = -1;
                 // もっと離れた骨の持ち物は、その関節の近くだけで伸び縮みさせ、離れるほど固く動かす(曲がって描かれた手足の先が、離れた関節の伸び縮みを受けないように)
                 float near = (settings[j].length * fit[j] + 1f) * half[j], dx = x[v] - px[j], dy = y[v] - py[j];
-                ease[v * Count + j] = k == j || k == j + 1 ? 1f : 1f - LDRigHinge.Smooth(LDRigHinge.Clamp01((float)Math.Sqrt(dx * dx + dy * dy) / near - 1f));
+                ease[v * Count + j] = soft || k == j || k == j + 1 ? 1f : 1f - LDRigHinge.Smooth(LDRigHinge.Clamp01((float)Math.Sqrt(dx * dx + dy * dy) / near - 1f));
                 if (forced[v * Count + j] > 0 || (forced[v * Count + j] == 0 && c)) Pieces[v] = j + 1;
             }
         }
@@ -142,18 +144,19 @@ public sealed class LDRigChain
             var s = settings[j]; float r = rot == null ? 0f : rot[j];
             js[j] = s.bend == LDRigBend.Arc
                 ? LDRigJoint.MakeArc(px[j], py[j], ux[j], uy[j], fx[j], fy[j], r, s.length * fit[j], half[j], Room(j))
-                : LDRigJoint.Make(px[j], py[j], ux[j], uy[j], fx[j], fy[j], r, s.round, s.squeeze, s.length * fit[j], half[j]);
+                : LDRigJoint.Make(px[j], py[j], ux[j], uy[j], fx[j], fy[j], r, s.round, s.squeeze, s.length * fit[j], half[j], s.full);
         }
     }
 
     // rot: 関節ごとの回転(親に比べた回転、ラジアン、画面の時計回りが正)。ox,oy: 動かした頂点。先の関節から順に動かす
-    public void Pose(float[] rot, float[] ox, float[] oy)
+    // onTop: true なら、ox,oy に入っている今の点(ほかの物が先に動かした後の点)の上に、この曲げを足す
+    public void Pose(float[] rot, float[] ox, float[] oy, bool onTop = false)
     {
         if (x0 == null) throw new InvalidOperationException("先に Bind してください");
         MakeJoints(rot);
         for (int v = 0; v < n; v++)
         {
-            float rx = x0[v], ry = y0[v], x = rx, y = ry;
+            float rx = x0[v], ry = y0[v], x = onTop ? ox[v] : rx, y = onTop ? oy[v] : ry;
             for (int j = Count - 1; j >= 0; j--)
             {
                 if (rot[j] == 0f) continue;   // 曲げていない関節は何も変えない(基準姿勢は絵のまま)
