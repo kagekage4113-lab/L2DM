@@ -47,6 +47,8 @@ public sealed class LDArmIK : MonoBehaviour
     [LDLabel("体の前へ出す時に上腕が一番短く見える割合", .2f, 1f)] public float depthMinScale = .5f;
     [Tooltip("手首が肩の支点より上(顔の高さ)に来た時、腕と手を描く順にこの数を足して、顔の部品(目・眉。描く順 170 まで)より前、横髪(178 から)より奥に描きます。0 で足しません。")]
     [LDLabel("顔の前に出す時に足す描く順", 0, 100)] public int faceFrontOrder = 48;
+    [Tooltip("オン: 手首が顔の高さに来た時、髪(名前が hair_ で始まる絵)より手前に描く。頬やあごに手を当てた時に、指先が横の髪の下に隠れないようにします。オフ: 上の「足す描く順」だけ(前の動き)。")]
+    [LDLabel("顔の前では髪より手前に描く")] public bool frontOfHair = true;
 
     [Header("動き")]
     [Tooltip("手首の回転を、前腕の向きに足す角度(度)。")]
@@ -77,7 +79,7 @@ public sealed class LDArmIK : MonoBehaviour
     float tu, tf;                // 上腕・前腕の回転(ラジアン、そろえた座標、基準姿勢から)
     float tk = 1f;               // 上腕の見かけの長さの割合(奥行き。1 で元の長さ)
     Vector3 restElbowPos;        // 肘の支点の元の位置(肩の支点の子の座標)
-    Renderer[] frontRenderers; int[] frontBase; bool inFront;
+    Renderer[] frontRenderers; int[] frontBase; bool inFront; int hairTop = int.MinValue;
     float handTurn;              // 手首の返し(ラジアン、そろえた座標。LDHandSwitch が決める)
     bool ready, dragging;
     Vector2 grabOffset;          // つかんだ所 - 手首(そろえた座標)
@@ -307,6 +309,10 @@ public sealed class LDArmIK : MonoBehaviour
         foreach (var r in wrist.GetComponentsInChildren<SpriteRenderer>(true)) if (!list.Contains(r)) list.Add(r);
         frontRenderers = list.ToArray(); frontBase = new int[frontRenderers.Length];
         for (int i = 0; i < frontRenderers.Length; i++) frontBase[i] = frontRenderers[i].sortingOrder;
+        // 髪(hair_ で始まる絵)のいちばん手前の描く順。自分の腕・手は数えない
+        hairTop = int.MinValue;
+        foreach (var r in FindObjectsOfType<SpriteRenderer>())
+            if (r != null && r.name != null && r.name.StartsWith("hair_") && !list.Contains(r)) hairTop = System.Math.Max(hairTop, r.sortingOrder);
         inFront = false;
     }
 
@@ -314,7 +320,13 @@ public sealed class LDArmIK : MonoBehaviour
     {
         if (on == inFront || frontRenderers == null) return;
         inFront = on;
-        for (int i = 0; i < frontRenderers.Length; i++) if (frontRenderers[i] != null) frontRenderers[i].sortingOrder = frontBase[i] + (on ? faceFrontOrder : 0);
+        int add = faceFrontOrder;
+        if (frontOfHair && hairTop != int.MinValue && frontBase.Length > 0)
+        {
+            int lo = int.MaxValue; foreach (var b in frontBase) lo = System.Math.Min(lo, b);
+            add = System.Math.Max(add, hairTop + 1 - lo);   // 腕と手の並びは保ったまま、いちばん奥の物も髪より手前へ
+        }
+        for (int i = 0; i < frontRenderers.Length; i++) if (frontRenderers[i] != null) frontRenderers[i].sortingOrder = frontBase[i] + (on ? add : 0);
     }
 
     /// <summary>手首の返し(ラジアン、そろえた座標で正が小指側)を決めて、すぐに支点へ反映する。</summary>

@@ -53,6 +53,8 @@ public sealed class LDRigPlayer : MonoBehaviour
     [LDLabel("網目の細かさ(px)", 3f, 32f)] public int step = 6;
     [Tooltip("腕が別の絵のキャラで、肩の付け根が動いた時に、体の絵の肩のまわりも一緒に動かす強さ。0 で動かしません。")]
     [LDLabel("肩のまわりが腕に付いてくる強さ", 0f, 1f)] public float shoulderFollow = 1f;
+    [Tooltip("腕を上げた絵(A03、rig.json の shoulderAbd= の絵)が無い腕を、外へ上げてよい上限(度)。これより上は、1枚の絵では肩の付け根が細く見えて体から離れるので止めます。腕を上げた絵がある腕は rig.json の上限まで。")]
+    [LDLabel("腕を上げた絵が無い時の上げる上限(度)", 30f, 100f)] public float armRaiseMaxNoSwap = 80f;
     [Tooltip("体の胸・肩の揺れ(OpenekoSoftBody)を、全身リグの網目にも足します。")]
     [LDLabel("胸と肩の揺れも足す")] public bool softMotion = true;
 
@@ -210,9 +212,10 @@ public sealed class LDRigPlayer : MonoBehaviour
         foreach (var b in r.bones)
         {
             var o = new LDRigSolverBone { name = b.name, parent = b.parent, hx = b.head.x, hy = b.head.y, tx = b.tail.x, ty = b.tail.y, rot = Range(b, "rot"), flex = Range(b, "flex"), twist = Range(b, "twist"), yaw = Range(b, "yaw"), pitch = Range(b, "pitch") };
-            Adjust(o); list.Add(o);
+            Adjust(o, r); list.Add(o);
             bones.Add(new LDRigBone { name = b.name, parent = b.parent, headX = (float)o.hx, headY = (float)o.hy, tailX = b.tail.x, tailY = b.tail.y, width = b.width, estimated = b.estimated, confidence = b.confidence, rotMin = o.rot != null ? (float)o.rot[0] : 0f, rotMax = o.rot != null ? (float)o.rot[1] : 0f, flip = b.flip });
         }
+        FaceRange(list);
         if (keepCovered) Cover(r, body, bodySr, list);
         // 骨を渡してから動かす(先に動かすと、解きが自分で rig.json を探す)
         try { sk = new LDRigSkeleton(bones); solver.Setup(list, r.width, r.height); solver.enabled = true; if (poses != null) poses.enabled = true; } catch (ArgumentException e) { return Fail(e.Message); }
@@ -232,6 +235,25 @@ public sealed class LDRigPlayer : MonoBehaviour
         return true;
     }
 
+    static bool HasRaiseSwap(LDRigAsset r, string upperArm)
+    {
+        foreach (var p in r.parts) if (Array.IndexOf(p.bones, upperArm) >= 0) foreach (var v in p.variants) if (v.key.IndexOf("shoulderAbd=", StringComparison.Ordinal) >= 0 || v.key.IndexOf("ShoulderAbd=", StringComparison.Ordinal) >= 0) return true;
+        return false;
+    }
+
+    // 向き別の絵で回す顔(LDFaceTurn)がある時は、頭の向きの可動域を、その絵で回せる所まで広げる(rig.json の値は、絵が入る前の 0 のことがある)
+    void FaceRange(List<LDRigSolverBone> list)
+    {
+        var ft = GetComponentInChildren<LDFaceTurn>(true); if (ft == null || !ft.enabled || ft.json == null) return;
+        Vector2 rx = ft.RangeX, ry = ft.RangeY;
+        foreach (var o in list)
+        {
+            if (o.name != "Head") continue;
+            if (rx.y - rx.x > 0f) o.yaw = new double[] { rx.x, rx.y };
+            if (ry.y - ry.x > 0f) o.pitch = new double[] { -ry.y, -ry.x };   // 解きの pitch は下が正、LDFaceTurn の angleY は上が正
+        }
+    }
+
     int imageW, imageH; float ppu = 100f;
     static string Side(int s) { return s == 0 ? "Left" : "Right"; }
     static double[] Range(LDRigDataBone b, string ch) { foreach (var q in b.ranges) if (q.channel == ch) return new double[] { q.min, q.max }; return null; }
@@ -239,7 +261,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     static bool ArmBone(string n) { return n.EndsWith("Arm", StringComparison.Ordinal) || n.EndsWith("Hand", StringComparison.Ordinal); }
 
     // 解きに渡す骨を、今ある素材に合わせる: 分かれた腕があれば支点をそれに合わせ、無い腕と、絵の無い脚は動かさない
-    void Adjust(LDRigSolverBone b)
+    void Adjust(LDRigSolverBone b, LDRigAsset r)
     {
         for (int s = 0; s < 2; s++)
         {
@@ -252,6 +274,8 @@ public sealed class LDRigPlayer : MonoBehaviour
                 Px(t, out b.hx, out b.hy);
                 // 描かれた肘の反り: 今の腕(LDArmIK)が許している所までは反らせておく
                 if (b.name.EndsWith("LowerArm", StringComparison.Ordinal) && b.rot != null && b.rot[0] != b.rot[1]) b.rot = new[] { Math.Min(b.rot[0], -a.ik.extensionMaxDegrees), b.rot[1] };
+                // 腕を上げた絵が無い腕は、肩の付け根が細く見えない所まで
+                if (b.name.EndsWith("UpperArm", StringComparison.Ordinal) && b.rot != null && b.rot[1] > armRaiseMaxNoSwap && !HasRaiseSwap(r, b.name)) b.rot = new[] { b.rot[0], Math.Max(b.rot[0], (double)armRaiseMaxNoSwap) };
             }
             else if (!legFree[s] && (b.name.EndsWith("Leg", StringComparison.Ordinal) || b.name.EndsWith("Foot", StringComparison.Ordinal))) { b.rot = new double[] { 0, 0 }; b.flex = null; }
         }
