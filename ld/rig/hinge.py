@@ -5,6 +5,7 @@ import numpy as np
 from .bones import ARC, HINGE, BendSetting, kind
 
 MIN_SQUEEZE, ROUND_IN, ARC_EPS, ARC_TIGHT, SHARE = .35, math.radians(20), 1e-4, 1.1, .95
+FULL_FROM, FULL_TO, FULL_LEN = math.radians(10), math.radians(130), 3.   # 深く曲げた時の肉: ふくらみ始める曲げ、全部ふくらむ曲げ、関節から片側へ消えるまでの長さ(太さの半分の倍)
 ROOT_INWARD = math.radians(40)   # 腕・脚の付け根で体へつながる向き: 骨の反対の向きから体の中心の側へ
 
 
@@ -40,6 +41,8 @@ class Joint:
         self.th2 = abs(math.pi - a) / 2
         self.R = max(setting.round, 0.) * smooth(min(abs(a - a0) / ROUND_IN, 1.))
         self.T = self.R * math.tan(self.th2)
+        self.half = half
+        self.fat = max(setting.full, 0.) * smooth(min(max((abs(a - a0) - FULL_FROM) / (FULL_TO - FULL_FROM), 0.), 1.))
         if setting.bend == ARC:
             b = min(max(abs(self.b0), abs(self.b1)), math.radians(150))
             need = math.tan(b / 2) * half
@@ -61,6 +64,9 @@ class Joint:
 
     def _butt(self, al, sd):
         r, d = sd / self.s0, al + sd * self.c0 / self.s0
+        if self.fat > 0:   # 深く曲げた時の肉: 外側へふくらませる(関節から離れるほど消える)
+            sd = np.where((sd > 0) == self.convex, sd * (1 + self.fat * (1 - smooth(np.clip(d / (FULL_LEN * self.half), 0, 1)))), sd)
+            r = sd / self.s0
         Dx, Dy = r * (-self.g * self.c1 + self.c0), r * (self.g * self.s1 - self.s0)
         cap = self.squeeze * np.abs(sd)
         over = (Dx > 0) & (Dx > cap)

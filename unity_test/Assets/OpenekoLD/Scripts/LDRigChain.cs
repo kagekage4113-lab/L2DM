@@ -142,7 +142,7 @@ public sealed class LDRigChain
             var s = settings[j]; float r = rot == null ? 0f : rot[j];
             js[j] = s.bend == LDRigBend.Arc
                 ? LDRigJoint.MakeArc(px[j], py[j], ux[j], uy[j], fx[j], fy[j], r, s.length * fit[j], half[j], Room(j))
-                : LDRigJoint.Make(px[j], py[j], ux[j], uy[j], fx[j], fy[j], r, s.round, s.squeeze, s.length * fit[j], half[j]);
+                : LDRigJoint.Make(px[j], py[j], ux[j], uy[j], fx[j], fy[j], r, s.round, s.squeeze, s.length * fit[j], half[j], s.full);
         }
     }
 

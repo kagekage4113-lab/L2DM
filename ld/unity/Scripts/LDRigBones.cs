@@ -26,7 +26,8 @@ public struct LDRigBendSetting
     public float squeeze;     // 突き合わせ: 内側の押しつぶし
     public float length;      // 突き合わせ: 片側の伸び縮みする長さ。しなり: 円弧にする長さ(支点をはさんだ全体)
     public bool childOnTop;   // 重なった時に、先の側を手前に描く
-    public LDRigBendSetting(LDRigBend bend, float round, float squeeze, float length, bool childOnTop) { this.bend = bend; this.round = round; this.squeeze = squeeze; this.length = length; this.childOnTop = childOnTop; }
+    public float full;        // 突き合わせ: 深く曲げた時に外側の肉をふくらませる量(太さの半分の倍。0 で無し)
+    public LDRigBendSetting(LDRigBend bend, float round, float squeeze, float length, bool childOnTop, float full = 0f) { this.bend = bend; this.round = round; this.squeeze = squeeze; this.length = length; this.childOnTop = childOnTop; this.full = full; }
 }
 
 // 骨の種類ごとの標準(左右で共通)
@@ -42,8 +43,8 @@ public sealed class LDRigBoneKind
 
 public static class LDRigBones
 {
-    static LDRigBoneKind K(string name, string parent, bool paired, float r0, float r1, float f0, float f1, int outward, LDRigBend b, float round, float squeeze, float len, bool top)
-        => new LDRigBoneKind { name = name, parent = parent, paired = paired, rotMin = r0, rotMax = r1, flexMin = f0, flexMax = f1, outward = outward, bend = new LDRigBendSetting(b, round, squeeze, len, top) };
+    static LDRigBoneKind K(string name, string parent, bool paired, float r0, float r1, float f0, float f1, int outward, LDRigBend b, float round, float squeeze, float len, bool top, float full = 0f)
+        => new LDRigBoneKind { name = name, parent = parent, paired = paired, rotMin = r0, rotMax = r1, flexMin = f0, flexMax = f1, outward = outward, bend = new LDRigBendSetting(b, round, squeeze, len, top, full) };
 
     // 親が先に来る順。背骨の ±20 度は Spine と Chest で、首の ±30 度は Neck と Head で半分ずつ受け持つ
     public static readonly LDRigBoneKind[] Kinds =
@@ -60,7 +61,7 @@ public static class LDRigBones
         K("LowerArm",   "UpperArm",   true,   -5f, 135f,   0f,   0f, -1, LDRigBend.Hinge, .5f, 1f, 3f, true),
         K("Hand",       "LowerArm",   true,  -35f,  20f,   0f,   0f, -1, LDRigBend.Hinge, 0f,  1f, 1f, true),
         K("UpperLeg",   "Hips",       true,  -15f,  45f,   0f,  90f,  1, LDRigBend.Hinge, 1f,  1f, 2f, true),
-        K("LowerLeg",   "UpperLeg",   true,    0f, 140f,   0f, 130f,  1, LDRigBend.Hinge, 1.2f, 1f, 3f, false),
+        K("LowerLeg",   "UpperLeg",   true,    0f, 140f,   0f, 130f,  1, LDRigBend.Hinge, 1.2f, 1f, 3f, false, .5f),
         K("Foot",       "LowerLeg",   true,  -20f,  20f, -30f,  30f,  1, LDRigBend.Hinge, .5f, 1f, 1f, true),
         K("Toes",       "Foot",       true,    0f,   0f,   0f,   0f,  1, LDRigBend.Hinge, 0f,  1f, 1f, true),
     };

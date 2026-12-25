@@ -6,7 +6,7 @@ using System; using System.IO; using System.Globalization; using System.Text; us
 class RigCoreRun { static readonly CultureInfo ci=CultureInfo.InvariantCulture;
   static int Main(string[] a){
     if(a[0]=="table"){ foreach(var nm in LDRigBones.AllNames()){ var k=LDRigBones.Kind(nm); var s=k.bend;
-        Console.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11}",nm,LDRigBones.Parent(nm)??"-",k.rotMin,k.rotMax,k.flexMin,k.flexMax,k.outward,(int)s.bend,s.round,s.squeeze,s.length,s.childOnTop?1:0)); } return 0; }
+        Console.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11} {12}",nm,LDRigBones.Parent(nm)??"-",k.rotMin,k.rotMax,k.flexMin,k.flexMax,k.outward,(int)s.bend,s.round,s.squeeze,s.length,s.childOnTop?1:0,s.full)); } return 0; }
     var rr=File.ReadAllBytes(a[0]); int nl=Array.IndexOf(rr,(byte)'\n'); var hd=Encoding.ASCII.GetString(rr,0,nl).Split(' ');
     int w=int.Parse(hd[0]),h=int.Parse(hd[1]); float tx=float.Parse(hd[2],ci),ty=float.Parse(hd[3],ci);
     var tex=new byte[w*h*4]; Array.Copy(rr,nl+1,tex,0,w*h*4); var al=new byte[w*h]; for(int i=0;i<w*h;i++) al[i]=tex[4*i+3];

@@ -19,6 +19,7 @@ class BendSetting:
     squeeze: float = 1.
     length: float = 2.
     child_on_top: bool = True
+    full: float = 0.   # 突き合わせ: 深く曲げた時に外側の肉をふくらませる量(太さの半分の倍。0 で無し)
 
 
 @dataclass(frozen=True)
@@ -32,8 +33,8 @@ class Kind:
     bend: BendSetting
 
 
-def _k(name, parent, paired, r0, r1, f0, f1, outward, b, rnd, sq, ln, top):
-    return Kind(name, parent, paired, (r0, r1), (f0, f1), outward, BendSetting(b, rnd, sq, ln, top))
+def _k(name, parent, paired, r0, r1, f0, f1, outward, b, rnd, sq, ln, top, full=0.):
+    return Kind(name, parent, paired, (r0, r1), (f0, f1), outward, BendSetting(b, rnd, sq, ln, top, full))
 
 
 # 親が先に来る順。背骨の ±20 度は Spine と Chest で、首の ±30 度は Neck と Head で半分ずつ受け持つ
@@ -50,7 +51,7 @@ KINDS = [
     _k('LowerArm', 'UpperArm', True, -5, 135, 0, 0, -1, HINGE, .5, 1, 3, True),
     _k('Hand', 'LowerArm', True, -35, 20, 0, 0, -1, HINGE, 0, 1, 1, True),
     _k('UpperLeg', 'Hips', True, -15, 45, 0, 90, 1, HINGE, 1, 1, 2, True),
-    _k('LowerLeg', 'UpperLeg', True, 0, 140, 0, 130, 1, HINGE, 1.2, 1, 3, False),
+    _k('LowerLeg', 'UpperLeg', True, 0, 140, 0, 130, 1, HINGE, 1.2, 1, 3, False, .5),
     _k('Foot', 'LowerLeg', True, -20, 20, -30, 30, 1, HINGE, .5, 1, 1, True),
     _k('Toes', 'Foot', True, 0, 0, 0, 0, 1, HINGE, 0, 1, 1, True),
 ]
