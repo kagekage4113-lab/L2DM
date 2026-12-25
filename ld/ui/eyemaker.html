@@ -3,45 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LD — 目のキャラメイク</title>
+<title>LD — キャラメイク</title>
 <link rel="stylesheet" href="/eyemaker/style.css">
 </head>
 <body>
 <header>
-  <h1>目のキャラメイク</h1>
+  <h1>キャラメイク</h1>
   <select id="char" aria-label="キャラ"></select>
-  <div class="seg" id="link" role="group" aria-label="どちらの目を変えるか">
-    <button data-v="both">左右いっしょ</button><button data-v="L">画面左の目</button><button data-v="R">画面右の目</button>
+  <div class="seg" id="link" role="group" aria-label="左右のどちらを変えるか">
+    <button data-v="both">左右いっしょ</button><button data-v="L">画面左だけ</button><button data-v="R">画面右だけ</button>
   </div>
   <span class="grow"></span>
   <button id="undo" title="Ctrl+Z">元に戻す</button><button id="redo" title="Ctrl+Y">やり直す</button>
-  <button id="save" class="main">この目を書き出す</button>
+  <button id="save" class="main">書き出す</button>
   <a id="home" href="/">← 元の画面へ</a>
 </header>
 <div class="app">
   <nav id="cats" aria-label="変える所"></nav>
+  <aside id="panel"></aside>
   <section class="center">
     <div class="bar">
-      <div class="seg" id="view" role="group" aria-label="見る大きさ"><button data-v="face">顔</button><button data-v="eyes">両目</button><button data-v="one">片目</button></div>
+      <div class="seg" id="view" role="group" aria-label="見る大きさ"><button data-v="body">全身</button><button data-v="face">顔</button><button data-v="eyes">両目</button><button data-v="one">片目</button><button data-v="mouth">口</button></div>
       <div class="seg" id="hair" role="group" aria-label="前髪"><button data-v="1">前髪あり</button><button data-v="0.25">うすく</button><button data-v="0">なし</button></div>
       <div class="seg" id="light" role="group" aria-label="光"><button data-v="day">昼</button><button data-v="dusk">夕方</button><button data-v="night">夜</button></div>
       <span class="grow"></span>
-      <button id="compare" title="押している間だけ、作る前の目を見せます">押して見比べる</button>
+      <button id="compare" title="押している間だけ、作る前を見せます">押して見比べる</button>
     </div>
     <div class="stage" id="stage"><canvas id="cv"></canvas><div id="msg" class="msg" hidden></div></div>
     <div class="bar motion">
       <label class="chk"><input type="checkbox" id="blink" checked> まばたき</label>
       <label class="chk"><input type="checkbox" id="follow"> 視線がマウスを追う</label>
       <label class="lid">まぶた <input type="range" id="lid" min="0" max="100" value="0" aria-label="まぶたを閉じる"></label>
+      <label class="chk"><input type="checkbox" id="talk"> 口パク</label>
     </div>
-    <div class="chips" id="expr" role="group" aria-label="表情"></div>
+    <div class="line"><span>表情</span><div class="chips" id="expr" role="group" aria-label="表情"></div></div>
+    <div class="line"><span>口</span><div class="chips" id="mouths" role="group" aria-label="口の形"></div></div>
     <div class="three" id="three">
       <figure><canvas id="c0"></canvas><figcaption>元絵</figcaption></figure>
       <figure><canvas id="c1"></canvas><figcaption>作る前<b id="r1"></b></figcaption></figure>
       <figure><canvas id="c2"></canvas><figcaption>今<b id="r2"></b></figcaption></figure>
     </div>
   </section>
-  <aside id="panel"></aside>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <dialog id="dlg"></dialog>

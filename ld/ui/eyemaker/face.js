@@ -71,5 +71,10 @@ F.gaze = (pair, loss) => {
 // まばたき(LDFace と同じ速さ: 閉じる .08 秒・開く .12 秒)
 F.blink = t => { const c = .08, o = .12; if (t < 0 || t > c + o) return 0; const v = t < c ? t / c : 1 - sat((t - c) / o); return v * v * (3 - 2 * v); };
 F.sideState = (x, s, blink) => { let lid = cl(s === 'L' ? x.lid : x.rlid, -.3, 1); lid += (blink || 0) * (1 - lid); return { lid, smile: s === 'L' ? x.smile : x.rsmile, raise: x.raise, gx: x.gx, gy: x.gy, iris: x.iris, squeeze: x.squeeze, calm: x.calm }; };
+// 眉(LDFace の WriteBrowCurve とシェーダーの _Mode 5 と同じ: 列ごとに上下へずらす)。b: core.js の renderBrow の結果。q: [高さ, 内側, 曲がり]
+F.browShift = (b, x, q) => { const s = sat((x - b.inner) / ((b.outer - b.inner) || 1)); return -(q[0] + q[1] * (1 - s) + q[2] * 4 * s * (1 - s)); };
+F.drawBrow = (b, q, S) => { const w = Math.round(b.w * S), h = Math.round(b.h * S), D = new Float32Array(w * h * 4), t = [0, 0, 0, 0]; for (let X = 0; X < w; X++) { const px = (X + .5) / S, x = cl(px - .5, 0, b.w - 1), a = Math.floor(x), f = x - a, dy = F.browShift(b, a, q) * (1 - f) + F.browShift(b, Math.min(b.w - 1, a + 1), q) * f; for (let Y = 0; Y < h; Y++) { const sy = (Y + .5) / S - dy; if (sy < 0 || sy > b.h) continue; root.EM.sample(b.im, px, sy, t); const o = (Y * w + X) * 4; D[o] = t[0]; D[o + 1] = t[1]; D[o + 2] = t[2]; D[o + 3] = t[3]; } } return { w, h, d: D }; };
+// 話していない時の口(LDFace.Rest と同じ割り当て)
+F.REST = { '笑い': 'smile', 'にこり': 'smile', 'ウィンク': 'smile', '困り': 'frown', '怒り': 'flat', 'ジト目': 'flat', '驚き': 'o' };
 root.FACE = F; if (typeof module !== 'undefined' && module.exports) module.exports = F;
 })(typeof window !== 'undefined' ? window : globalThis);

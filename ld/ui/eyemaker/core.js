@@ -1,4 +1,4 @@
-// 目のキャラメイク: 絵を描く計算(画面の部品は使わない。node でも動く)
+// キャラメイク: 絵を描く計算(画面の部品は使わない。node でも動く)。前半が目、後ろが眉・口・色
 //
 // 入力: 元の目の部品(白目・黒目・下まつ毛・二重・上まつ毛)と、上下のまぶたの線(up / lo)
 // 出力: 同じ枠の、新しい部品と線。LDFace(Unity) がそのまま読める形
@@ -25,8 +25,12 @@ EM.side = () => ({
   lower: { type: 'own', amount: 100, thick: 100, from: 45, tufts: 0, tuftLen: 35, bag: 0 },
   crease: { type: 'own', y: 0, thick: 100, amount: 100, from: 10, to: 92 },
   close: { type: 'own', depth: 42, arc: 30 },
+  brow: { tpl: 'own', thick: 100, len: 100, angle: 0, arch: 0, inY: 0, outY: 0, inW: 100, outW: 100, x: 0, y: 0, amount: 100, color: null },
 });
-EM.design = () => ({ format: 'ld-eyemaker-design', v: 1, link: true, hlMirror: false, L: EM.side(), R: EM.side() });
+EM.mouth = () => ({ size: 100, w: 100, h: 100, open: 100, x: 0, y: 0, corner: 0, upper: 0, lower: 0, lipColor: null, lipAmount: 80, fang: 'none', fangSize: 50, fangRest: true, line: 100, lineColor: null, inColor: null });
+EM.color = () => ({ hair: null, ears: false, brow: true, skin: null, cloth: {} });   // cloth: {もとの色: 替える色}
+EM.EYES = ['shape', 'white', 'iris', 'hl', 'lash', 'lower', 'crease', 'close'];        // 目に関わるまとまり(眉は別)
+EM.design = () => ({ format: 'ld-eyemaker-design', v: 2, link: true, hlMirror: false, L: EM.side(), R: EM.side(), mouth: EM.mouth(), color: EM.color() });
 EM.clone = o => JSON.parse(JSON.stringify(o));
 // 古い保存や、足りない項目のあるレシピを、今の形にそろえる(知らない項目は捨てる)
 EM.normalize = d => {
@@ -37,13 +41,14 @@ EM.normalize = d => {
       if (Array.isArray(a[k])) a[k] = (Array.isArray(v) ? v : []).slice(0, 5).map(h => ({ shape: String(h.shape || 'circle'), x: +h.x || 0, y: +h.y || 0,
         size: isFinite(h.size) ? clamp(+h.size, 2, 100) : 24, alpha: isFinite(h.alpha) ? clamp(+h.alpha, 0, 100) : 100, color: isColor(h.color) ? h.color : '#ffffff' }));
       else if (a[k] && typeof a[k] === 'object') fill(a[k], v);
-      else if (/^col[AB]$|[cC]olor$/.test(k)) a[k] = isColor(v) ? v : a[k];
+      else if (/^col[AB]$|[cC]olor$|^hair$|^skin$/.test(k)) a[k] = isColor(v) ? v : a[k];
       else if (typeof a[k] === 'number') a[k] = isFinite(v) ? +v : a[k];
       else if (typeof a[k] === 'boolean') a[k] = !!v;
       else if (typeof v === 'string' && v.length < 24) a[k] = v;
     }
   };
-  fill(out, { link: d.link, hlMirror: d.hlMirror, L: d.L, R: d.R }); if (d.link === undefined) out.link = true;
+  fill(out, { link: d.link, hlMirror: d.hlMirror, L: d.L, R: d.R, mouth: d.mouth, color: d.color }); if (d.link === undefined) out.link = true;
+  const cl = d.color && d.color.cloth; if (cl && typeof cl === 'object') for (const k of Object.keys(cl).slice(0, 12)) if (isColor(k) && isColor(cl[k])) out.color.cloth[k] = cl[k];
   if (!d.R && d.L) out.R = EM.clone(out.L);
   return out;
 };
@@ -406,5 +411,157 @@ EM.renderPair = (bases, design) => {
   }
   return o;
 };
+// ============================================================ 眉
+// 眉は「まん中の線」と「太さ」に分けて持つ。もとの絵は列ごとに動かし、描く眉は線と太さから塗る。長さは眉の長さに対する割合
+EM.BROWS = {
+  own:     { label: 'もとの眉' },
+  natural: { label: '自然',     t: 1.05, tip: .18, head: .75 },
+  thin:    { label: '細め',     t: .62,  tip: .3,  head: .7 },
+  bold:    { label: '太め',     t: 1.75, tip: .22, head: .95 },
+  flat:    { label: 'まっすぐ', t: 1.35, tip: .45, head: .95, slope: 0,    arch: .03 },
+  arch:    { label: 'アーチ',   t: 1.0,  tip: .15, head: .7,  slope: .02,  arch: .17 },
+  up:      { label: 'きりっと', t: 1.25, tip: .12, head: .85, slope: .2,   arch: .07 },
+  down:    { label: '困り眉',   t: 1.15, tip: .25, head: .85, slope: -.24, arch: .06 },
+  dot:     { label: 'まろ眉',   t: 1,    tip: 1,   head: 1,   slope: .04,  arch: .02, len: .34, abs: .15 },
+};
+// b: {name,x,y,w,h,inner,outer,im}
+EM.prepareBrow = b => {
+  const im = b.im, W = im.w, H = im.h, d = b.outer >= b.inner ? 1 : -1, a = Math.min(b.inner, b.outer), z = Math.max(b.inner, b.outer), U = Math.max(6, z - a + 1), c = new Float32Array(W).fill(NaN), th = [];
+  for (let x = a; x <= z; x++) { let s = 0, m = 0; for (let y = 0; y < H; y++) { const v = im.d[(y * W + x) * 4 + 3]; s += v; m += v * (y + .5); } if (s > .4) { c[x] = m / s; th.push(s); } }
+  let l = NaN; for (let x = 0; x < W; x++) { if (isNaN(c[x])) c[x] = l; else l = c[x]; } l = NaN; for (let x = W - 1; x >= 0; x--) { if (isNaN(c[x])) c[x] = l; else l = c[x]; }
+  if (isNaN(c[a])) return null; const line = gauss(c, Math.max(1, .07 * U)), px = []; for (let p = 0; p < W * H; p++) { const A = im.d[p * 4 + 3]; if (A > .7) px.push([im.d[p * 4] / A, im.d[p * 4 + 1] / A, im.d[p * 4 + 2] / A]); }
+  const g = EM.measureTone(px.length > 8 ? px : [[.25, .18, .16]]);
+  return { name: b.name, x: b.x, y: b.y, w: W, h: H, inner: b.inner, outer: b.outer, dir: d, im, U, line, mid: at(line, (a + z) / 2), thick: Math.max(1.2, median(th)), tone: g };
+};
+// 太くする時は、線に沿って少しならす(元の絵の画素の段が、引き伸ばされてぎざぎざに見えるのを防ぐ)
+const ONE = [[0, 1]], ALONG = [[-2, .12], [-1, .23], [0, .3], [1, .23], [2, .12]];
+EM.renderBrow = (B, p, follow) => {
+  const c0 = p.color ? lab(EM.hex(p.color)) : follow ? EM.browFollow(B, follow) : null, z = EM.side().brow, still = Object.keys(z).every(k => k === 'color' || k === 'tpl' ? true : p[k] === z[k]) && p.tpl === 'own';
+  let out; if (still) out = { x: B.x, y: B.y, w: B.w, h: B.h, im: { w: B.w, h: B.h, d: Float32Array.from(B.im.d) }, inner: B.inner, outer: B.outer, ends: [B.inner, B.outer] };
+  else {
+    const T = EM.BROWS[p.tpl] || EM.BROWS.own, U = B.U, mx = Math.ceil(.45 * U) + 6, my = Math.ceil(.55 * U) + 10, W = B.w + 2 * mx, H = B.h + 2 * my, im = image(W, H), len = p.len / 100 * (T.len || 1), d = B.dir, cx = (B.inner + B.outer) / 2 + .5, X0 = cx + mx + d * p.x * .003 * U, sy = my - p.y * .003 * U, drawn = p.tpl !== 'own', tl = Math.sin(p.angle * .35 * Math.PI / 180);
+    const src = k => T.slope === undefined ? at(B.line, cx - .5 + d * (k - .5) * U) : B.mid - T.slope * (k - .5) * U - T.arch * (4 * k * (1 - k) - .55) * U;
+    const cy = k => { const q = clamp(k, -.1, 1.1); return src(q) + sy - tl * (q - .5) * U * len - (p.inY * (1 - q) * (1 - q) + p.outY * q * q) * .0035 * U - p.arch * .0032 * U * (4 * q * (1 - q) - .5); };
+    const least = drawn ? 0 : Math.min(1, .95 / B.thick), tk = k => Math.max(least, p.thick / 100 * lerp(p.inW / 100, p.outW / 100, clamp(k, 0, 1)));   // 細くしても、途切れない太さは残す
+    if (drawn) {
+      const n = 48, a = [], b = [], M = new Float32Array(W * H), t0 = T.abs ? T.abs * U : T.t * Math.max(B.thick, .055 * U), x = k => X0 + d * (k - .5) * U * len;
+      for (let i = 0; i <= n; i++) { const k = i / n, e = T.tip === 1 ? Math.sqrt(Math.max(0, 1 - (2 * k - 1) ** 2)) : Math.min(1, lerp(T.head, 1, smooth(0, .3, k))) * lerp(1, T.tip, smooth(.35, 1, k)) * Math.pow(smooth(-.02, .06, k), .5) * Math.pow(smooth(1.01, .93, k), .5), w = Math.max(k < .04 || k > .96 ? .2 : .9, t0 * tk(k) * e) / 2; a.push([x(k), cy(k) - w]); b.unshift([x(k), cy(k) + w]); }
+      fillPoly(M, W, H, a.concat(b), p.amount / 100); paint(im, M, rgb(B.tone.main));
+    } else {
+      const t = [0, 0, 0, 0], S = len < .85 || p.thick * Math.min(p.inW, p.outW) < 8500 ? 3 : 1, am = p.amount / 100;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const X = x + (i + .5) / S, k = .5 + d * (X - X0) / (U * len), sx = cx + d * (k - .5) * U; if (sx < -1 || sx > B.w + 1) continue; const T = Math.max(.05, tk(k)), Q = (y + (j + .5) / S - cy(k)) / T, o = (y * W + x) * 4, G = T > 1.12 ? ALONG : ONE; if (Math.abs(Q) > B.h) continue; for (const [h, g] of G) { sample(B.im, sx + h, at(B.line, sx + h - .5) + Q, t); for (let c = 0; c < 4; c++) im.d[o + c] += t[c] * am * g / (S * S); } }
+    }
+    let a = -1, b = -1; for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (im.d[(y * W + x) * 4 + 3] > .3 * Math.min(1, p.amount / 100)) { if (a < 0) a = x; b = x; break; }
+    if (a < 0) { a = Math.round(X0 - 3); b = a + 6; } out = { x: B.x - mx, y: B.y - my, w: W, h: H, im, ends: d > 0 ? [a, b] : [b, a] };
+    const m = (a + b) / 2, half = Math.max((b - a) / 2, .4 * U); out.inner = Math.round(m - d * half); out.outer = Math.round(m + d * half);   // 短い眉は、動きの基準の幅だけ広く持つ(動かした時に急に傾かないように)
+  }
+  if (c0) toneImage(out.im, B.tone, c0); return Object.assign(out, { name: B.name, dir: B.dir, still: still && !c0 });
+};
+// 髪の色に合わせた眉の色: 色みは髪、明るさは髪が変わった分の半分だけ動かす
+EM.browFollow = (B, f) => { const b = B.tone.main; return [clamp(b[0] + .55 * (f.to[0] - f.from[0]), .22, .82), f.to[1] * .85, f.to[2] * .85]; };
+
+// ============================================================ 口
+// 口の絵 13 種を、同じ中心・同じつまみでまとめて変える。「う」は形を変えず、大きさ・位置・色だけを合わせる
+EM.MOUTHS = [['closed', '閉じ'], ['smile', '微笑み'], ['joy', '笑い'], ['a', 'あ'], ['i', 'い'], ['u', 'う'], ['e', 'え'], ['o', 'お'], ['flat', 'むっ'], ['frown', 'への字'], ['omega', 'ω'], ['chevron', 'へ'], ['smirk', 'にやり']];
+const OPEN = { a: 1, i: 1, u: 1, e: 1, o: 1, joy: 1 }, FANG_LINE = { closed: 1, smile: 1, omega: 1, smirk: 1 }; EM.OPEN = OPEN;
+EM.prepareMouth = (m, skin) => {                          // m: {x,y,w,h,layers:{closed:絵,...}}
+  const L = m.layers, box = {}, W = m.w, H = m.h, info = {}; for (const k in L) { const b = alphaBox(L[k], .3); if (b) box[k] = b; } if (!box.closed) return null;
+  const c = box.closed, a = box.a || c, cx = (c[0] + c[2] + 1) / 2, cy = (c[1] + c[3] + 1) / 2, U = Math.max(c[2] - c[0] + 1, .8 * (a[2] - a[0] + 1), 8), px = f => { const o = []; for (const k in L) for (let p = 0; p < W * H; p++) { const A = L[k].d[p * 4 + 3]; if (A < .9) continue; const v = [L[k].d[p * 4] / A, L[k].d[p * 4 + 1] / A, L[k].d[p * 4 + 2] / A]; if (f(k, lab(v))) o.push(v); } return o; };
+  for (const k in box) { const b = box[k], cen = new Float32Array(W).fill(NaN); for (let x = 0; x < W; x++) { let s = 0, q = 0; for (let y = 0; y < H; y++) { const v = L[k].d[(y * W + x) * 4 + 3]; s += v; q += v * (y + .5); } if (s > .2) cen[x] = q / s; }
+    let l = NaN; for (let x = 0; x < W; x++) { if (isNaN(cen[x])) cen[x] = l; else l = cen[x]; } l = NaN; for (let x = W - 1; x >= 0; x--) { if (isNaN(cen[x])) cen[x] = l; else l = cen[x]; } info[k] = { b, cx: (b[0] + b[2] + 1) / 2, hw: (b[2] - b[0] + 1) / 2, top: b[1], cen: gauss(cen, .8) }; }
+  const lp = px((k, q) => !OPEN[k]), rd = px((k, q) => OPEN[k] && Math.hypot(q[1], q[2]) > .07 && q[0] > .3), wt = px((k, q) => OPEN[k] && q[0] > .9 && Math.hypot(q[1], q[2]) < .04), md = a => [0, 1, 2].map(i => median(a.map(v => v[i])));
+  return { x: m.x, y: m.y, w: W, h: H, layers: L, info, cx, cy, U, skin: skin || [.99, .88, .8], line: lp.length ? md(lp) : [.35, .22, .18], red: rd.length > 20 ? EM.measureTone(rd) : null, tooth: wt.length > 5 ? md(wt) : [1, 1, 1] };
+};
+EM.lipColor = (M, skin) => { const s = skin ? skin.t : lab(M.skin); return rgb([s[0] - .17, s[1] + .085, s[2] + .012]); };
+EM.sameMouth = p => { const z = EM.mouth(); return Object.keys(z).every(k => ['lipColor', 'lipAmount', 'fangSize', 'fangRest'].includes(k) || p[k] === z[k]); };
+// 出力の枠: 13 種で同じ。絵の外へは出さない側(書き出し)で切る
+const mouthPad = M => Math.ceil(.62 * M.U) + 8;
+EM.renderMouth = (M, p, k, skin) => {                     // skin: 肌の色を変えた時の {g, t}。細い線は、新しい肌の上で見えるように一緒に変える
+  const I = M.info[k]; if (!I) return null; if (EM.sameMouth(p) && !skin) return { x: M.x, y: M.y, w: M.w, h: M.h, im: { w: M.w, h: M.h, d: Float32Array.from(M.layers[k].d) } };
+  const pad = mouthPad(M), W = M.w + 2 * pad, H = M.h + 2 * pad, im = image(W, H), S0 = p.size / 100, u = k === 'u', op = OPEN[k], sx = S0 * (u ? 1 : p.w / 100), sy = S0 * (u ? 1 : p.h / 100), kO = op && !u ? p.open / 100 : 1, U = M.U, X0 = M.cx + pad + p.x * .003 * U, Y0 = M.cy + pad - p.y * .003 * U;
+  const A = u ? 0 : p.corner / 100 * .17 * U * (op ? .75 : 1) * S0, hw = I.hw * sx, ic = I.cx - M.cx, bend = X => { const v = (X - X0 - ic * sx) / hw; return -A * (Math.min(v * v, 1.35) - .3); }, tl = !op ? p.line / 100 : 1, ty = I.top - M.cy, SS = Math.min(sx, sy * kO, 1) < .85 || tl < .85 ? 3 : 2, t = [0, 0, 0, 0], src = M.layers[k];
+  const back = (X, Y) => { const xs = M.cx + (X - X0) / sx; let y = (Y - Y0 - bend(X)) / sy; if (kO !== 1) y = ty + (y - ty) / kO; let ys = M.cy + y; if (tl !== 1) { const c = at(I.cen, xs - .5); ys = c + (ys - c) / tl; } return [xs, ys]; };
+  const fwdY = (xs, ys) => { let y = ys - M.cy; if (kO !== 1) y = ty + (y - ty) * kO; const X = X0 + (xs - M.cx) * sx; return y * sy + Y0 + bend(X); };   // 線の太さは入れない(線のまん中の高さ用)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4; for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) { const q = back(x + (i + .5) / SS, y + (j + .5) / SS); if (q[0] < -1 || q[1] < -1 || q[0] > M.w + 1 || q[1] > M.h + 1) continue; for (const [h, g] of tl > 1.12 ? ALONG : ONE) { sample(src, q[0] + h, h ? q[1] + at(I.cen, q[0] + h - .5) - at(I.cen, q[0] - .5) : q[1], t); for (let c = 0; c < 4; c++) im.d[o + c] += t[c] * g / (SS * SS); } } }
+  // ---- 色(口の中・線)
+  if (p.inColor && M.red && op) { const c = lab(EM.hex(p.inColor)); eachPixel(im, q => { const w = smooth(.035, .075, Math.hypot(q[1], q[2])); return w > 0 ? [toneLab(q, M.red, c), w] : null; }); }
+  if (p.lineColor) { const c = lab(EM.hex(p.lineColor)), l0 = lab(M.line); eachPixel(im, q => { const w = op ? smooth(.5, .34, q[0]) : 1; return w > 0 ? [[clamp(c[0] + (q[0] - l0[0]) * .6, 0, 1), c[1], c[2]], w] : null; }); }
+  else if (skin && !op) toneImage(im, skin.g, skin.t);
+  const ink = p.lineColor ? EM.hex(p.lineColor) : skin ? EM.tone(M.line, skin.g, skin.t) : M.line, cxo = X0 + ic * sx;
+  // ---- 八重歯
+  if (p.fang !== 'none' && !u && (op || (p.fangRest && FANG_LINE[k]))) {
+    const side = p.fang === 'both' ? [-1, 1] : p.fang === 'L' ? [-1] : [1], fs = p.fangSize / 100, F = image(W, H), al = (x, y) => im.d[(y * W + x) * 4 + 3], tooth = mix(M.tooth, [1, 1, 1], .5), edge = mix(ink, tooth, op ? .3 : .12);
+    for (const s of side) {
+      const X = clamp(Math.round(cxo + s * (op ? .5 : .46) * hw - .5), 2, W - 3), fw = Math.max(2.6, (.075 + .075 * fs) * U * S0); let y0, len, only = false;
+      if (op) { let a = 0, b = H - 1; while (a < H && al(X, a) < .5) a++; while (b > a && al(X, b) < .5) b--; if (b - a < 4) continue; let q = a; const L = y => { const o = (y * W + X) * 4, v = im.d[o + 3] || 1; return lab([im.d[o] / v, im.d[o + 1] / v, im.d[o + 2] / v]); };
+        while (q < b && q < a + 4 && L(q)[0] < .6 && Math.hypot(L(q)[1], L(q)[2]) < .075) q++; const q1 = q; while (q < b) { const v = L(q); if (v[0] > .82 && Math.hypot(v[1], v[2]) < .055) q++; else break; } if (b - q < 3) { only = true; q = q1; } y0 = q - (only ? 0 : .6); len = Math.min((.09 + .15 * fs) * U * S0, (b - q) * (only ? .55 : .72)); if (len < 1.6) continue; }
+      else { y0 = fwdY(M.cx + (X + .5 - X0) / sx, at(I.cen, M.cx + (X + .5 - X0) / sx - .5)); len = (.075 + .11 * fs) * U * S0; }
+      const tri = g => [[X + .5 - fw / 2 - g, y0], [X + .5 + fw / 2 + g, y0], ...bez([X + .5 + fw / 2 + g, y0], [X + .5 + fw * .3 + g, y0 + len * .62], [X + .5 + s * fw * .06, y0 + len + g * 1.6], 6), ...bez([X + .5 + s * fw * .06, y0 + len + g * 1.6], [X + .5 - fw * .3 - g, y0 + len * .62], [X + .5 - fw / 2 - g, y0], 6)];
+      const m0 = new Float32Array(W * H), m1 = new Float32Array(W * H), lw = Math.max(.55, .018 * U * S0); fillPoly(m1, W, H, tri(lw)); fillPoly(m0, W, H, tri(0)); if (op) for (let i = 0; i < m0.length; i++) { const v = Math.min(1, im.d[i * 4 + 3]); m0[i] *= v; m1[i] *= v; } if (only) for (let i = 0; i < m0.length; i++) m1[i] = Math.max(0, m1[i] - m0[i]); paint(F, m1, edge); if (!only) paint(F, m0, tooth);
+    }
+    if (op) EM.overImage(im, F); else im.d = EM.overImage(F, im).d;                  // 閉じた口では、線の後ろから歯が出る
+  }
+  // ---- 唇: 口の形のまわりに、上下別々の厚さの帯を敷く
+  if (p.upper > 0 || p.lower > 0) {
+    const col = p.lipColor ? EM.hex(p.lipColor) : EM.lipColor(M, skin), E = [], a = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : im.d[(y * W + x) * 4 + 3], um = u ? .7 : 1, tU = p.upper / 100 * .12 * U * S0 * um, tL = p.lower / 100 * .17 * U * S0 * um, R = Math.max(tU, tL) + 2, lipW = hw * (op ? 1 : .74), midY = new Float32Array(W);
+    let any = -1; for (let x = 0; x < W; x++) { let s = 0, q = 0; for (let y = 0; y < H; y++) { const v = a(x, y); s += v; q += v * (y + .5); const v1 = a(x + 1, y), v2 = a(x, y + 1); if ((v < .5) !== (v1 < .5)) E.push(x + .5 + (.5 - v) / (v1 - v), y + .5); if ((v < .5) !== (v2 < .5)) E.push(x + .5, y + .5 + (.5 - v) / (v2 - v)); } midY[x] = s > .3 ? q / s : any; if (s > .3) any = midY[x]; }
+    const lip = image(W, H), M1 = new Float32Array(W * H), pts = [];
+    for (let x = 0; x < W; x++) { const v = Math.abs(x + .5 - cxo) / (lipW + (op ? .02 * U : 0)); if (v >= 1 || midY[x] < 0) continue; const pf = Math.pow(1 - v * v, .6), bow = 1 - .28 * Math.exp(-Math.pow((x + .5 - cxo) / (.16 * hw), 2));
+      for (let y = 0; y < H; y++) { if (a(x, y) > .98) continue; const up = y + .5 < midY[x], T = (up ? tU * bow : tL) * pf; if (T < .15) continue; let dm = 1e9; for (let i = 0; i < E.length; i += 2) { const dx = E[i] - x - .5, dy = E[i + 1] - y - .5, q = dx * dx + dy * dy; if (q < dm) dm = q; } const D = Math.sqrt(dm); if (D > R) { if (dm === 1e9) continue; } const c = a(x, y) >= .5 ? 1 : clamp(T - D + .5, 0, 1); if (c > 0) M1[y * W + x] = c; } }
+    const la = lab(col), lo = rgb([la[0] - .045, la[1] * 1.08, la[2]]), hi = rgb([Math.min(.98, la[0] + .03), la[1] * .9, la[2]]); for (let i = 0; i < M1.length; i++) M1[i] *= p.lipAmount / 100; paint(lip, M1, (x, y) => mix(lo, hi, smooth(midY[x] - tU, midY[x] + tL * 1.1, y + .5))); im.d = EM.overImage(lip, im).d;
+  }
+  const o = { x: M.x - pad, y: M.y - pad, w: W, h: H, im }; let tc = false; for (let x = 0; x < W && !tc; x++) tc = im.d[x * 4 + 3] > .05 || im.d[((H - 1) * W + x) * 4 + 3] > .05; for (let y = 0; y < H && !tc; y++) tc = im.d[y * W * 4 + 3] > .05 || im.d[(y * W + W - 1) * 4 + 3] > .05; o.touch = tc; return o;
+};
+const eachPixel = (im, f) => { const d = im.d; for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (a < .004) continue; const c = [d[i] / a, d[i + 1] / a, d[i + 2] / a], r = f(lab(c)); if (!r) continue; const v = rgb(r[0]); for (let k = 0; k < 3; k++) d[i + k] = lerp(c[k], v[k], r[1]) * a; } return im; };
+
+// ============================================================ 色(髪・肌・服)
+// まとまりの見分け(どの画素が髪か、どの服の色か)は ld/eyemaker.py が作り、印の絵(R=まとまり, G=混ざっている相手, B=相手の割合)で渡す。
+// 塗り替える式 toneLab は ld/eyemaker.py の tone と同じ。片方を直したら、もう片方も直す(check/color.js)
+const interp = (v, X, Y) => { if (v <= X[0]) return Y[0]; for (let i = 1; i < X.length; i++) if (v <= X[i]) return Y[i - 1] + (Y[i] - Y[i - 1]) * (v - X[i - 1]) / (X[i] - X[i - 1]); return Y[Y.length - 1]; };
+const rawRgb = c => { const l = Math.pow(c[0] + .3963377774 * c[1] + .2158037573 * c[2], 3), m = Math.pow(c[0] - .1055613458 * c[1] - .0638541728 * c[2], 3), s = Math.pow(c[0] - .0894841775 * c[1] - 1.291485548 * c[2], 3); return [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s].map(v => v <= .0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - .055); };
+// 色みは明るさに合わせて弱める(暗い影だけが濃い色にならないように)
+// g: {main:[L,a,b], ls 影, lh 光, ll 線}。t: 目当ての色(OKLab)。明るい所・影・線の順番と段は残す
+function toneCurve(g, t) {
+  if (g.ct && g.ct.t === t) return g.ct; const m = g.main, D = m[0] - g.ls, H = g.lh - m[0], Dn = Math.max(.055, D * clamp((t[0] + .25) / (m[0] + .25), .8, 1.35)), b0 = Math.max(Math.min(t[0], .985 - Math.min(H, .05)), Dn + .13), s0 = b0 - Dn, h1 = Math.min(.995, b0 + H), l1 = Math.max(.02, Math.min(g.ll + .15 * (b0 - m[0]), s0 - Math.min(.5 * (g.ls - g.ll), .08) - .015)), c0 = Math.hypot(m[1], m[2]), ct = Math.hypot(t[1], t[2]);
+  return g.ct = { t, X: [0, Math.max(.001, g.ll), g.ls, m[0], Math.max(g.lh, m[0] + .001), Math.max(1.001, g.lh + .002)], Y: [0, l1, s0, b0, h1, Math.min(1, h1 + (1 - Math.min(1, g.lh)) + .002)], c0, p: smooth(.012, .045, c0), gain: Math.min(1, .35 + .65 * ct / Math.max(c0, 1e-6)) };
+}
+function toneLab(q, g, t) {
+  const c = toneCurve(g, t), m = g.main, L = interp(q[0], c.X, c.Y), pr = (q[1] * m[1] + q[2] * m[2]) / Math.max(c.c0 * c.c0, 1e-9), dk = L / c.Y[3], k = clamp(pr * m[0] / Math.max(q[0], .05), 0, 1.5) * dk, rs = c.gain * Math.min(1.2, L / Math.max(q[0], .05)), kn = (1 - .5 * clamp((q[0] - m[0]) / Math.max(1 - m[0], .01), 0, 1)) * Math.min(1, dk), w = .35 + .65 * smooth(g.ll, g.ls, q[0]), r = [L, 0, 0];
+  for (let i = 1; i < 3; i++) { const v = c.p * (k * t[i] + (q[i] - pr * m[i]) * rs) + (1 - c.p) * (kn * t[i] + (q[i] - m[i]) * rs); r[i] = q[i] + (v - q[i]) * w; }
+  const ok = f => rawRgb([L, r[1] * f, r[2] * f]).every(v => v >= -.002 && v <= 1.002); if (ok(1)) return r; let lo = 0, hi = 1; for (let i = 0; i < 8; i++) { const f = (lo + hi) / 2; if (ok(f)) lo = f; else hi = f; } return [L, r[1] * lo, r[2] * lo];
+}
+EM.toneLab = toneLab; EM.tone = (c, g, t) => rawRgb(toneLab(lab(c), g, t)).map(v => clamp(v, 0, 1));
+EM.measureTone = px => { const q = px.map(lab).sort((a, b) => a[0] - b[0]), n = q.length, at_ = p => q[clamp(Math.round(p * (n - 1)), 0, n - 1)][0], z = q.slice(Math.floor(n * .5), Math.max(Math.floor(n * .85), Math.floor(n * .5) + 1)), main = [0, 1, 2].map(i => median(z.map(v => v[i]))), ls = Math.min(at_(.1), main[0] - .03); return { main, ls, lh: Math.max(at_(.98), main[0] + .005), ll: Math.max(0, Math.min(at_(.01), ls - .02)) }; };
+const toneImage = (im, g, t) => eachPixel(im, q => [toneLab(q, g, t), 1]);
+// 1枚の絵(重ね終わった絵)の塗り替え。色ごとにまとめて計算し、変えないまとまりの画素は1つも変えない
+EM.colorizer = (u8, map, G) => {
+  const N = u8.length / 4, by = {}, gs = {}, mixd = [], out = Uint8ClampedArray.from(u8); for (const g of G) gs[g.id] = Object.assign({ mid: rawRgb(g.main).map(v => clamp(v, 0, 1)) }, g);
+  for (let p = 0; p < N; p++) { const i = p * 4, a = map[i], w = map[i + 2]; if (!u8[i + 3] || (!a && !w)) continue; if (w) { mixd.push(p); continue; } const b = by[a] || (by[a] = { key: new Map(), pal: [], px: [], ix: [] }), k = u8[i] << 16 | u8[i + 1] << 8 | u8[i + 2]; let n = b.key.get(k); if (n === undefined) { n = b.pal.length; b.key.set(k, n); b.pal.push(k); } b.px.push(p); b.ix.push(n); }
+  for (const a in by) { by[a].key = null; by[a].px = Uint32Array.from(by[a].px); by[a].ix = Uint32Array.from(by[a].ix); } const cur = {}, T = {};
+  const col = k => [(k >> 16) / 255, (k >> 8 & 255) / 255, (k & 255) / 255];
+  return to => {                                          // to: {番号: '#rrggbb'}。変わった所が無ければ false
+    let any = false; for (const id in gs) { const c = to[id] || null; if ((cur[id] || null) === c) continue; any = true; cur[id] = c; T[id] = c ? lab(EM.hex(c)) : null; const b = by[id]; if (!b) continue;
+      const L = new Uint8ClampedArray(b.pal.length * 3); b.pal.forEach((k, n) => { const v = c ? EM.tone(col(k), gs[id], T[id]) : col(k); for (let j = 0; j < 3; j++) L[n * 3 + j] = Math.floor(v[j] * 255 + .5); }); const { px, ix } = b; for (let n = 0; n < px.length; n++) { const i = px[n] * 4, m = ix[n] * 3; out[i] = L[m]; out[i + 1] = L[m + 1]; out[i + 2] = L[m + 2]; } }
+    if (any) for (const p of mixd) { const i = p * 4, a = map[i], b = map[i + 1], w = map[i + 2] / 255, c = [u8[i] / 255, u8[i + 1] / 255, u8[i + 2] / 255]; if (!T[a] && !T[b]) { out[i] = u8[i]; out[i + 1] = u8[i + 1]; out[i + 2] = u8[i + 2]; continue; }
+      const ma = gs[a] && gs[a].mid, mb = gs[b] && gs[b].mid, v = ma && mb ? [0, 1, 2].map(j => mb[j] - ma[j]) : [0, 0, 0], ca = c.map((x, j) => clamp(x - w * v[j], 0, 1)), cb = c.map((x, j) => clamp(x + (1 - w) * v[j], 0, 1)), da = T[a] ? EM.tone(ca, gs[a], T[a]) : ca, db = T[b] ? EM.tone(cb, gs[b], T[b]) : cb; for (let j = 0; j < 3; j++) out[i + j] = Math.floor(clamp(c[j] + (1 - w) * (da[j] - ca[j]) + w * (db[j] - cb[j]), 0, 1) * 255 + .5); }
+    return any ? out : false;
+  };
+};
+const HAIR = 1, SKIN = 2, EAR = 3, CLOTH = 4; EM.GROUP = { HAIR, SKIN, EAR, CLOTH };
+// 書き出し用: 同じ大きさで重なる絵の列を、絵のある所だけに切り、キャンバスの外を落とす
+EM.trim = (L, canvas) => { let b = [1e9, 1e9, -1e9, -1e9]; for (const o of L) { const q = alphaBox(o.im, .004); if (q) b = [Math.min(b[0], q[0] + o.x), Math.min(b[1], q[1] + o.y), Math.max(b[2], q[2] + o.x), Math.max(b[3], q[3] + o.y)]; } const x = Math.max(0, b[0] - 2), y = Math.max(0, b[1] - 2), w = Math.max(1, Math.min(canvas[0], b[2] + 3) - x), h = Math.max(1, Math.min(canvas[1], b[3] + 3) - y);
+  return { x, y, w, h, ims: L.map(o => { const r = image(w, h); for (let j = 0; j < h; j++) { const s = ((j + y - o.y) * o.im.w + x - o.x) * 4; for (let i = 0; i < w * 4; i++) { const X = x - o.x + (i >> 2); if (X >= 0 && X < o.im.w && j + y >= o.y && j + y < o.y + o.im.h) r.d[j * w * 4 + i] = o.im.d[s + i]; } } return r; }) }; };
+// つまみの色を、このキャラのまとまりに当てる(ld/eyemaker.py の color_plan と同じ)
+EM.colorPlan = (G, c) => {
+  const to = {}, miss = [], has = i => G.some(g => g.id === i); if (isColor(c.hair) && has(HAIR)) { to[HAIR] = c.hair; if (c.ears && has(EAR)) to[EAR] = c.hair; } if (isColor(c.skin) && has(SKIN)) to[SKIN] = c.skin;
+  for (const f in c.cloth) { if (!isColor(f) || !isColor(c.cloth[f])) continue; const q = lab(EM.hex(f)); let best = null, bd = .06; for (const g of G) { if (g.id < CLOTH) continue; const z = lab(EM.hex(g.hex)), d = Math.hypot(z[0] - q[0], z[1] - q[1], z[2] - q[2]); if (d < bd) { bd = d; best = g.id; } } if (best) to[best] = c.cloth[f]; else miss.push(f); }
+  return { to, miss };
+};
+// 肌を変えた時に、目と口の細い線(二重・下まぶた・閉じた口)も合わせるための値。変えていなければ null
+EM.skinLink = (G, c) => { const g = G.find(q => q.id === SKIN); return isColor(c.skin) && g ? { g, t: lab(EM.hex(c.skin)) } : null; };
+EM.skinEye = (e, skin) => { if (skin) for (const k of ['crease', 'lower']) if (e.layers[k]) toneImage(e.layers[k], skin.g, skin.t); return e; };
+EM.sameColor = c => !c.hair && !c.skin && !Object.values(c.cloth).some(Boolean);
+// 髪を変えた時に、眉も合わせるための値。合わせない時は null
+EM.browLink = (G, c) => { const h = G.find(g => g.id === HAIR); return c.brow && c.hair && h ? { from: h.main, to: lab(EM.hex(c.hair)) } : null; };
 if (typeof module !== 'undefined' && module.exports) module.exports = EM; root.EM = EM;
 })(typeof window !== 'undefined' ? window : globalThis);
