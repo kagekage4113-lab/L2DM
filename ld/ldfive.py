@@ -128,7 +128,39 @@ def legacy(spec, files):
     return present
 
 
-def unpack(path, spec, ref, out, strong, log):
+# C2の列は R00 と同じ座標で描く約束。列全体のずれは、列の中の全部品の輪郭でまとめて測る。
+# 小さいずれ(Geminiが列ごと少し動かした)は列ごと戻し、大きいずれは作り直しを勧める。
+SHIFT_FIX = dict(min_px=1.5, gain=.75, scale=.05, move=24)   # 直す: そのままの線のずれ>min_px、直すと gain 倍以下、倍率差・移動がこの範囲
+SHIFT_ASK = dict(after_px=3.0, scale=.05, move=24)           # 作り直しを勧める: 合わせても after_px 超、または倍率差・移動が範囲外
+
+
+def register_column(cell, ref, strong):
+    """列の画像(RGB)を R00 の大きさで見て、列全体の倍率と移動を測る。戻り値: (直した列, 記録)"""
+    import tempfile, os, numpy as np, cv2, ldlib as L
+    fd, t = tempfile.mkstemp(suffix='.png'); os.close(fd)
+    try:
+        cell.save(t); k = L.key(t, ref.W, ref.H, strong_despill=strong)
+    finally:
+        os.remove(t)
+    r = L.fit_similarity(ref, k)
+    if r is None: return cell, dict(測れない='輪郭が少ない')
+    d0, d1, s, dx, dy, cx, cy = r
+    rec = dict(そのままの線のずれpx=round(d0, 2), 合わせた後px=round(d1, 2), 倍率=round(float(s), 3), 移動=[int(dx), int(dy)])
+    small = abs(s - 1) <= SHIFT_FIX['scale'] and max(abs(dx), abs(dy)) <= SHIFT_FIX['move']
+    if small and d0 > SHIFT_FIX['min_px'] and d1 < SHIFT_FIX['gain'] * d0:
+        # R00 座標での変換を、列の画像の画素へ直して当てる(はみ出す所は背景の緑)
+        fx, fy = cell.width / ref.W, cell.height / ref.H
+        M = np.float32([[s, 0, (cx - s * cx + dx) * fx], [0, s, (cy - s * cy + dy) * fy]])
+        a = cv2.warpAffine(np.asarray(cell), M, cell.size, flags=cv2.INTER_LINEAR, borderValue=(0, 255, 0))
+        cell = Image.fromarray(a); rec['列ごと直した'] = True
+    else:
+        rec['列ごと直した'] = False
+    if d1 > SHIFT_ASK['after_px'] or abs(s - 1) > SHIFT_ASK['scale'] or max(abs(dx), abs(dy)) > SHIFT_ASK['move']:
+        rec['作り直しを勧める'] = True
+    return cell, rec
+
+
+def unpack(path, spec, ref, out, strong, log, problems=None):
     import tempfile, ldcloth
     cols=columns(spec)
     with Image.open(path) as img, tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -136,14 +168,20 @@ def unpack(path, spec, ref, out, strong, log):
         if abs(w/h/(.75*len(cols))-1)>.15:
             raise SystemExit('C2の縦横比を確認してください。各列は縦3:4です。')
         for i,items in enumerate(cols):
-            cell=img.crop((round(i*w/len(cols)),0,round((i+1)*w/len(cols)),h))
+            cell=img.crop((round(i*w/len(cols)),0,round((i+1)*w/len(cols)),h)).convert('RGB')
+            side=('左','右')[i] if len(cols)>1 else ''
+            cell,rec=register_column(cell,ref,strong)
+            log.setdefault('C2の列の位置',{})['C2'+side]=rec
+            ask=('C2'+side+'（'+labels(items)+'）がR00と同じ位置で描かれていません'
+                 f'（線のずれ{rec["そのままの線のずれpx"]}px、倍率{rec["倍率"]}、移動{rec["移動"]}）。C2の作り直しを勧めます'
+                 if rec.get('作り直しを勧める') else '')
+            if ask and problems is not None: problems.append(ask)
             cell_path=str(Path(tmp)/'column.png')
-            cell.convert('RGB').save(cell_path)
+            cell.save(cell_path)
             info={}
             try: ldcloth.split(cell_path,ref,items,tmp,strong,info)
             except SystemExit as ex:
-                side=('左','右')[i] if len(cols)>1 else ''
-                raise SystemExit('C2'+side+' '+labels(items)+'　'+str(ex).replace('C3','C2')) from ex
+                raise SystemExit('C2'+side+' '+labels(items)+'　'+str(ex).replace('C3','C2')+('\n'+ask if ask else '')) from ex
             log.setdefault('C2の切り分け',{}).update(info['C3'])
         for x in sum(cols,[]):
             file=x['id']+'.png'

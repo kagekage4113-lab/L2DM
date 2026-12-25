@@ -9,7 +9,7 @@ namespace OpenekoLD
     public class LDFace : MonoBehaviour
     {
         // ---- データ(メニュー LD > 2 目・眉 で自動設定) ----
-        [System.Serializable] public class EyeData { public string name; public float x, y; public int w, h; public float[] up; public float[] lo; public int xa, xb; public string[] layers; public float irisX, irisY; public float gazeMinX = -99f, gazeMaxX = 99f; }   // gazeMinX/MaxX = 黒目が横に動ける範囲(px。白目からはみ出さない所まで。ld.py が測る)
+        [System.Serializable] public class EyeData { public string name; public float x, y; public int w, h; public float[] up; public float[] lo; public float[] closed; public int xa, xb; public string[] layers; public float irisX, irisY; public float gazeMinX = -99f, gazeMaxX = 99f; }   // gazeMinX/MaxX = 黒目が横に動ける範囲(px。白目からはみ出さない所まで。ld.py が測る)
         [System.Serializable] public class BrowData { public string name; public float x, y; public int w, h; public int inner, outer; }
         [System.Serializable] class FaceData { public EyeData[] eyes; public BrowData[] brows; }
 
@@ -298,14 +298,17 @@ namespace OpenekoLD
             if (buf == null || buf.Length < w) buf = new Color[Mathf.Max(w, 256)];
             float loA = Lo(e, e.xa, raise), loB = Lo(e, e.xb, raise);
             // 目の縦幅や下まぶたの深さに左右されず、目幅に比例する浅い弧にする。
+            // F01の閉じ目を読めない旧データは従来の目頭と目尻を通る線を使う。
+            bool measured = e.closed != null && e.closed.Length == w;
             float arcH = Mathf.Max(1, e.xb - e.xa) * smileLift;
+            if (measured) { loA = e.closed[e.xa]; loB = e.closed[e.xb]; }
             for (int x = 0; x < w; x++)
             {
                 float up0 = e.up[x], lo0 = e.lo[x], lo = Lo(e, x, raise);
                 float k = Mathf.Clamp01((x - e.xa) / (float)Mathf.Max(1, e.xb - e.xa));
                 float chord = loA + (loB - loA) * k;
                 float arc = chord - arcH * 4f * k * (1 - k);
-                float closed = Mathf.Lerp(chord, arc, smile);     // 閉じた形: ふつうは目頭と目じりを結ぶまっすぐな線(平行に閉じる)。笑い目は弧
+                float closed = Mathf.Lerp(measured ? e.closed[x] : chord, arc, smile);
                 float u = up0 + lid * (closed - up0);
                 float L = Mathf.Max(0, lid);
                 lo = lo + L * smile * (closed - lo);
