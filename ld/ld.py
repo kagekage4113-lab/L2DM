@@ -30,6 +30,8 @@ DEFAULT_SPEC = {
 ORDER = dict(hair_back=5, acc_back=6, collar_back=7, skirt_inside=8, skirt_back=8, neck=9, body=10, sway_cape=10.5, sway_skirt=11, sway_tie=11, sway=11, body_front=12, face_base=12, eye_white=13, eye_iris=14, eye_lower=15, eye_crease=15, eye_lash=16,
              brow=17, mouth=14, acc_under_side=17, hair_side=18, acc_mid=19, hair_front_base=21, hair_front_chunk=22, acc_top=30)
 
+NOSE_BAND = 0.12   # 顔の土台の光を消す時に守る、鼻の帯の半分の幅(顔の幅に対して)
+
 def P(d, *a): return os.path.join(d, *a)
 
 # ================================================================ init / status
@@ -822,6 +824,12 @@ def cmd_build(cdir):
         lumf = fb_[..., :3] @ np.array([.299, .587, .114], np.float32)
         base_l = float(np.median(lumf[inner_])); sat_ = fb_[..., :3].max(2) - fb_[..., :3].min(2)
         hi_ = inner_ & (lumf > base_l + .025) & (sat_ < np.median(sat_[inner_]) * .85)
+        # 鼻(目の下〜口の上の、顔のまん中の帯)の光と線は残す。白い光で描かれた鼻まで消えないように
+        if eye_bottom is not None and ml.get('found'):
+            fwn = fb[2] - fb[0]; ncx = (ml['x0'] + ml['x1']) / 2
+            nose_ = np.zeros_like(hi_); nose_[int(eye_bottom):int(min(ml['yl'], ml['yr']) - 2), int(ncx - NOSE_BAND * fwn):int(ncx + NOSE_BAND * fwn) + 1] = True
+            nose_ = cv2.dilate(nose_.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)   # 光を広げて消す幅(9)の分も守る
+            log['顔の土台の鼻を守った画素'] = int((hi_ & nose_).sum()); hi_ &= ~nose_
         if hi_.any():
             sk_ = np.median(fb_[..., :3][inner_ & (np.abs(lumf - base_l) < .02)], 0)
             hi2_ = cv2.dilate(hi_.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)          # 光の縁(輪)まで含める
