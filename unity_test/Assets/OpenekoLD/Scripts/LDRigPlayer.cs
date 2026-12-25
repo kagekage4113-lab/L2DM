@@ -58,6 +58,8 @@ public sealed class LDRigPlayer : MonoBehaviour
     [LDLabel("肩のまわりが腕に付いてくる強さ", 0f, 1f)] public float shoulderFollow = 1f;
     [Tooltip("腕を上げた絵(A03、rig.json の shoulderAbd= の絵)が無い腕を、外へ上げてよい上限(度)。これより上は、1枚の絵では肩の付け根が細く見えて体から離れるので止めます。腕を上げた絵がある腕は rig.json の上限まで。")]
     [LDLabel("腕を上げた絵が無い時の上げる上限(度)", 30f, 100f)] public float armRaiseMaxNoSwap = 80f;
+    [Tooltip("膝を前へ曲げた脚の絵(L12、rig.json の kneeFlex= の絵)が無い脚の、膝を曲げてよい上限(度)。正面の絵だけで深く曲げると、膝が内へ入ってひし形の脚・がに股に見えるので、自然に見える所で止めます(腰を落とせる深さもここで決まります)。絵がある脚は rig.json の上限まで。")]
+    [LDLabel("膝を前へ曲げた絵が無い時の膝の上限(度)", 0f, 140f)] public float kneeMaxNoSwap = 25f;
     [Tooltip("体の胸・肩の揺れ(OpenekoSoftBody)を、全身リグの網目にも足します。")]
     [LDLabel("胸と肩の揺れも足す")] public bool softMotion = true;
 
@@ -250,6 +252,12 @@ public sealed class LDRigPlayer : MonoBehaviour
         return true;
     }
 
+    static bool HasVariant(LDRigAsset r, string bone, string key)
+    {
+        foreach (var p in r.parts) if (Array.IndexOf(p.bones, bone) >= 0) foreach (var v in p.variants) if (v.key.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        return false;
+    }
+
     static bool HasRaiseSwap(LDRigAsset r, string upperArm)
     {
         foreach (var p in r.parts) if (Array.IndexOf(p.bones, upperArm) >= 0) foreach (var v in p.variants) if (v.key.IndexOf("shoulderAbd=", StringComparison.Ordinal) >= 0 || v.key.IndexOf("ShoulderAbd=", StringComparison.Ordinal) >= 0) return true;
@@ -293,6 +301,8 @@ public sealed class LDRigPlayer : MonoBehaviour
                 if (b.name.EndsWith("UpperArm", StringComparison.Ordinal) && b.rot != null && b.rot[1] > armRaiseMaxNoSwap && !HasRaiseSwap(r, b.name)) b.rot = new[] { b.rot[0], Math.Max(b.rot[0], (double)armRaiseMaxNoSwap) };
             }
             else if (!legFree[s] && (b.name.EndsWith("Leg", StringComparison.Ordinal) || b.name.EndsWith("Foot", StringComparison.Ordinal))) { b.rot = new double[] { 0, 0 }; b.flex = null; }
+            else if (b.name.EndsWith("LowerLeg", StringComparison.Ordinal) && b.rot != null && b.rot[1] > kneeMaxNoSwap && !HasVariant(r, b.name, "kneeFlex="))
+                b.rot = new[] { b.rot[0], Math.Max(b.rot[0], (double)kneeMaxNoSwap) };   // 前へ曲げた脚の絵が無い脚は、自然に見える所まで
         }
     }
 
