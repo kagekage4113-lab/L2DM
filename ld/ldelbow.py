@@ -4,11 +4,20 @@ import numpy as np
 import ldlib as L
 
 
+def _fill_holes(alpha, span, pivot_y):
+    # 親指と指の間の小さい穴を、検出用のマスクだけ埋める。穴の横の細い指が縮めた時に切れて、手が2つに分かれるのを防ぐ。
+    # 袖と胴の間の細長いすき間は、腕と服を分ける手がかりなので埋めない(肘より十分下の、小さく短い穴だけ)。
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((alpha <= .60).astype('uint8'), connectivity=4)
+    holes = [i for i in range(1, count) if stats[i, 4] < (.07 * span) ** 2 and max(stats[i, 2], stats[i, 3]) < .13 * span
+             and stats[i, 1] > pivot_y + .35 * span and stats[i, 0] > 0 and stats[i, 1] + stats[i, 3] < alpha.shape[0]]
+    return np.where(np.isin(labels, holes), 1, alpha) if holes else alpha
+
+
 def _find_pair(alpha, span, pivot_y):
     # 肘の少し上から見る。袖口と服の短い接触は、検出用のマスクだけ縮めて分離する。
     start = pivot_y - round(.07 * span)
     if start < 0 or pivot_y >= len(alpha): return None
-    slab = alpha[start:]
+    slab = _fill_holes(alpha, span, pivot_y)[start:]
     for ratio in (0, .012, .024, .036):
         r = round(ratio * span)
         m = (slab > (.60 if r else .25)).astype('uint8')
