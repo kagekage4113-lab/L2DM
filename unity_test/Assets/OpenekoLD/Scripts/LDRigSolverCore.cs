@@ -29,7 +29,7 @@ public class LDRigSolverParams
     public double limNeck = 22, headUp = LDRigNeck.HeadUp, neckShare = .5, limSpine = 12, limHipsRoll = 12, limClavUp = 15, limClavDown = 5, limFace = 15;
 }
 
-/// <summary>手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1)。
+/// <summary>手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1) 3=胸に付いた点(元の絵の x,y。胸が動くと一緒に動く)。
 /// contact: 目標に当てる所(0=手首 1=指先)。turn: 手首の返し(度、親指側が正)。blend が 1 より小さい間は from(胸に付いた点)から目標へ移る途中。</summary>
 public class LDRigSolverHand
 {
@@ -582,7 +582,7 @@ public class LDRigSolverCore
         {
             var h = g.hands[i]; var a = arms[i]; if (a == null) continue;
             double px = 0, py = 0; bool ok = false;
-            if (h.kind == 1) { px = h.x; py = h.y; ok = true; } else if (h.kind == 2) ok = Anchor(i, h, out px, out py);
+            if (h.kind == 1) { px = h.x; py = h.y; ok = true; } else if (h.kind == 3) { At(ns, h.x, h.y, out px, out py); ok = true; } else if (h.kind == 2) ok = Anchor(i, h, out px, out py);
             if (!ok) FromArm(i, a.Cx, a.Cy, out px, out py);
             if (h.blend < 1) { double t = LDRigSolverMath.Smooth01(h.blend); At(ns, h.fromX, h.fromY, out double fx, out double fy); px = fx + (px - fx) * t; py = fy + (py - fy) * t; }
             ToArm(i, px, py, out tgX[i], out tgY[i]);

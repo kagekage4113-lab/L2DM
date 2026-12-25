@@ -2,12 +2,13 @@
 //   same <場面>            … LDRigPlayer を通した網目と、解き(LDRigSolver)・列(LDRigChain)・腕(LDArmIK・LDArmMesh)を別々に呼んだ答えを比べる
 //   dump <場面> <none|off|onoff|noenable> <out> … 何コマも動かし、場面の全部の部品の位置・見え方・設定・網目を書き出す(切った時の比べ用)
 //   use  <場面>            … 入れただけ(まだ動かしていない)の見た目の差、感情の名前、つかんで動かす、顔の向き
+//   dance <場面>         … 「ダンス」で呼んで踊らせ、途中で「悩む」へ替え、ふだんへ戻す。網目の裏返り・ひじの切り口のずれ・1コマの角度・足のずれ・元の絵へ戻るか
 //   draw <場面> <出力> <大きさ> [名前,名前..] … 姿勢ごとの連続の絵を書き出す
 using System; using System.IO; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.Linq; using System.Reflection; using System.Text; using UnityEngine; using Openeko; using OpenekoLD; using StageRun;
 static class RigPlayerRun {
   static readonly CultureInfo ci=CultureInfo.InvariantCulture; const float DT=1f/60f; static string f(double v,string s="F4")=>v.ToString(s,ci);
   static readonly string[] Cases={"腰を落とす","頭を引く","手を伸ばす","振り向く","悩む","喜ぶ","腕組み","足を上げる"};
-  static int Main(string[] a){ CultureInfo.DefaultThreadCurrentCulture=ci; System.Threading.Thread.CurrentThread.CurrentCulture=ci; Console.OutputEncoding=new UTF8Encoding(false); switch(a[0]){ case "same": return Same(a[1],a.Length>2?a[2].Split(','):Cases); case "dump": return Dump(a[1],a[2],a[3]); case "use": return Use(a[1]); case "legs": return Legs(a[1],a.Length>2?a[2]:null); case "collar": return CollarOf(a[1]); case "draw": return Draw(a[1],a[2],float.Parse(a[3],ci),a.Length>4?a[4].Split(','):Cases); } return 2; }
+  static int Main(string[] a){ CultureInfo.DefaultThreadCurrentCulture=ci; System.Threading.Thread.CurrentThread.CurrentCulture=ci; Console.OutputEncoding=new UTF8Encoding(false); switch(a[0]){ case "same": return Same(a[1],a.Length>2?a[2].Split(','):Cases); case "dump": return Dump(a[1],a[2],a[3]); case "use": return Use(a[1]); case "dance": return DanceCheck(a[1]); case "legs": return Legs(a[1],a.Length>2?a[2]:null); case "collar": return CollarOf(a[1]); case "draw": return Draw(a[1],a[2],float.Parse(a[3],ci),a.Length>4?a[4].Split(','):Cases); } return 2; }
   static void Rest(double[] o,LDRigSolver s,string b){ var c=s.Core; int i=b.StartsWith("Left")?0:1; if(b.EndsWith("UpperArm")){ o[0]=c.m[i]*c.arms[i].Sx; o[1]=c.arms[i].Sy; } else if(b.EndsWith("Hand")){ o[0]=c.m[i]*c.arms[i].Wx; o[1]=c.arms[i].Wy; } else if(b.EndsWith("Foot")){ o[0]=c.m[i]*c.legs[i].Ax; o[1]=c.legs[i].Ay; } else c.RestPoint(b,out o[0],out o[1]); }
   static Transform look;
   // 姿勢の名前 → 目標。k: 0〜1 の進み。p が null の時は、解きだけ(比べる側)に同じ目標を置く
@@ -112,6 +113,21 @@ static class RigPlayerRun {
   static int CollarOf(string dir){ var g=Stage.Load(dir); var pl=g.GetComponent<LDRigPlayer>(); pl.mouse=false; Calm(g,true); World.Begin(); for(int i=0;i<3;i++) World.Step(DT); var c=pl.CollarMeasured; Console.WriteLine(c==null?"-":string.Join(" ",c.Select(v=>f(v,"R")))); return 0; }
 
   // ---------------------------------------------------------------- 連続の絵
+  static int DanceCheck(string dir){
+    foreach(var t in World.roots.ToArray()) World.Kill(t.gameObject); look=null; World.running=false; Time.time=0; var g=Stage.Load(dir); var pl=g.GetComponent<LDRigPlayer>(); pl.mouse=false; pl.softMotion=false; Calm(g,true); World.Begin(); for(int i=0;i<3;i++) World.Step(DT); if(!pl.Running){ Console.WriteLine("   動かせない: "+pl.Status); return 1; }
+    var ms=g.GetComponentsInChildren<MeshRenderer>(true).Where(r=>r.name.StartsWith("全身リグ ")).Select(r=>r.GetComponent<MeshFilter>()).ToArray(); var rest=ms.Select(m=>(Vector3[])m.sharedMesh.vertices.Clone()).ToArray(); var tr=ms.Select(m=>m.sharedMesh.triangles).ToArray();
+    Func<Vector3[],int[],int,float> area=(v,t,k)=>{ var a=v[t[k]]; var b=v[t[k+1]]; var c=v[t[k+2]]; return (b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y); };
+    var last=new Dictionary<string,double>(); int flips=0; double mx=0,cut=0,swing=0,foot=0; string mw=""; var s=pl.solver; bool ok=pl.SetEmotion("dance")&&pl.poses.Current!=null&&pl.poses.Current.name=="ダンス";
+    for(int f=0;f<720;f++){ if(f==390) ok&=pl.SetEmotion("悩む"); if(f==480) pl.SetEmotion("");
+      World.Step(DT); foreach(var b in s.Pose()){ if(last.TryGetValue(b.name,out double o)&&Math.Abs(b.turn-o)>mx){ mx=Math.Abs(b.turn-o); mw=b.name; } last[b.name]=b.turn; }
+      for(int j=0;j<ms.Length;j++){ var v=ms[j].sharedMesh.vertices; var t=tr[j]; var pc=pl.Body!=null&&ms[j].name.EndsWith(" body")?pl.Body.pieces:null; for(int k=0;k<t.Length;k+=3){ if(pc!=null&&!(pc[t[k]]==pc[t[k+1]]&&pc[t[k]]==pc[t[k+2]])) continue; float a0=area(rest[j],t,k); if(Math.Abs(a0)>5e-5f&&area(v,t,k)*a0<=0) flips++; }
+        if(ms[j].name.Contains("forearm_")){ float top=rest[j].Max(q=>q.y),low=rest[j].Min(q=>q.y); var body=ms.First(q=>q.name.EndsWith(" body")); var bv=body.sharedMesh.vertices; int bi=Array.IndexOf(ms,body);
+          // 切り口の点は、体の網目の一番近い所と同じだけ動いているか
+          if(f%15==0) for(int i=0;i<v.Length;i++) if(rest[j][i].y>top-.005f){ var w=ms[j].transform.TransformPoint(rest[j][i]); int n=0; float d=1e9f; for(int q=0;q<bv.Length;q++){ var z=(body.transform.TransformPoint(rest[bi][q])-w).sqrMagnitude; if(z<d){ d=z; n=q; } } if(d<.0144f){ var e=(v[i]-rest[j][i])-(bv[n]-rest[bi][n]); cut=Math.Max(cut,100*Math.Sqrt(e.x*e.x+e.y*e.y)); } }
+          for(int i=0;i<v.Length;i++) if(rest[j][i].y<low+.005f) swing=Math.Max(swing,100*Math.Abs((v[i]-rest[j][i]).x)); } }
+      if(f>=600) foreach(var q in s.Goal.feet) foot=Math.Max(foot,Math.Max(Math.Abs(q.dx),Math.Abs(q.dy))); }
+    double back=0; for(int j=0;j<ms.Length;j++){ var v=ms[j].sharedMesh.vertices; for(int i=0;i<v.Length;i++) back=Math.Max(back,100*(v[i]-rest[j][i]).magnitude); }
+    ok&=flips==0&&mx<=10.001&&cut<1.5&&back<.05&&foot==0; Console.WriteLine("   ダンス→悩む→ふだん: 裏返り "+flips+"、1コマの角度 最大 "+f(mx,"F1")+"度("+mw+")、ひじの切り口のずれ 最大 "+f(cut,"F2")+"px、手先の振れ(体の動きも含む) "+f(swing,"F0")+"px、戻した後のずれ "+f(back)+"px  "+(ok?"合格":"不合格")); return ok?0:1; }
   static int Draw(string dir,string o,float unit,string[] cases){ Directory.CreateDirectory(o); int k=0; foreach(var what in cases){ foreach(var t in World.roots.ToArray()) World.Kill(t.gameObject); look=null; World.running=false; Time.time=0; var g=Stage.Load(dir); var pl=g.GetComponent<LDRigPlayer>(); pl.mouse=false; var m=g.GetComponentInChildren<OpenekoMotion>(true); if(m!=null) m.randomTilt=false; foreach(var q in g.GetComponentsInChildren<LDFaceTurn>(true)) q.shadowShader=Shader.Find("LD/ShadowTurn"); World.Begin(); for(int i=0;i<3;i++) World.Step(DT); if(!pl.Running){ Console.WriteLine("動かせない: "+pl.Status); return 1; }
       int W=(int)(pl.solver.ImageSize.x/100*unit*1.0f), H=(int)(pl.solver.ImageSize.y/100*unit*1.0f); Stage.Blur=100f/unit; int shot=0; for(int fr=0;fr<=100;fr++){ double q=Math.Min(1,fr/60.0); if(fr==0||(what!="悩む"&&what!="喜ぶ"&&what!="腕組み")) if(!Aim(what,q,pl,pl.solver,null)){ Console.WriteLine(what+": 動かせない"); break; } World.Step(DT); if(fr==0||fr==20||fr==40||fr==60||fr==100){ var b=Stage.Draw(W,H,0,0,unit,out _); using(var w=new BinaryWriter(File.Create(Path.Combine(o,k+"_"+shot+".rgb")))){ w.Write(W); w.Write(H); w.Write(b); } shot++; } } k++; } return 0; }
 }

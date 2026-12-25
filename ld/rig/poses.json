@@ -28,6 +28,16 @@
   {"name": "手を振る", "keys": ["wave", "hello", "bye"], "blend": 0.35, "hold": 2.5,
    "headRoll": 4, "yaw": 0, "pitch": 0, "lean": 0, "hipsX": 0.0, "hipsY": 0.0, "hipsRoll": 0,
    "right": {"anchor": "Chest", "along": 1.4, "outward": 2.2, "contact": 0.0, "turn": 0},
-   "left": {}}
+   "left": {}},
+  {"name": "ダンス", "keys": ["dance", "踊る", "odoru"], "blend": 0.4, "hold": 0, "bpm": 120, "loops": 0, "bounce": 0.08, "stepLift": 0.07,
+   "beats": [
+    {"headRoll": 0, "lean": 0, "hipsX": 0, "leftFootX": 0, "rightFootX": 0, "leftArm": 18, "leftReach": 0.98, "rightArm": 18, "rightReach": 0.98},
+    {"headRoll": -13, "lean": 5, "hipsX": 0.4, "leftFootX": 0.45, "rightFootX": 0, "leftArm": 58, "leftReach": 0.98, "rightArm": 12, "rightReach": 0.88},
+    {"headRoll": 14, "lean": -5, "hipsX": 0.55, "leftFootX": 0.45, "rightFootX": 0.32, "leftArm": 12, "leftReach": 0.88, "rightArm": 55, "rightReach": 0.98},
+    {"headRoll": -13, "lean": 5, "hipsX": 0.1, "leftFootX": 0.45, "rightFootX": 0, "leftArm": 55, "leftReach": 0.98, "rightArm": 12, "rightReach": 0.88},
+    {"headRoll": 14, "lean": -5, "hipsX": -0.06, "leftFootX": 0, "rightFootX": 0, "leftArm": 12, "leftReach": 0.88, "rightArm": 55, "rightReach": 0.98},
+    {"headRoll": 16, "lean": -6, "hipsX": -0.22, "leftFootX": 0, "rightFootX": 0, "leftArm": 30, "leftReach": 0.86, "rightArm": 92, "rightReach": 0.99},
+    {"headRoll": -16, "lean": 6, "hipsX": 0.22, "leftFootX": 0, "rightFootX": 0, "leftArm": 92, "leftReach": 0.99, "rightArm": 30, "rightReach": 0.86},
+    {"headRoll": 12, "lean": -4, "hipsX": -0.16, "leftFootX": 0, "rightFootX": 0, "leftArm": 45, "leftReach": 0.95, "rightArm": 40, "rightReach": 0.95}]}
  ]
 }

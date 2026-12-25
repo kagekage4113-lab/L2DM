@@ -213,7 +213,8 @@ public sealed class LDRigSolver : MonoBehaviour
 
     void Foot(int i, Transform t, float planted)
     {
-        var f = Goal.feet[i]; f.planted = planted; f.dx = f.dy = f.tilt = 0;
+        var f = Goal.feet[i]; if (t == null && posed) { f.planted *= planted; return; }   // 姿勢(ダンスなど)が置いた足
+        f.planted = planted; f.dx = f.dy = f.tilt = 0;
         if (t == null || Core.legs[i] == null) return;
         var p = ToImage(t.position); f.dx = p.x - Core.m[i] * Core.legs[i].Ax; f.dy = p.y - Core.legs[i].Ay; f.tilt = Roll(t);
     }

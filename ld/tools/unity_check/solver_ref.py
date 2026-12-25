@@ -216,7 +216,7 @@ def _walk(job):
             mi, sec = R.random() < .4, R.choice([None, .2])
             pl.play(p, mi, sec)
             lines.append('play %s %d %s' % (p['name'] if p else '-', mi, -1 if sec is None else sec))
-            for _ in range(R.choice([10, 40])):
+            for _ in range(R.choice([10, 40, 300]) if p and p.get('beats') else R.choice([10, 40])):   # くり返す動きは1回り(4秒)より長くも見る
                 b = rule.keep(s)
                 pl.update(DT)
                 s.step(g, DT)

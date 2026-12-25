@@ -21,6 +21,11 @@ public sealed class LDPosePlayer : MonoBehaviour
     [LDLabel("感情(空なら自動で探す)")] public OpenekoEmotion emotion;
     [LDLabel("左右を入れ替える")] public bool mirror;
 
+    [Header("くり返す動き(ダンスなど)")]
+    [Tooltip("曲に合わせる時は、曲の BPM ÷ 120 を入れます。")]
+    [LDLabel("ダンスの速さ(1 で1分に120拍)", .25f, 2f)] public float danceTempo = 1f;
+    [LDLabel("ダンスの大きさ(1 が標準)", 0f, 1.5f)] public float danceSize = 1f;
+
     LDPoseBlend blend; LDRigSolverCore core; string lastEmotion;
 
     public LDPoseData Current { get { return blend != null ? blend.Current : null; } }
@@ -67,6 +72,6 @@ public sealed class LDPosePlayer : MonoBehaviour
             lastEmotion = emotion.current;
             if (!Play(lastEmotion)) Release();
         }
-        blend.Update(Mathf.Min(Time.deltaTime, .1f));
+        blend.tempo = danceTempo; blend.size = danceSize; blend.Update(Mathf.Min(Time.deltaTime, .1f));
     }
 }

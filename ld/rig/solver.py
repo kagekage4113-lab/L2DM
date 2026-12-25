@@ -82,7 +82,7 @@ ITERS = 20
 
 
 class HandGoal:
-    """手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1)
+    """手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1) 3=胸に付いた点(元の絵の x,y)
     contact: 目標に当てる所(0=手首 1=指先)。turn: 手首の返し(度、親指側が正)。
     blend が 1 より小さい間は、from(胸に付いた点)から目標へ移る途中。"""
     __slots__ = ('kind', 'x', 'y', 'anchor', 'along', 'outward', 'contact', 'turn', 'from_x', 'from_y', 'blend')
@@ -727,6 +727,8 @@ class Solver:
             p = None
             if h.kind == 1:
                 p = (h.x, h.y)
+            elif h.kind == 3:
+                p = s._at(s.ns, (h.x, h.y))
             elif h.kind == 2:
                 p = s._anchor(i, h)
             if p is None:

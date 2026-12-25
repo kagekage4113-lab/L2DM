@@ -31,7 +31,7 @@ for c in $SCENES; do P scene "$A/LD/$c/scene.unity" "$R/chars/$c/rig/rig.json" "
 LEGS="Flandre Chen Cirno"; COLLAR="$LEGS Alice Marisa Sakuya Mokou Kokoro Remilia"   # 襟は、Python と同じ部品の並びで測って比べる(場面では首の置き場所が数 px 違うことがある)
 for c in $COLLAR; do P layout "$R/chars/$c/out/unity" "$R/chars/$c/rig/rig.json" "$W/脚_$c" || exit 1; done
 # 互いに関係の無い確かめを、並べて動かす
-{ for c in Youmu04 Mokou_Arm $SCENES; do echo "same $c"; done; for c in Youmu04 見本の場面 Mokou_Arm Meiling Reimu; do [ -d "$W/$c" ] && echo "use $c"; done
+{ for c in Youmu04 Mokou_Arm $SCENES; do echo "same $c"; echo "dance $c"; done; for c in Youmu04 見本の場面 Mokou_Arm Meiling Reimu; do [ -d "$W/$c" ] && echo "use $c"; done
   for c in Youmu04 Mokou_Arm Meiling; do [ -d "$W/$c" ] && for m in none off onoff; do echo "dump $c $m"; done; done
   echo "legs Youmu04"; for c in $LEGS; do echo "legs 脚_$c"; done; for c in $COLLAR; do echo "collar 脚_$c"; done; } > "$W/jobs"
 cat > "$W/job.sh" <<'SH'
@@ -41,6 +41,7 @@ xargs -P "$(nproc)" -L 1 sh "$W/job.sh" "$W" < "$W/jobs"
 bad=0
 echo "== 2) 別々に呼んだ答えとの差"; for c in Youmu04 Mokou_Arm $SCENES; do echo " [$c]"; cat "$W/same.$c.log"; [ "$(cat "$W/same.$c.rc")" = 0 ] || bad=1; done
 echo "== 3) 入れただけの見た目・感情・顔の向き・つかむ"; for c in Youmu04 見本の場面 Mokou_Arm Meiling Reimu; do [ -d "$W/$c" ] || continue; echo " [$c]"; cat "$W/use.$c.log"; [ "$(cat "$W/use.$c.rc")" = 0 ] || bad=1; done
+echo "== 3b) ダンス(名前で呼ぶくり返しの動き)"; for c in Youmu04 Mokou_Arm $SCENES; do echo " [$c]"; cat "$W/dance.$c.log"; [ "$(cat "$W/dance.$c.rc")" = 0 ] || bad=1; done
 echo "== 4) 切った時"; for c in Youmu04 Mokou_Arm Meiling; do [ -d "$W/$c" ] || continue; echo " [$c]"; python3 "$HERE/rig_player_compare.py" "$W/$c.none.txt" "$W/$c.off.txt" exact || bad=1; python3 "$HERE/rig_player_compare.py" "$W/$c.none.txt" "$W/$c.onoff.txt" settle || bad=1; done
 echo "== 5) 分けた脚の絵・襟"; for c in Youmu04 脚_Flandre 脚_Chen 脚_Cirno; do echo " [$c]"; cat "$W/legs.$c.log"; [ "$(cat "$W/legs.$c.rc")" = 0 ] || bad=1; done
 python3 - "$W" "$R" <<'PY' || bad=1

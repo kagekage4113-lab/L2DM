@@ -19,6 +19,21 @@ public class LDPoseHand
 }
 
 [Serializable]
+public class LDPoseBeat
+{
+    [LDLabel("頭の傾き(度)", -30f, 30f)] public float headRoll;
+    [LDLabel("背骨を横へ曲げる(度)", -20f, 20f)] public float lean;
+    [LDLabel("腰を横へずらす(胴の長さが1、画面の右がプラス)", -1f, 1f)] public float hipsX;
+    [LDLabel("左足を横へ出す(胴の長さが1、画面の右がプラス)", -1f, 1f)] public float leftFootX;
+    [LDLabel("右足を横へ出す(胴の長さが1、画面の右がプラス)", -1f, 1f)] public float rightFootX;
+    [LDLabel("左腕を外へ上げる(度、0 真下・90 真横)", -30f, 120f)] public float leftArm = 20f;
+    [Tooltip("肩から手首までの長さ。腕をまっすぐ伸ばした時が 1。小さくするとひじが曲がります。")]
+    [LDLabel("左腕の伸ばし方", .4f, 1f)] public float leftReach = .98f;
+    [LDLabel("右腕を外へ上げる(度、0 真下・90 真横)", -30f, 120f)] public float rightArm = 20f;
+    [LDLabel("右腕の伸ばし方", .4f, 1f)] public float rightReach = .98f;
+}
+
+[Serializable]
 public class LDPoseData
 {
     [LDLabel("名前")] public string name = "";
@@ -36,6 +51,16 @@ public class LDPoseData
     [LDLabel("腰の傾き(度)", -12f, 12f)] public float hipsRoll;
     [LDLabel("右手(骨の名前が Right の側)")] public LDPoseHand right = new LDPoseHand();
     [LDLabel("左手(骨の名前が Left の側)")] public LDPoseHand left = new LDPoseHand();
+
+    [Header("くり返す動き(ダンスなど。拍が空なら、止まった姿勢)")]
+    [Tooltip("1拍ごとの体の形。拍の頭でその形になるようにつなぎ、最後の拍の次は最初の拍へ戻ります。入れると、上の頭・背骨・腰・手の値は使いません。")]
+    [LDLabel("拍ごとの形")] public LDPoseBeat[] beats = new LDPoseBeat[0];
+    [LDLabel("速さ(1分の拍の数)", 30f, 240f)] public float bpm = 120f;
+    [Tooltip("この回数くり返したら、ふだんの姿勢へ戻る。0 で次に呼ばれるまで続ける。")]
+    [LDLabel("くり返す回数", 0f, 32f)] public float loops;
+    [LDLabel("拍ごとに腰を沈める深さ(胴の長さが1)", 0f, .2f)] public float bounce;
+    [LDLabel("足を出す時に上げる高さ(胴の長さが1)", 0f, .3f)] public float stepLift = .07f;
+    public bool Moves { get { return beats != null && beats.Length > 0; } }
 
     public bool Matches(string key)
     {
@@ -57,15 +82,54 @@ public class LDPoseFile
 public class LDPoseBlend
 {
     readonly LDRigSolverCore core; readonly LDRigSolverGoal goal;
-    double[] a = new double[7], b = new double[7], v = new double[7];
+    const int N = 9;   // 頭の傾き・顔の左右・上下・背骨・腰の横・腰の下・腰の傾き・左足の横・右足の横
+    double[] a = new double[N], b = new double[N], v = new double[N];
+    double beat; bool mir; readonly double[] lift = new double[2];
     double wa, wb, t = 1, dur, hold; readonly double[] ca = new double[2], ta = new double[2];
     readonly LDRigSolverHand[] h = { new LDRigSolverHand(), new LDRigSolverHand() };
     public LDPoseData Current { get; private set; }
+    /// <summary>くり返す動きの速さと大きさ(1 が姿勢の一覧に書いたまま)。</summary>
+    public double tempo = 1, size = 1;
     public bool Moving { get { return t < 1; } }
 
     public LDPoseBlend(LDRigSolverCore core, LDRigSolverGoal goal) { this.core = core; this.goal = goal; }
 
-    double Now() { double k = LDRigSolverMath.Smooth01(t); for (int i = 0; i < 7; i++) v[i] = a[i] + (b[i] - a[i]) * k; return wa + (wb - wa) * k; }
+    double Now()
+    {
+        double k = LDRigSolverMath.Smooth01(t); for (int i = 0; i < 7; i++) v[i] = a[i] + (b[i] - a[i]) * k;
+        // 足は、外へ出る方の足を先に、片方ずつ動かす(両足で滑らないように)
+        double up = Current != null ? Current.stepLift : .07;
+        for (int i = 0; i < 2; i++)
+        {
+            double d = b[7 + i] - a[7 + i], o = b[8 - i] - a[8 - i], q = t; bool first = i == 0 ? d > 0 : d < 0;
+            if (t < 1 && Math.Abs(d) > 1e-6 && Math.Abs(o) > 1e-6) q = LDRigSolverMath.Clamp(first ? 2 * t : 2 * t - 1, 0, 1);
+            v[7 + i] = a[7 + i] + d * LDRigSolverMath.Smooth01(q);
+            if (t < 1 && !Going) lift[i] = up * Math.Sin(Math.PI * q) * Math.Min(1, Math.Abs(d) / .1);
+        }
+        return wa + (wb - wa) * k;
+    }
+    bool Going { get { return Current != null && Current.Moves; } }
+
+    // 拍と拍の間。拍の 8 割で次の形に着いて、残りは止める
+    static double Between(double p, double q, double f) { return p + (q - p) * LDRigSolverMath.Smooth01(f * 1.25); }
+    /// <summary>くり返す動きの、今の拍の形を b と手の目標に書く。</summary>
+    void Dance()
+    {
+        var p = Current; int n = p.beats.Length, i0 = (int)Math.Floor(beat) % n; double f = beat - Math.Floor(beat), s = (mir ? -1 : 1) * size; var x = p.beats[i0]; var y = p.beats[(i0 + 1) % n];
+        bool feet = false; for (int i = 0; i < 2; i++) feet = feet || (core.legs[i] != null && !core.legs[i].locked);
+        double go = feet ? 1 : .7;   // 足先が絵に無いキャラは、その場でゆれるだけにする
+        b[0] = s * Between(x.headRoll, y.headRoll, f); b[1] = b[2] = b[6] = 0; b[3] = s * Between(x.lean, y.lean, f); b[4] = s * go * Between(x.hipsX, y.hipsX, f);
+        double c = Math.Cos(Math.PI * beat); b[5] = p.bounce * size * c * c;
+        for (int i = 0; i < 2; i++)
+        {
+            bool left = (i == 0) != mir; double u = left ? x.leftFootX : x.rightFootX, w = left ? y.leftFootX : y.rightFootX;
+            b[7 + i] = s * Between(u, w, f); double e = Math.Min(1, f * 1.25); lift[i] = p.stepLift * Math.Sin(Math.PI * e) * Math.Min(1, Math.Abs(w - u) * size / .1);
+            var m = core.arms[i]; var o = h[i];   // 腕の座標は、体の外の側が x の小さい方 o.kind = 0; if (m == null) continue;
+            double an = Between(left ? x.leftArm : x.rightArm, left ? y.leftArm : y.rightArm, f), r = Between(left ? x.leftReach : x.rightReach, left ? y.leftReach : y.rightReach, f) * (m.L1 + m.l2);
+            double rest = Math.Atan2(m.Sx - m.Wx, m.Wy - m.Sy) / LDRigSolverMath.DEG; an = (rest + (an - rest) * size) * LDRigSolverMath.DEG;
+            o.kind = 3; o.anchor = ""; o.along = o.outward = o.contact = o.turn = 0; o.x = core.m[i] * (m.Sx - r * Math.Sin(an)); o.y = m.Sy + r * Math.Cos(an);
+        }
+    }
 
     static void Fill(LDPoseHand s, LDRigSolverHand o)
     {
@@ -77,13 +141,13 @@ public class LDPoseBlend
     /// <summary>姿勢へ移り始める。p が null ならふだんの姿勢へ戻す。mirror で左右を入れ替える。seconds が 0 以上なら、かける時間を決め直す。</summary>
     public void Play(LDPoseData p, bool mirror = false, float seconds = -1f)
     {
-        wa = Now(); Array.Copy(v, a, 7); double k = LDRigSolverMath.Smooth01(t);
+        wa = Now(); Array.Copy(v, a, N); double k = LDRigSolverMath.Smooth01(t);
         for (int i = 0; i < 2; i++)
         {
             ca[i] += (h[i].contact - ca[i]) * k; ta[i] += (h[i].turn - ta[i]) * k;
             if (core.arms[i] != null) { core.ContactPoint(i, out double px, out double py); core.ChestLocal(px, py, out goal.hands[i].fromX, out goal.hands[i].fromY); }
         }
-        Current = p; for (int i = 0; i < 7; i++) b[i] = 0; Fill(null, h[0]); Fill(null, h[1]);
+        Current = p; beat = 0; mir = mirror; for (int i = 0; i < N; i++) b[i] = 0; Fill(null, h[0]); Fill(null, h[1]);
         if (p != null)
         {
             double s = mirror ? -1 : 1;
@@ -97,6 +161,12 @@ public class LDPoseBlend
     {
         if (t < 1) t = Math.Min(1, t + dt / dur);
         else if (hold > 0 && Current != null) { hold -= dt; if (hold <= 0) Play(null); }
+        lift[0] = lift[1] = 0;
+        if (Going)
+        {
+            beat += dt * Current.bpm / 60 * tempo;
+            if (Current.loops > 0 && beat >= Math.Round(Current.loops) * Current.beats.Length) Play(null); else Dance();
+        }
         double w = Now(), U = core.U, k = LDRigSolverMath.Smooth01(t);
         goal.headRoll = v[0]; goal.yaw = v[1]; goal.pitch = v[2]; goal.lean = v[3]; goal.hipsDx = v[4] * U; goal.hipsDy = v[5] * U; goal.hipsRoll = v[6];
         goal.headRollW = .3 + .7 * w; goal.hipsW = goal.hipsRollW = goal.leanW = w;
@@ -104,6 +174,7 @@ public class LDPoseBlend
         {
             var o = goal.hands[i]; var s = h[i];
             o.kind = s.kind; o.x = s.x; o.y = s.y; o.anchor = s.anchor; o.along = s.along; o.outward = s.outward;
+            var q = goal.feet[i]; q.dx = v[7 + i] * U; q.dy = -lift[i] * U; q.tilt = 0; q.planted = 1 - (lift[i] > 0 ? Math.Min(1, lift[i] / .05) : 0);
             o.contact = ca[i] + (s.contact - ca[i]) * k; o.turn = ta[i] + (s.turn - ta[i]) * k; o.blend = t;
         }
     }

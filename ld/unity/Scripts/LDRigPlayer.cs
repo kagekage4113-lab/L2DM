@@ -60,6 +60,10 @@ public sealed class LDRigPlayer : MonoBehaviour
     [LDLabel("肩のまわりが腕に付いてくる強さ", 0f, 1f)] public float shoulderFollow = 1f;
     [Tooltip("腕を上げた絵(A03、rig.json の shoulderAbd= の絵)が無い腕を、外へ上げてよい上限(度)。これより上は、1枚の絵では肩の付け根が細く見えて体から離れるので止めます。腕を上げた絵がある腕は rig.json の上限まで。")]
     [LDLabel("腕を上げた絵が無い時の上げる上限(度)", 30f, 100f)] public float armRaiseMaxNoSwap = 80f;
+    [Tooltip("腕が体と1枚の絵で、ひじから先だけが別の絵のキャラは、ダンスなどで腕を上げる動きの時に、ひじから先だけを外へしならせて振ります。その割合。0 で振りません。")]
+    [LDLabel("ひじから先だけの腕を振る割合", 0f, 1f)] public float foreSwing = .4f;
+    [Tooltip("これより大きく振ると、ひじの所が細く折れて見えます。")]
+    [LDLabel("ひじから先だけの腕を振る上限(度)", 0f, 45f)] public float foreSwingMax = 25f;
     [Tooltip("膝を前へ曲げた脚の絵(L12、rig.json の kneeFlex= の絵)が無い脚の、膝が画面の横へずれてよい上限(度)。人の膝は前後にしか曲がらないので、正面の絵では横へほとんど動きません。大きくすると、ひし形の脚・がに股になります(腰を落とせる深さもここで決まります)。絵がある脚は rig.json の上限まで。")]
     [LDLabel("膝を前へ曲げた絵が無い時の膝の上限(度)", 0f, 140f)] public float kneeMaxNoSwap = (float)LDRigSolver.KneeSideways;
     [Tooltip("脚を横へ開いてよい角度。人の股関節は45度ほどまで開きますが、正面の1枚の絵では、それより手前で脚がスカートの横から出て、体から離れて見えます。")]
@@ -94,7 +98,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         return new[]
         {
             new EmotionFace("think", LDFace.Expression.Sad, "think"), new EmotionFace("angry", LDFace.Expression.Angry), new EmotionFace("proud", LDFace.Expression.Smile),
-            new EmotionFace("joy", LDFace.Expression.Joy, "open", "open"), new EmotionFace("sorrow", LDFace.Expression.Sad), new EmotionFace("shame", LDFace.Expression.Smile), new EmotionFace("wave", LDFace.Expression.Smile, "open"),
+            new EmotionFace("joy", LDFace.Expression.Joy, "open", "open"), new EmotionFace("sorrow", LDFace.Expression.Sad), new EmotionFace("shame", LDFace.Expression.Smile), new EmotionFace("wave", LDFace.Expression.Smile, "open"), new EmotionFace("dance", LDFace.Expression.Joy),
         };
     }
 
@@ -134,6 +138,8 @@ public sealed class LDRigPlayer : MonoBehaviour
     float[] rot, scale, jx, jy, tx, ty, world; double hipX, hipY; LDRigPlane[] D;
     readonly HashSet<Transform> bentParts = new HashSet<Transform>();   // 体と同じしなりで曲げている絵(置き場所は腰に付ける)
     readonly List<Wrap> wraps = new List<Wrap>(); readonly List<Moved> moved = new List<Moved>(); readonly List<Layer> layers = new List<Layer>(); readonly List<Shown> hidden = new List<Shown>();
+    sealed class Fore { public Layer l; public int side; public float[] ax = new float[2]; public float ex, ey, len, turn; }   // ひじから先だけの絵。ex,ey: 切り口の真ん中、ax: 手の方、len: しなる長さ、turn: 今の角度(外がプラス、ラジアン)
+    readonly List<Fore> fores = new List<Fore>(); string armNote = "";
     readonly Arm[] arms = new Arm[2]; readonly bool[] legFree = new bool[2];
     Transform bodyPivot, headPivot, neckPivot; Vector3 bodyPos, headPos; Quaternion bodyRot = Quaternion.identity, headRot = Quaternion.identity;
     OpenekoMotion motion; OpenekoNeck neckBefore; OpenekoSoftBody soft; Mesh softMesh; readonly List<Vector3> softVerts = new List<Vector3>(); Vector3[] softRest; int softN;
@@ -181,7 +187,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         if (!on) return;
         if (fresh) { fresh = false; if (!string.IsNullOrEmpty(startEmotion)) SetEmotion(startEmotion); return; }   // 解きは次のフレームから動く
         if (core != solver.Core) { if (solver.Core == null) return; core = solver.Core; HeadPoint(); lastNeck = null; Limits(); }
-        ReadPose(); MoveBones();
+        ReadPose(); MoveBones(); AimFore(Time.deltaTime);
         for (int i = 0; i < 2; i++) if (arms[i] != null) Drive(arms[i], Time.deltaTime);
         if (face != null) face.SetFaceAngle(FaceAngle(true), FaceAngle(false));
         if (faceSet && poses != null) { if (poses.Current != null) poseWasOn = true; else if (poseWasOn) Face(null, null); }   // 姿勢が自分で終わったら、表情も戻す
@@ -227,7 +233,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         var toPx = PxOf(bodySr.transform.parent); if (!Fits(bodySr, body, toPx, out string off)) return Fail("場面の体の絵の位置が rig.json と合いません(" + off + ")。rig.json を作り直すか、組み立て直してください。");
         FindArms(r); var inBody = new HashSet<string>(body.bones);
         string note = ""; for (int s = 0; s < 2; s++) { legFree[s] = inBody.Contains(Side(s) + "UpperLeg"); if (arms[s] == null && r.Bone(Side(s) + "UpperArm") != null) note += (note == "" ? "" : "、") + (s == 0 ? "左腕" : "右腕"); }
-        Status = note == "" ? "" : note + "は体と分かれた絵が無いので、胸と一緒に動くだけです。";
+        Status = armNote = note == "" ? "" : note + "は体と分かれた絵が無いので、胸と一緒に動くだけです。";
 
         // ---- 骨。腕は、今の腕の支点をそのまま使う
         var list = new List<LDRigSolverBone>(); var bones = new List<LDRigBone>();
@@ -600,7 +606,7 @@ public sealed class LDRigPlayer : MonoBehaviour
             var q = FindSprite(p.id); if (q == null || !q.gameObject.activeInHierarchy || !q.enabled || q.GetComponentInChildren<MeshRenderer>(true) != null) continue;
             bool own = false; foreach (var a in arms) own |= a != null && (q.transform.IsChildOf(a.ik.shoulder) || q.transform.IsChildOf(a.ik.transform)); if (own) continue;
             var f = MakeLayer(q, "全身リグ " + q.name, SpriteMaterial(q.sprite.texture), out var g); if (f == null) continue;
-            f.shape = new LDRigBodyShape(sk, f.x, f.y, g, null, new bool[2]); f.mesh.triangles = f.shape.tris; Finish(f); f.u = f.v = null; Hide(q); bentParts.Add(q.transform);
+            f.shape = new LDRigBodyShape(sk, f.x, f.y, g, null, new bool[2]); f.mesh.triangles = f.shape.tris; Finish(f); f.u = f.v = null; Hide(q); bentParts.Add(q.transform); AddFore(f, p.bones);
         }
         // 体の形の中にだけ落ちる影(スカートの影など)は、脚の表面に付いた絵として一緒に曲げる
         var bodyA = LDRigMeshTools.Alpha(bodyPix); var toBody = (PxOf(sr.transform.parent) * Local(sr.transform)).Inverse;
@@ -623,6 +629,57 @@ public sealed class LDRigPlayer : MonoBehaviour
             var l2 = MakeShadowLayer(ss, sr, toPx, mat, tex, a, w, h, out var g2); if (l2 == null) { Destroy(mat); Destroy(tex); continue; }
             leg = CutLegs(l2, cut, ref g2); l2.shape = new LDRigBodyShape(sk, l2.x, l2.y, g2, inArms, legFree, leg); l2.mesh.triangles = l2.shape.tris; Finish(l2);
             shadows.Add(sh); shadowShow.Add(sh.show); sh.show = false;
+        }
+    }
+
+    // ひじの所で切れた絵なら、切り口を体に付けたまま、その先だけをしならせられるようにする
+    void AddFore(Layer l, ICollection<string> bones)
+    {
+        int side = bones.Contains("LeftLowerArm") ? 0 : bones.Contains("RightLowerArm") ? 1 : -1; if (side < 0 || bones.Contains(Side(side) + "UpperArm") || arms[side] != null) return;
+        int b = B(Side(side) + "LowerArm", -1), u = B(Side(side) + "UpperArm", -1); if (b < 0 || u < 0) return; int n = l.x.Length; if (n < 8) return;
+        var q = sk.bones[b]; float dx = q.tailX - q.headX, dy = q.tailY - q.headY; bool tall = Mathf.Abs(dy) >= Mathf.Abs(dx); float sg = (tall ? dy : dx) < 0f ? -1f : 1f, lo = float.MaxValue, hi = float.MinValue;
+        for (int i = 0; i < n; i++) { float t = sg * (tall ? l.y[i] : l.x[i]); lo = Mathf.Min(lo, t); hi = Mathf.Max(hi, t); }
+        float w0 = float.MaxValue, w1 = float.MinValue, tx = 0f, ty = 0f; int m = 0;
+        for (int i = 0; i < n; i++)
+        {
+            float t = sg * (tall ? l.y[i] : l.x[i]); if (t <= lo + step) { float w = tall ? l.x[i] : l.y[i]; w0 = Mathf.Min(w0, w); w1 = Mathf.Max(w1, w); }
+            if (t >= hi - .35f * (hi - lo)) { tx += l.x[i]; ty += l.y[i]; m++; }
+        }
+        if (w1 - w0 < 2f || hi - lo < 1.5f * (w1 - w0)) return;   // 細長くない絵は、腕の先として曲げない
+        var f = new Fore { l = l, side = side, ex = tall ? .5f * (w0 + w1) : sg * lo, ey = tall ? sg * lo : .5f * (w0 + w1), len = 1.3f * (w1 - w0) };
+        f.ax[0] = tx / m - f.ex; f.ax[1] = ty / m - f.ey; float k = Mathf.Sqrt(f.ax[0] * f.ax[0] + f.ax[1] * f.ax[1]); f.ax[0] /= k; f.ax[1] /= k; fores.Add(f);
+        if (fores.Count == 1 && armNote != "") Status = Status.Replace(armNote, armNote.Replace("動くだけです。", "動きます(ダンスなどでは、ひじから先だけ外へ振ります)。"));
+    }
+
+    // 腕を上げる動き(ダンスなど、胸に付いた点への目標)の角度を、ひじから先の角度に直す
+    void AimFore(float dt)
+    {
+        foreach (var f in fores)
+        {
+            var h = solver.Goal.hands[f.side]; var a = core.arms[f.side]; double want = 0;
+            if (a != null && h.kind == 3 && foreSwing > 0f)
+            {
+                double an = Math.Atan2(a.Sx - core.m[f.side] * h.x, h.y - a.Sy), rest = Math.Atan2(a.Sx - a.Wx, a.Wy - a.Sy), max = foreSwingMax * LDRigSolverMath.DEG;
+                want = LDRigSolverMath.Clamp((an - rest) * foreSwing, -.4 * max, max) * LDRigSolverMath.Smooth01(h.blend);
+            }
+            f.turn += (float)(LDRigSolverMath.Ease(dt, .06) * (want - f.turn)); if (want == 0 && Mathf.Abs(f.turn) < 1e-4f) f.turn = 0f;
+        }
+    }
+    void BendFore(Fore f)
+    {
+        if (f.turn == 0f) return; var l = f.l; const int N = 24; int c = B("Chest", B("Spine", 0)); float cw = Mathf.Cos(world[c]), sw = Mathf.Sin(world[c]), out_ = f.ex > sk.bones[c].headX ? -1f : 1f, end = f.len;
+        var px = new float[N + 1]; var py = new float[N + 1]; var ph = new float[N + 1]; float hs = end / N;
+        for (int i = 0; i <= N; i++)
+        {
+            float t = i / (float)N; ph[i] = out_ * f.turn * t * t * (3f - 2f * t); if (i == 0) { px[0] = f.ex; py[0] = f.ey; continue; }
+            float p = .5f * (ph[i] + ph[i - 1]), co = Mathf.Cos(p), si = Mathf.Sin(p); px[i] = px[i - 1] + hs * (co * f.ax[0] - si * f.ax[1]); py[i] = py[i - 1] + hs * (si * f.ax[0] + co * f.ax[1]);
+        }
+        for (int i = 0; i < l.x.Length; i++)
+        {
+            float rx = l.x[i] - f.ex, ry = l.y[i] - f.ey, d = rx * f.ax[0] + ry * f.ax[1]; if (d <= 0f) continue;
+            float g = Mathf.Min(d / hs, N); int j = Mathf.Min((int)g, N - 1); float e = g - j, a = ph[j] + (ph[j + 1] - ph[j]) * e, co = Mathf.Cos(a), si = Mathf.Sin(a), over = Mathf.Max(0f, d - end);
+            float bx = px[j] + (px[j + 1] - px[j]) * e, by = py[j] + (py[j + 1] - py[j]) * e, ox = rx - d * f.ax[0] + over * f.ax[0], oy = ry - d * f.ax[1] + over * f.ax[1];
+            float mx = bx + co * ox - si * oy - l.x[i], my = by + si * ox + co * oy - l.y[i]; l.ox[i] += cw * mx - sw * my; l.oy[i] += sw * mx + cw * my;
         }
     }
 
@@ -744,7 +801,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     void DrawBody()
     {
         if (layers.Count == 0) return;
-        bool sf = Soft; int n = sk.bones.Length; var now = new float[2 * n + 2]; Array.Copy(rot, now, n); Array.Copy(scale, 0, now, n, n); now[2 * n] = shoulderFollow; now[2 * n + 1] = sf ? 1f : 0f;
+        bool sf = Soft; int n = sk.bones.Length; var now = new float[2 * n + 2 + fores.Count]; for (int i = 0; i < fores.Count; i++) now[2 * n + 2 + i] = fores[i].turn; Array.Copy(rot, now, n); Array.Copy(scale, 0, now, n, n); now[2 * n] = shoulderFollow; now[2 * n + 1] = sf ? 1f : 0f;
         bool pose = Changed(ref lastBody, now); if (!pose && !sf) return;
         if (sf) softMesh.GetVertices(softVerts);
         if (pose && art != null) ShowLegs();
@@ -757,6 +814,7 @@ public sealed class LDRigPlayer : MonoBehaviour
                 // 鎖骨の回転だけを、肩の近くへ足す(胸の動きは網目の側に入っている)
                 float c = Mathf.Cos(rot[b]) - 1f, q = Mathf.Sin(rot[b]), hx = sk.bones[b].headX, hy = sk.bones[b].headY; for (int i = 0; i < m; i++) if (w[i] > 0f) { float dx = l.x[i] - hx, dy = l.y[i] - hy, e = w[i] * shoulderFollow; l.ox[i] += e * (c * dx - q * dy); l.oy[i] += e * (q * dx + c * dy); }
             }
+            if (pose) foreach (var f in fores) if (f.l == l) BendFore(f);
             for (int i = 0; i < m; i++) { float dx = l.ox[i] - l.x[i], dy = l.oy[i] - l.y[i]; l.verts[i] = new Vector3(l.rest[i].x + l.lxx * dx + l.lyx * dy, l.rest[i].y + l.lxy * dx + l.lyy * dy, l.rest[i].z); }
             if (sf && l.u != null) AddSoft(l);
             l.mesh.vertices = l.verts; l.mesh.RecalculateBounds();
@@ -813,7 +871,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         on = false; ReleaseTargets(); Face(null, null); if (face != null) { face.ReleaseFace(); face = null; }
         for (int i = moved.Count - 1; i >= 0; i--) { var m = moved[i]; if (m.t == null || m.parent == null) continue; m.t.SetParent(m.parent, false); m.t.SetSiblingIndex(m.index); }
         moved.Clear(); foreach (var w in wraps) if (w.node != null) { w.node.SetParent(null, false); Destroy(w.node.gameObject); } wraps.Clear();   // 壊すのはフレームの終わりなので、先に並びから外す
-        foreach (var l in layers) Kill(l); layers.Clear(); foreach (var s in madeSprites) LDRigMeshTools.Kill(s); madeSprites.Clear(); art = null; bentParts.Clear(); legsOn = false; if (neckLayer != null) Kill(neckLayer); neckLayer = null; neck = null;
+        foreach (var l in layers) Kill(l); layers.Clear(); foreach (var s in madeSprites) LDRigMeshTools.Kill(s); madeSprites.Clear(); art = null; bentParts.Clear(); fores.Clear(); legsOn = false; if (neckLayer != null) Kill(neckLayer); neckLayer = null; neck = null;
         for (int i = 0; i < shadows.Count; i++) if (shadows[i] != null) shadows[i].show = shadowShow[i]; shadows.Clear(); shadowShow.Clear();
         for (int i = hidden.Count - 1; i >= 0; i--) if (hidden[i].r != null) hidden[i].r.enabled = hidden[i].on; hidden.Clear();
         if (neckBefore != null) { neckBefore.enabled = true; if (motion != null) motion.neck = neckBefore; neckBefore = null; }
