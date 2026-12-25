@@ -387,6 +387,12 @@ def sample_img(pm, U):
     return cv2.remap(pm, m[..., 0], m[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0)) * ok[..., None]
 
 
+def grab(img, q):
+    """位置 q(N,2 px)の値を拾う(線形)。数が多くてもよい"""
+    n = len(q); m = 4096; r = -(-n // m); z = np.full((max(r, 1) * m, 2), -9, np.float32); z[:n] = np.asarray(q) - .5; z = z.reshape(-1, m, 2)
+    o = cv2.remap(img, z[..., 0], z[..., 1], cv2.INTER_LINEAR); return o.reshape((-1,) + o.shape[2:])[:n]
+
+
 def over(dst, src, alpha=1.):
     """dst(掛け算済み)に src を重ねる"""
     if alpha != 1.:

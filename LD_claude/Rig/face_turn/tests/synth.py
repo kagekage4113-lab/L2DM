@@ -102,11 +102,19 @@ def error(ch, truth, key, g):
     return e.mean(), np.percentile(e, 95), np.linalg.norm(truth.move(g, p), axis=1).mean()
 
 
+def worn(ch, g):
+    """かぶっている物(帽子・ヘッドドレス)か: 前髪の手前に、前髪の幅の半分より広く重なっている。向いても髪の手前のまま"""
+    if 'hair_front' not in ch.groups or max(i['order'] for i in ch.groups[g] if i['show']) < max(i['order'] for i in ch.groups['hair_front'] if i['show']):
+        return False
+    h = ch.group_image('hair_front')[..., 3] >= 128; m = h & (ch.group_image(g)[..., 3] >= 128)
+    return m.any(0).sum() > .5 * h.any(0).sum()
+
+
 def run(name, mode='pair', angle=30., seed=0, wobble=1.5, log=print):
     ch = ft.Char(ROOT / 'chars' / name); T = Truth(ch, angle, wobble, seed)
     lo = lambda g: min(i['order'] for i in ch.groups[g] if i['show'])
     beh = {g: lo('face') - 1 for g in ch.groups if g == ('hair_side_R' if angle > 0 else 'hair_side_L')}     # 奥の横髪は顔の奥
-    beh.update({g: lo('hair_back') - 1 for g in ch.groups if ft.kind_of(g) == 'other' and g != 'neck' and 'hair_back' in ch.groups})   # 頭の後ろの飾りは髪の奥
+    beh.update({g: lo('hair_back') - 1 for g in ch.groups if ft.kind_of(g) == 'other' and g != 'neck' and 'hair_back' in ch.groups and not worn(ch, g)})   # 頭の後ろの飾りは髪の奥
     src = dict(whole=T.picture(behind=beh))
     if mode == 'pair':
         for g in ch.groups:
