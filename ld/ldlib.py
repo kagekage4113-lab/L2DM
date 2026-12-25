@@ -458,7 +458,7 @@ def make_white(lash, curve, H, W, ref=None, iris=None):
     k = lab[int(round(curve['icy'])), int(round(curve['icx']))]
     if k > 0: m = (cv2.dilate((lab == k).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & m
     # 縁は、上下の線からの距離で、なめらかに(ぎざぎざにしない)
-    upv = np.where(np.isfinite(up), up, 0)[None, :]; lov = lo[None, :]
+    upv = np.where(np.isfinite(up), up, 0)[None, :]; lov = np.where(np.isfinite(lo), lo, -np.inf)[None, :]   # 下まぶたが無い列(NaN)は白目なし
     soft = np.clip(Y - (upv - 2) + .5, 0, 1) * np.clip(lov - Y + .5, 0, 1)
     reg = cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
     a = (soft * reg).astype(np.float32)
@@ -940,7 +940,7 @@ def face_sheet(path, ref, face_box, outdir, strong=True):
     return True, log, problems
 
 
-def align_cover(ref, x, log=None, name='hat'):
+def align_cover(ref, x, log=None, name='hat', near=False):
     """かぶり物(帽子)の位置合わせ。Gemini が脱いだ形で丸ごと描くと、つばの裏(元絵では頭で隠れている所)があって、
     全体の形では合わない。上半分(てっぺん・バンド・リボン。元絵でも見えている所)だけで、倍率と位置を探す。"""
     b = bbox(x[..., 3], .5)
@@ -950,19 +950,31 @@ def align_cover(ref, x, log=None, name='hat'):
     # 同色の服に吸着しないよう、帽子の上端を人物上部で探す。
     top = (bbox(ref.rgba[..., 3], .5) or (0, 0, W, H))[1]
     max_y = min(int(H*.7), top + int(.22*(H-top)))
-    for s in np.arange(.5, 1.6, .01):
+    # near: R00 と同じ座標で描かれた素材(5枚方式のC2)。倍率は1の近く、位置は元の近くだけを探し、
+    # 動かさないより はっきり良いときだけ動かす(同じ色の髪や服に吸い付いて縮む誤りを防ぐ)
+    scales = np.arange(.9, 1.101, .01) if near else np.arange(.5, 1.6, .01)
+    pad = int(.08 * max(x1 - x0, y1 - y0)) + 6
+    stay = None
+    for s in scales:
         t = cv2.resize(Tt, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
         if t.shape[1] >= W or t.shape[0] >= H * .7: continue
         m = np.ascontiguousarray((t[..., 3:] > .8).astype(np.float32).repeat(3, 2))
         if m.sum() < 300: continue
-        r = cv2.matchTemplate(np.ascontiguousarray(ref.rgb[:max_y+t.shape[0]]), np.ascontiguousarray(t[..., :3]), cv2.TM_SQDIFF, mask=m)
+        r = cv2.matchTemplate(np.ascontiguousarray(ref.rgb[:max(max_y, y0 + pad)+t.shape[0]]), np.ascontiguousarray(t[..., :3]), cv2.TM_SQDIFF, mask=m)
+        if near:
+            ex, ey = x0 + (x1 - x0) * (1 - s) / 2, y0
+            yy, xx = np.mgrid[:r.shape[0], :r.shape[1]]
+            r = np.where((np.abs(xx - ex) <= pad) & (np.abs(yy - ey) <= pad), r, np.inf).astype(np.float32)
+            if abs(s - 1) < 1e-6 and y0 < r.shape[0] and x0 < r.shape[1]:
+                stay = (float(r[y0, x0]) / m.sum(), 1.0, (x0, y0))
         mn, _, ml, _ = cv2.minMaxLoc(r); v = mn / m.sum()
-        if best is None or v < best[0]: best = (v, s, ml)
+        if np.isfinite(v) and (best is None or v < best[0]): best = (v, s, ml)
     if best is None: return x
+    if stay is not None and np.isfinite(stay[0]) and best[0] > .85 * stay[0]: best = stay
     v, s, (mx, my) = best
     F = cv2.resize(T, None, fx=s, fy=s, interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR)
     out = np.zeros((H, W, 4), np.float32); h, w = F.shape[:2]
     X0, Y0 = max(mx, 0), max(my, 0); X1, Y1 = min(mx + w, W), min(my + h, H)
     out[Y0:Y1, X0:X1] = F[Y0 - my:Y1 - my, X0 - mx:X1 - mx]
-    if log is not None: log[name + '_上半分で合わせた'] = dict(倍率=round(float(s), 3), x=int(mx), y=int(my), 色の差=round(float(v), 4))
+    if log is not None: log[name + '_上半分で合わせた'] = dict(倍率=round(float(s), 3), x=int(mx), y=int(my), 色の差=round(float(v), 4), **({'元の位置の近くだけ': True, '動かさなかった': best is stay} if near else {}))
     return out

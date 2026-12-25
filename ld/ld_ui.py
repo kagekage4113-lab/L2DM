@@ -14,7 +14,7 @@ CHARS = os.path.join(ROOT, 'chars')
 SETTINGS = os.path.join(HERE, 'ui_settings.json')
 PORT = 8765
 sys.path.insert(0, HERE)
-import ld_requests, ldfive
+import ld_requests, ldfive, ldregions, ldsplit, ldfix
 from pathlib import Path
 import ldquality as quality
 
@@ -68,8 +68,8 @@ def requests_info(name):
         out.append(dict(rid=rid, legacy=legacy, title=title, purpose=purpose, text=text, check=check, optional=ld_requests.optional_request(spec, rid), files=files))
     return spec, out
 
-def run_py(args):
-    p = subprocess.run([sys.executable, os.path.join(HERE, 'ld.py')] + args, cwd=HERE, capture_output=True,
+def run_py(args, script='ld.py'):
+    p = subprocess.run([sys.executable, os.path.join(HERE, script)] + args, cwd=HERE, capture_output=True,
                        env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
     return p.returncode == 0, (p.stdout + p.stderr).decode('utf-8', 'replace')
 
@@ -79,6 +79,7 @@ def start_job(name, kind, args):
         jobs[name] = dict(running=True, log='', ok=None, kind=kind, t=time.time())
     def work():
         ok, log = run_py(args)
+        # 目のキャラメイクで作った目は、ld.py build の中で入れ直す(ld.py の build の入口)
         with lock: jobs[name].update(running=False, ok=ok, log=log, sec=round(time.time() - jobs[name]['t'], 1))
     threading.Thread(target=work, daemon=True).start()
     return True
@@ -129,6 +130,19 @@ def decode_data_url(s):
 
 # ---------------------------------------------------------------- 重ねて確認(1枚ずつ)
 _ref_cache = {}
+def sheet_state(d, kind):
+    """画面に出す枠割りシートの状態: ひな形・依頼文・採用中・最近の候補"""
+    P = ldsplit.paths(d, kind)
+    ad = ldsplit.adopted(d, kind)
+    cands = ldsplit.candidates(d, kind)[:8]
+    slim = lambda r: r and {k: r.get(k) for k in ('id', 'version', '採用できる', 'blocks', 'problems', '採用した時刻', 'R00が違う', '素材のR08が優先')}
+    return dict(made=os.path.exists(P['layout']),
+                prompt=open(P['prompt'], encoding='utf-8').read() if os.path.exists(P['prompt']) else '',
+                version=json.load(open(P['layout'], encoding='utf-8')).get('version') if os.path.exists(P['layout']) else None,
+                adopted=slim(ad), candidates=[slim(r) for r in cands],
+                face_split=bool(spec_of(os.path.basename(d)).get('face_split')) if kind == 'face' else None)
+
+
 def preview_png(name, rid, fname):
     import numpy as np
     from PIL import Image
@@ -177,7 +191,17 @@ class H(BaseHTTPRequestHandler):
         if not self.local_only(): return self.send(403, {'error': 'forbidden'})
         u = urllib.parse.urlparse(self.path); p = [urllib.parse.unquote(x) for x in u.path.split('/') if x]
         try:
-            if not p: return self.send(200, open(os.path.join(HERE, 'ui', 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if not p:                                            # 元の画面。見出しに、目のキャラメイクへの道を足す
+                h = open(os.path.join(HERE, 'ui', 'index.html'), encoding='utf-8').read()
+                return self.send(200, h.replace('</header>', '<a class="btn" href="/eyemaker" style="margin-left:auto">目のキャラメイク</a></header>', 1), 'text/html; charset=utf-8')
+            if p == ['eyemaker']:
+                return self.send(200, open(os.path.join(HERE, 'ui', 'eyemaker.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if len(p) == 2 and p[0] == 'eyemaker' and p[1] in ('core.js', 'face.js', 'fit.js', 'designs.js', 'app.js', 'style.css'):
+                return self.send(200, open(os.path.join(HERE, 'ui', 'eyemaker', p[1]), 'rb').read(), ('text/css' if p[1].endswith('.css') else 'text/javascript') + '; charset=utf-8')
+            if len(p) == 3 and p[:2] == ['api', 'eyemaker']:     # 目のキャラメイク: 今の目と、顔のまわりの絵
+                import eyemaker
+                if jobs.get(p[2], {}).get('running'): raise ValueError('組み立ての途中です。終わってから開いてください。')
+                return self.send(200, eyemaker.data(cdir(p[2])))
             if p == ['api', 'chars']:
                 os.makedirs(CHARS, exist_ok=True); L_ = []
                 for n in sorted(os.listdir(CHARS)):
@@ -197,6 +221,33 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, dict(spec=s, requests=R, needsBuild=bool(pending), quality=quality_data(p[2]), qualityConfig=quality_config(), batch=ld_requests.batch_prompt(s, {r['rid'] for r in R if r['files']}), report=open(rep, encoding='utf-8').read() if os.path.exists(rep) else '',
                                            job=jobs.get(p[2]), checks=[f for f in ('check_全体.png', 'check_口.png', 'check_あご.png')
                                                                         if os.path.exists(os.path.join(d, 'out', f))]))
+            if p == ['tune']:
+                return self.send(200, open(os.path.join(HERE, 'ui', 'tune.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if len(p) == 3 and p[:2] == ['api', 'regions']:      # 範囲(無ければ R00 から推定して作る)
+                d = cdir(p[2]); data = ldregions.current(d)
+                sheets = {k: sheet_state(d, k) for k in ('face', 'hair', 'c2')}
+                return self.send(200, dict(data=data, sheets=sheets, spec=spec_of(p[2])))
+            if len(p) == 3 and p[:2] == ['api', 'layers']:       # 補正の画面: 補正をかける前の層と描く順、いまの補正
+                d = cdir(p[2]); bd = os.path.join(d, 'out', '補正前'); ld_ = os.path.join(d, 'out', 'layers')
+                oj = os.path.join(bd, 'order.json')
+                fix = ldfix.load(d); L_ = []; note = ''
+                if os.path.exists(oj): orders = json.load(open(oj, encoding='utf-8'))
+                else:   # 古い出力(補正前の記録が無い): 補正が無ければ、書き出した層と描く順をそのまま使える
+                    lj = os.path.join(d, 'out', 'unity', 'Layout', 'rough_layout.json')
+                    items = json.load(open(lj, encoding='utf-8')).get('items', []) if os.path.exists(lj) else []
+                    orders = {it.get('png') or it['name']: it.get('order', 0) / 10 for it in items}
+                    if os.path.isdir(ld_):
+                        for f in os.listdir(ld_):
+                            if f.endswith('.png'): orders.setdefault(f[:-4], 50.0)
+                    note = ('この出力は補正画面より前の組み立てです。描く順は書き出し時の値を使っています。' +
+                            ('補正が保存されているので、正しく重ねて見るにはもう一度組み立ててください。' if fix['layers'] else '')) if orders else ''
+                for n, o in sorted(orders.items(), key=lambda kv: kv[1]):
+                    if n.startswith('mouth_') and n != 'mouth_closed': continue
+                    for f in (os.path.join(bd, n + '.png'), os.path.join(ld_, n + '.png')):
+                        if os.path.exists(f):
+                            L_.append(dict(name=n, order=o, src='/file/' + urllib.parse.quote(p[2]) + '/' + urllib.parse.quote(os.path.relpath(f, d).replace(os.sep, '/')),
+                                           fix=fix['layers'].get(n))); break
+                return self.send(200, dict(layers=L_, fix=fix, built=bool(L_), note=note))
             if len(p) == 3 and p[:2] == ['api', 'job']:
                 return self.send(200, jobs.get(p[2]) or {})
             if len(p) == 5 and p[:2] == ['api', 'preview']:
@@ -206,7 +257,8 @@ class H(BaseHTTPRequestHandler):
                 d = os.path.realpath(cdir(p[1])); f = os.path.realpath(os.path.join(d, *p[2:]))
                 if not f.startswith(d + os.sep) or not os.path.isfile(f): return self.send(404, {'error': 'not found'})
                 ext = f.lower().rsplit('.', 1)[-1]
-                ct = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'md': 'text/plain; charset=utf-8'}.get(ext, 'application/octet-stream')
+                ct = {'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'webp': 'image/webp', 'md': 'text/plain; charset=utf-8',
+                      'txt': 'text/plain; charset=utf-8', 'json': 'application/json; charset=utf-8'}.get(ext, 'application/octet-stream')
                 return self.send(200, open(f, 'rb').read(), ct)
             self.send(404, {'error': 'not found'})
         except Exception as e:
@@ -217,6 +269,48 @@ class H(BaseHTTPRequestHandler):
         p = [urllib.parse.unquote(x) for x in urllib.parse.urlparse(self.path).path.split('/') if x]
         try:
             b = self.body()
+            if len(p) == 3 and p[:2] == ['api', 'regions']:      # 範囲を保存(手で直した印 edited は画面が付ける)
+                d = cdir(p[2]); data = ldregions.current(d)
+                regs = []
+                for r in b['regions']:
+                    if not re.match(r'^[A-Za-z0-9_]{1,40}$', str(r.get('id', ''))): raise ValueError('範囲の名前は半角英数字と _ だけ')
+                    box = [int(round(float(v))) for v in r['box']]
+                    if box[2] <= box[0] or box[3] <= box[1]: raise ValueError(f"範囲 {r['id']} の大きさが0です")
+                    regs.append({**{k: r[k] for k in ('id', 'label', 'group', 'note', 'conf', 'check', 'ask', 'root', 'tip', 'front', 'edited', 'manual') if k in r}, 'box': box})
+                data['regions'] = regs; ldregions.save(d, data)
+                return self.send(200, dict(ok=True, data=data))
+            if len(p) == 4 and p[:2] == ['api', 'regions'] and p[3] == 'detect':
+                d = cdir(p[2]); data = ldregions.update(d)
+                return self.send(200, dict(ok=True, data=data))
+            if len(p) == 4 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2'):    # ひな形を作る
+                d = cdir(p[2]); paths_, lay = ldsplit.make_for(d, p[3])
+                rel = lambda f: os.path.relpath(f, d).replace(os.sep, '/')
+                return self.send(200, dict(ok=True, sheet=rel(paths_['sheet']), guide=rel(paths_['guide']), prompt=open(paths_['prompt'], encoding='utf-8').read(), cells=len(lay['cells'])))
+            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'unpack':   # 返りを検査する(検査だけ。何も入れ替えない)
+                d = cdir(p[2])
+                try: ext, data = decode_data_url(b['image'])
+                except Exception: raise ValueError('画像として読めませんでした')
+                import tempfile
+                with tempfile.TemporaryDirectory(prefix='ldui_') as td:
+                    f = os.path.join(td, '返り.' + ext); open(f, 'wb').write(data)
+                    rep = ldsplit.inspect(d, p[3], f)
+                return self.send(200, dict(ok=True, report=rep, state=sheet_state(d, p[3])))
+            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'adopt':    # 明示した時だけ採用
+                d = cdir(p[2]); ldsplit.adopt(d, p[3], str(b.get('id', '')))
+                return self.send(200, dict(ok=True, state=sheet_state(d, p[3])))
+            if len(p) == 5 and p[:2] == ['api', 'sheet'] and p[3] in ('face', 'hair', 'c2') and p[4] == 'unadopt':
+                d = cdir(p[2]); ldsplit.unadopt(d, p[3])
+                return self.send(200, dict(ok=True, state=sheet_state(d, p[3])))
+            if len(p) == 3 and p[:2] == ['api', 'fix']:          # 層の補正を保存
+                return self.send(200, dict(ok=True, fix=ldfix.save(cdir(p[2]), b)))
+            if p[:2] == ['api', 'eyemaker'] and (len(p) == 3 or len(p) == 4 and p[3] == 'restore'):   # 作った目を組み立ての結果へ入れる / 作る前の目に戻す
+                import eyemaker
+                d = cdir(p[2])
+                with lock:
+                    if jobs.get(p[2], {}).get('running'): raise ValueError('組み立ての途中です。終わってから書き出してください。')
+                    if len(p) == 4: return self.send(200, eyemaker.restore(d))
+                    eyemaker.save(d, b)
+                    return self.send(200, eyemaker.apply(d))
             if p == ['api', 'quality']:
                 return self.send(200, save_limits(b.get('values')))
             if p == ['api', 'new']:                       # {name, display, image}
