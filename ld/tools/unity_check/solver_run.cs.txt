@@ -88,12 +88,13 @@ class P {
     Console.WriteLine("   C# で {0} 姿勢、1 姿勢 平均 {1:F3} ミリ秒(mono)",n,sw.Elapsed.TotalMilliseconds/n); return 0; }
 
   // 腕だけの目標で、今の LDArmIK と同じ角度か。左右の腕(画面の右の腕は反転した向き)、上腕を短く見せる所も含む
+  static int Count(string dir){ int n=0; while(File.Exists(dir+"/rig_"+n+".json")) n++; return n; }
   static int Arm(string dir){
     var R=new System.Random(3); double du=0,dk=0,worstBody=0,worstBodyFar=0; int n=0,inside=0,shortN=0;
-    for(int r=0;r<20;r++) for(int mode=0;mode<2;mode++){
+    for(int r=0;r<Count(dir);r++) for(int mode=0;mode<2;mode++){
       var par=new LDRigSolverParams(); if(mode==0) par.reachPull=0; var c=Load(dir+"/rig_"+r+".json",par); var g=new LDRigSolverGoal();
-      if(c.arms[0]==null) continue; var ik=new LDArmIK[2];
-      for(int i=0;i<2;i++){ var a=c.arms[i]; ik[i]=new LDArmIK(); ik[i].SetupCanon(new Vector2((float)a.Sx,(float)a.Sy),new Vector2((float)a.Ex,(float)a.Ey),new Vector2((float)a.Wx,(float)a.Wy)); }
+      if(c.arms[0]==null||c.arms[0].locked||c.arms[1].locked) continue; var ik=new LDArmIK[2];
+      for(int i=0;i<2;i++){ var a=c.arms[i]; ik[i]=new LDArmIK(); var q=a.Range; ik[i].adductionMaxDegrees=(float)q[0]; ik[i].abductionMaxDegrees=(float)q[1]; ik[i].extensionMaxDegrees=(float)q[2]; ik[i].flexMaxDegrees=(float)q[3]; ik[i].SetupCanon(new Vector2((float)a.Sx,(float)a.Sy),new Vector2((float)a.Ex,(float)a.Ey),new Vector2((float)a.Wx,(float)a.Wy)); }
       double[] px=new double[2],py=new double[2],vx=new double[2],vy=new double[2]; for(int i=0;i<2;i++){ px[i]=c.arms[i].Wx; py[i]=c.arms[i].Wy; }
       for(int f=0;f<400;f++){ bool far=false;
         for(int i=0;i<2;i++){ var a=c.arms[i]; double L=a.L1+a.l2;

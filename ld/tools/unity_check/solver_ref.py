@@ -2,7 +2,7 @@
 #   python3 solver_ref.py make <出力フォルダ>     … 骨(rig_*.json)・目標の列(in.txt)・Python の答え(py.txt)を書き、可動域・飛び・足のずれを数える
 #   python3 solver_ref.py compare <フォルダ>      … C# の答え(cs.txt)と比べる
 #   python3 solver_ref.py draw <出力フォルダ>     … 棒人間の連続画像(Pillow が要る)
-import json, math, os, random, sys
+import glob, json, math, os, random, sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 RIG = os.path.join(HERE, '..', '..', 'rig')
@@ -10,6 +10,7 @@ sys.path.insert(0, RIG)
 import solver as V
 import pose as Q
 POSES = os.path.join(RIG, 'poses.json')
+CHARS = os.environ.get('LD_CHARS') or os.path.join(HERE, '..', '..', '..', 'chars')
 DT = 1 / 60
 
 
@@ -60,21 +61,24 @@ YOUMU = dict(cx=430, neck=310, chin=275, top=100, hip=575, chest=440, sh=(364.6,
 MOKOU = dict(cx=430, neck=390, chin=350, top=120, hip=690, chest=560, sh=(359, 367), el=(330, 478), wr=(283, 619), ft=(262, 690))
 CHIBI = dict(cx=430, neck=560, chin=530, top=180, hip=760, chest=650, sh=(365, 585), el=(330, 670), wr=(300, 750), ft=(285, 800),
              leg=[(400, 780), (395, 900), (392, 1010), (392, 1060)])
-DEPTH = {'UpperLeg': dict(flex=[0, 90]), 'LowerLeg': dict(flex=[0, 130]), 'Head': dict(twist=[-40, 40], flex=[-20, 25]), 'Neck': dict(rot=[-20, 20], twist=[-20, 20], flex=[-5, 10]), 'Chest': dict(twist=[-15, 15])}
+DEPTH = {'UpperLeg': dict(flex=[0, 90]), 'LowerLeg': dict(flex=[0, 130]), 'Head': dict(yaw=[-40, 40], pitch=[-20, 25]), 'Neck': dict(rot=[-20, 20], twist=[-20, 20], flex=[-5, 10]), 'Chest': dict(twist=[-15, 15])}
+
+
+LOCK = {'LowerLeg': dict(rot=[0, 0]), 'Foot': dict(rot=[0, 0])}     # 膝から先が絵の外
 
 
 def rigs():
     out = [('妖夢の寸法', skeleton(**YOUMU)), ('妹紅の寸法(脚なし)', skeleton(**MOKOU)), ('頭の大きい体', skeleton(**CHIBI)),
            ('奥行きの絵あり', skeleton(limits=DEPTH, **YOUMU)), ('左右の名前が逆', skeleton(swap=True, **YOUMU)),
            ('手・足・肩の骨なし', skeleton(drop=('LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'LeftShoulder', 'RightShoulder'), **YOUMU)),
-           ('背骨が1本', None)]
+           ('背骨が1本', None), ('膝から先が絵の外', skeleton(limits=LOCK, **YOUMU))]
     r = skeleton(**YOUMU)
     r['bones'] = [b for b in r['bones'] if b['name'] != 'Spine']
     for b in r['bones']:
         b['parent'] = 'UpperChest' if b['name'] == 'Neck' else b['parent']     # 無い骨(UpperChest・Spine)が親と書いてある
     out[6] = (out[6][0], r)
     R = random.Random(11)
-    for i in range(13):
+    for i in range(12):
         u = R.uniform
         neck, tor, w = u(250, 500), u(150, 330), u(45, 95)
         al, ll, a0 = u(.7, 1.25) * tor, u(.8, 1.9) * tor, u(-5, 40)
@@ -88,6 +92,12 @@ def rigs():
         A = p(K, sp + u(-9, 7), ll * .48)
         out.append(('でたらめな体%d' % (i + 1), skeleton(430, neck, neck - u(20, 45), neck - u(120, 320), neck + tor, neck + tor * u(.4, .6), sh, el, wr, p(wr, a1 + u(-10, 10), al * .2),
                    leg=[H, K, A, p(A, 0, ll * .15)], jit=lambda: R.uniform(-5, 5), limits=DEPTH if i % 4 == 3 else None)))
+    for f in sorted(glob.glob(os.path.join(CHARS, '*', 'rig', 'rig.json'))):       # 絵から測った本物の骨(あれば)
+        r = json.load(open(f, encoding='utf-8'))
+        if len(r['bones']) > 5:
+            for b in r['bones']:
+                b['head'], b['tail'] = [r8(v) for v in b['head']], [r8(v) for v in b['tail']]
+            out.append((os.path.basename(os.path.dirname(os.path.dirname(f))), r))
     return out
 
 
@@ -174,7 +184,7 @@ class Rules:
                 s.jump = max(s.jump, abs(a.tu - before[1][i][0]) / D / DT / v.P['arm_speed'], abs(a.tf - before[1][i][1]) / D / DT / v.P['arm_speed'])
             if l:
                 fl = l.f0 - l.rk
-                e = max(e, l.lo - l.ru, l.ru - l.hi, abs(fl) - l.khi, l.alo - l.ra, l.ra - l.ahi)
+                e = max(e, l.lo - l.ru, l.ru - l.hi, abs(l.rk) if l.lock else abs(fl) - l.khi, l.alo - l.ra, l.ra - l.ahi)
                 s.jump = max(s.jump, *[abs(x - y) / D / DT / v.P['leg_speed'] for x, y in zip((l.ru, l.rk, l.ra), before[2][i])])
         s.over = max(s.over, e / D)
 
@@ -223,7 +233,7 @@ def _still(r):
         s.step(V.Goal(), DT)
     b = s.bones().values()
     z, slip = max(max(abs(v['turn']) for v in b), max(abs(v['scale'] - 1) for v in b)), []
-    if s.legs[0] is not None:
+    if s.legs[0] is not None and not s.legs[0].lock_a and s.legs[0].hi > s.legs[0].lo:
         for dx, dy in ((0, .05), (0, .15), (0, 1), (.3, 0), (-.3, .1), (0, -.3)):
             s = V.Solver(r['bones'])
             g = V.Goal()

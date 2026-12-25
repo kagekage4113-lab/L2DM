@@ -116,6 +116,9 @@ class Arm:
         s.f0w = -wrap(s.af0w - s.au0)
         s.lo, s.hi = lim_u[0] * DEG, lim_u[1] * DEG
         s.flo, s.fhi = min(lim_f[0], -P['elbow_ext']) * DEG, lim_f[1] * DEG
+        s.lock = lim_f[0] == lim_f[1]
+        if s.lock:                              # 肘を動かさない腕(絵がまだ無い)は、描かれた曲げのまま
+            s.flo = s.fhi = s.f0w
         s.hlo, s.hhi = -lim_h[1] * DEG, -lim_h[0] * DEG       # 中では小指側を正に数える(LDArmIK と同じ)
         s.min_scale = P['arm_min_scale']
         s.tu = s.tf = s.turn = 0.0
@@ -235,11 +238,13 @@ class Leg:
         s.f0 = -wrap(math.atan2(A[1] - K[1], A[0] - K[0]) - s.au0)
         s.dr = math.hypot(A[0] - H[0], A[1] - H[1])
         s.lo, s.hi = lim_u[0] * DEG, lim_u[1] * DEG
+        s.lock = lim_k[0] == lim_k[1]             # 膝を動かさない脚(膝や足が絵の外)。腰を引き止めず、足首の横の位置だけを守って腰と一緒に上下する
+        s.lock_a = lim_a[0] == lim_a[1]           # 足首を動かさない時は、足はすねと一緒に傾く
         s.klo, s.khi = min(-P['knee_ext'] * DEG, s.f0 if s.f0 < 0 else 0.0), max(lim_k[1] * DEG, s.f0)
         s.alo, s.ahi = lim_a[0] * DEG, lim_a[1] * DEG
         s.flex_u, s.flex_k = flex_u * DEG, flex_k * DEG
         ks = P['knee_side']
-        s.side = (1.0 if ks > 0 else -1.0) if ks != 0 else (-1.0 if s.f0 < -8 * DEG else 1.0)
+        s.side = -1.0 if ks < 0 else 1.0          # 0(自動)の時は、両脚を見て Solver が決める
         s.ru = s.rk = s.ra = 0.0
         s.s1 = s.s2 = 1.0
         s.d1 = s.d2 = 0.0
@@ -268,9 +273,9 @@ class Leg:
         """→ (太ももの回り, 膝の回り, 足首の回り, 縮み2つ, 奥行きの角度2つ, はみ出し4つ)"""
         vx, vy = tx - hx, ty - hy
         d = max(math.hypot(vx, vy), 1e-6)
-        ph, sc = s.bend(d)
+        ph, sc = (s.f0, 1.0) if s.lock else s.bend(d)
         ok = abs(ph) - s.khi
-        pc = clamp(ph, -s.khi, s.khi)
+        pc = ph if s.lock else clamp(ph, -s.khi, s.khi)
         al = math.atan2(s.L2 * math.sin(pc), s.L1 + s.L2 * math.cos(pc))
         be = pc - al
         ca, cb, k1, k2, d1, d2 = al, be, 1.0, 1.0, 0.0, 0.0
@@ -287,15 +292,15 @@ class Leg:
         u = clamp(u0, s.lo, s.hi)
         ou = abs(u0 - u)
         pp = ca + cb
-        if ou > 0:
+        if ou > 0 and not s.lock:
             a1 = s.au0 + pr + u
             kx, ky = hx + s.L1 * k1 * sc * math.cos(a1), hy + s.L1 * k1 * sc * math.sin(a1)
-            pp = clamp(-wrap(math.atan2(ty - ky, tx - kx) - a1), s.klo, s.khi)
+            pp = clamp(-wrap(math.atan2(ty - ky, tx - kx) - a1), s.klo if s.side > 0 else -s.khi, s.khi)
         kt = s.f0 - pp
         need = wrap(tilt - (pr + u + kt))
         a = clamp(need, s.alo, s.ahi)
         raw = wrap(tilt - (pr + u0 + s.f0 - ca - cb))      # はみ出しは、止める前の角度で数える(解く時になめらかに変わるように)
-        oa = max(raw - s.ahi, s.alo - raw) - s.P['foot_tilt'] * DEG
+        oa = 0.0 if s.lock_a else max(raw - s.ahi, s.alo - raw) - s.P['foot_tilt'] * DEG
         return u, kt, a, k1 * sc, k2 * sc, d1, d2, ou, ok, oa, d - s.L1 - s.L2
 
     def step(s, hx, hy, pr, tx, ty, tilt, U, dt):
@@ -432,13 +437,20 @@ class Solver:
                                 _limit(ul, 'flex', (0.0, 0.0))[1], _limit(ll, 'flex', (0.0, 0.0))[1], P)
                 s.hip[i] = pt(ul, 'head')
                 s.foot_tip[i] = pt(fo, 'tail') if fo else None
+        # 膝を曲げる向き(自動): 両脚とも内へ曲げて描いてある時(内股)だけ内へ。片方だけなら描き方や測り方のゆれと見て外へ
+        L = [l for l in s.legs if l is not None]
+        if P['knee_side'] == 0 and L and all(l.f0 < -8 * DEG for l in L):
+            for l in L:
+                l.side = -1.0
         s.lo, s.hi, s.st = lo, hi, st
-        # 顔の向き(左右・上下)を受け持つ範囲。素材(可動域の twist・flex)が無ければ、頭だけが小さく受け持つ
+        # 顔の向き(左右・上下)を受け持つ範囲。向きの違う絵が無ければ(範囲が無い・0)、頭だけが小さく受け持つ
         f = P['lim_face']
-        half = lambda b, k, d: min(abs(v) for v in _limit(B[b], k, (-d, d)))
+        def half(b, k, k2, d):                  # 書き方は yaw・pitch(R2 の rig.json)でも twist・flex でもよい
+            v = _limit(B[b], k, None) or _limit(B[b], k2, (0.0, 0.0))
+            return max(d, min(abs(v[0]), abs(v[1])))
         s.face_names = ['Head', 'Neck'] + chain[::-1]
-        s.yaw_lim = [half('Head', 'twist', f), half('Neck', 'twist', 0.0)] + [half(n, 'twist', 0.0) for n in chain[::-1]]
-        s.pitch_lim = [half('Head', 'flex', f), half('Neck', 'flex', 0.0)] + [half(n, 'flex', 0.0) for n in chain[::-1]]
+        s.yaw_lim = [half('Head', 'yaw', 'twist', f), half('Neck', 'yaw', 'twist', 0.0)] + [half(n, 'yaw', 'twist', 0.0) for n in chain[::-1]]
+        s.pitch_lim = [half('Head', 'pitch', 'flex', f), half('Neck', 'pitch', 'flex', 0.0)] + [half(n, 'pitch', 'flex', 0.0) for n in chain[::-1]]
         s.face_share = [0.5, 0.3] + [0.2 / ns] * ns
         s.q = [0.0] * N          # 今の胴の姿勢
         s.yaw = s.pitch = 0.0
@@ -508,7 +520,7 @@ class Solver:
         for i in range(2):                       # 足を地面に残す: 脚の可動域を越える所へ腰を動かさない
             L, f = s.legs[i], g.feet[i]
             r[n] = r[n + 1] = r[n + 2] = r[n + 3] = 0.0
-            if L is not None and f.planted > 0:
+            if L is not None and f.planted > 0 and not L.lock:
                 m = s.m[i]
                 hx, hy = s._at(0, s.hip[i])
                 o = L.solve(m * hx, hy, m * x[2], L.A[0] + m * f.dx, L.A[1] + f.dy, m * f.tilt * DEG)
@@ -712,7 +724,7 @@ class Solver:
                 continue
             m = s.m[i]
             hx, hy = s._at(0, s.hip[i])
-            L.step(m * hx, hy, m * s.A[0], L.A[0] + m * f.dx, L.A[1] + f.dy, m * f.tilt * DEG, U, dt)
+            L.step(m * hx, hy, m * s.A[0], L.A[0] + m * f.dx, L.A[1] + f.dy + (hy - L.H[1] if L.lock else 0.0), m * f.tilt * DEG, U, dt)
         s.arm_target = tg
 
     # ---- 答え

@@ -106,7 +106,7 @@ def main(out):
         rows.append(r)
     sheet(rows, out + '/2_姿勢へ移る.png')
     rows = []
-    for k in (R.YOUMU, R.MOKOU, R.CHIBI):
+    for k in (R.YOUMU, R.CHIBI):
         r = []
         for p in ps:
             s, g = V.Solver(R.skeleton(**k)['bones']), V.Goal()
@@ -128,3 +128,27 @@ def main(out):
                 s.step(g, R.DT)
             deep.append(figure(s, '%s 腰-%d' % (t, dy)))
     sheet([deep[:4], deep[4:]], out + '/4_深くしゃがむ.png')
+    chars(ps, out)
+
+
+def chars(ps, out):
+    """絵から測った本物の骨(chars/*/rig/rig.json。無ければ描かない)"""
+    real = [(n, r) for n, r in R.rigs()[20:] if not V.Solver(r['bones']).arms[0].lock]
+    rows = []
+    for n, r in real[::max(1, len(real) // 7)][:7]:
+        f, row = 1152 / r['image']['h'], []
+        for b in r['bones']:
+            b['head'], b['tail'] = [v * f for v in b['head']], [v * f for v in b['tail']]
+        for t in ('', '腰を下げる', '悩む', '腕組み', '腰に手', 'しょんぼり', '照れる'):
+            s, g = V.Solver(r['bones']), V.Goal()
+            pl = Q.Player(s, g)
+            pl.play(Q.find(ps, t))
+            for _ in range(90):
+                pl.update(R.DT)
+                if t.startswith('腰を'):
+                    g.hips_dy, g.hips_w = .18 * s.U, 1
+                s.step(g, R.DT)
+            row.append(figure(s, n + ' ' + t, ground=1110))
+        rows.append(row)
+    if rows:
+        sheet(rows, out + '/5_絵から測った骨.png')

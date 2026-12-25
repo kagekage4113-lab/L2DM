@@ -13,7 +13,7 @@ public class LDRigSolverBone
 {
     public string name, parent;
     public double hx, hy, tx, ty;               // 関節の点と先の点
-    public double[] rot, flex, twist;           // 可動域(度)。無ければ null
+    public double[] rot, flex, twist, yaw, pitch;   // 可動域(度)。無ければ null。顔・背骨の向きは yaw・pitch でも twist・flex でもよい
 }
 
 /// <summary>動きの設定。長さは「胴の長さ」(腰から首の付け根まで)に対する割合。solver.py の DEFAULTS と同じ。</summary>
@@ -90,6 +90,9 @@ public class LDRigSolverArm
     readonly LDRigSolverParams P;
     public readonly double Sx, Sy, Ex, Ey, Wx, Wy, Tx, Ty, L1; public readonly bool hasTip;
     readonly double au0, f0w, lo, hi, flo, fhi, hlo, hhi;
+    public readonly bool locked;
+    /// <summary>可動域(度): 体の前へ寄せる・外へ上げる・反り・曲げの上限。</summary>
+    public double[] Range { get { return new[] { -lo / LDRigSolverMath.DEG, hi / LDRigSolverMath.DEG, -flo / LDRigSolverMath.DEG, fhi / LDRigSolverMath.DEG }; } }
     public double tu, tf, tk = 1, turn, minScale;
     public bool bodyGoal;
     public double Cx, Cy, l2; double f0, shift;
@@ -100,7 +103,8 @@ public class LDRigSolverArm
         P = p; Sx = sx; Sy = sy; Ex = ex; Ey = ey; Wx = wx; Wy = wy; hasTip = tip; Tx = tip ? tx : wx; Ty = tip ? ty : wy;
         L1 = LDRigSolverMath.Hyp(ex - sx, ey - sy);
         au0 = Math.Atan2(ey - sy, ex - sx); f0w = -LDRigSolverMath.Wrap(Math.Atan2(wy - ey, wx - ex) - au0);
-        lo = limU[0] * D; hi = limU[1] * D; flo = Math.Min(limF[0], -p.elbowExt) * D; fhi = limF[1] * D; hlo = -limH[1] * D; hhi = -limH[0] * D;   // 中では小指側を正に数える(LDArmIK と同じ)
+        lo = limU[0] * D; hi = limU[1] * D; flo = Math.Min(limF[0], -p.elbowExt) * D; fhi = limF[1] * D; locked = limF[0] == limF[1]; if (locked) flo = fhi = f0w;   // 肘を動かさない腕(絵がまだ無い)は、描かれた曲げのまま
+        hlo = -limH[1] * D; hhi = -limH[0] * D;   // 中では小指側を正に数える(LDArmIK と同じ)
         minScale = p.armMinScale; SetContact(0);
     }
 
@@ -184,7 +188,11 @@ public class LDRigSolverLeg
     public struct Out { public double u, k, a, s1, s2, d1, d2, overU, overK, overA, overD; }
     readonly LDRigSolverParams P;
     public readonly double Hx, Hy, Kx, Ky, Ax, Ay, L1, L2, f0;
-    readonly double au0, dr, lo, hi, klo, khi, alo, ahi, flexU, flexK, side;
+    readonly double au0, dr, lo, hi, klo, khi, alo, ahi, flexU, flexK;
+    /// <summary>膝を曲げる向き(1 で外、-1 で内)。</summary>
+    public double side;
+    /// <summary>膝を動かさない脚(膝や足が絵の外)。腰を引き止めず、足首の横の位置だけを守って腰と一緒に上下する。</summary>
+    public readonly bool locked; readonly bool lockedFoot;   // 足首を動かさない時は、足はすねと一緒に傾く
     public double ru, rk, ra, s1 = 1, s2 = 1, d1, d2; double fx, fy, ft;
 
     public LDRigSolverLeg(double hx, double hy, double kx, double ky, double ax, double ay, double[] limU, double[] limK, double[] limA, double fu, double fk, LDRigSolverParams p)
@@ -194,8 +202,8 @@ public class LDRigSolverLeg
         L1 = LDRigSolverMath.Hyp(kx - hx, ky - hy); L2 = LDRigSolverMath.Hyp(ax - kx, ay - ky);
         au0 = Math.Atan2(ky - hy, kx - hx); f0 = -LDRigSolverMath.Wrap(Math.Atan2(ay - ky, ax - kx) - au0); dr = LDRigSolverMath.Hyp(ax - hx, ay - hy);
         lo = limU[0] * D; hi = limU[1] * D; klo = Math.Min(-p.kneeExt * D, f0 < 0 ? f0 : 0); khi = Math.Max(limK[1] * D, f0); alo = limA[0] * D; ahi = limA[1] * D;
-        flexU = fu * D; flexK = fk * D;
-        side = p.kneeSide != 0 ? (p.kneeSide > 0 ? 1 : -1) : (f0 < -8 * D ? -1 : 1);
+        flexU = fu * D; flexK = fk * D; locked = limK[0] == limK[1]; lockedFoot = limA[0] == limA[1];
+        side = p.kneeSide < 0 ? -1 : 1;   // 0(自動)の時は、両脚を見て LDRigSolverCore が決める
         fx = ax; fy = ay;
     }
 
@@ -219,8 +227,8 @@ public class LDRigSolverLeg
     {
         const double D = LDRigSolverMath.DEG;
         double vx = tx - hx, vy = ty - hy, d = Math.Max(LDRigSolverMath.Hyp(vx, vy), 1e-6);
-        Bend(d, out double ph, out double sc);
-        o.overK = Math.Abs(ph) - khi; double pc = LDRigSolverMath.Clamp(ph, -khi, khi);
+        double ph = f0, sc = 1; if (!locked) Bend(d, out ph, out sc);
+        o.overK = Math.Abs(ph) - khi; double pc = locked ? ph : LDRigSolverMath.Clamp(ph, -khi, khi);
         double al = Math.Atan2(L2 * Math.Sin(pc), L1 + L2 * Math.Cos(pc)), be = pc - al, ca = al, cb = be, k1 = 1, k2 = 1; o.d1 = o.d2 = 0;
         if (ph > 0 && flexU > 0 && flexK > 0 && P.kneeForward > 0)
         {
@@ -233,15 +241,15 @@ public class LDRigSolverLeg
         }
         double u0 = LDRigSolverMath.Wrap(Math.Atan2(vy, vx) + ca - au0 - pr); o.u = LDRigSolverMath.Clamp(u0, lo, hi); o.overU = Math.Abs(u0 - o.u);
         double pp = ca + cb;
-        if (o.overU > 0)
+        if (o.overU > 0 && !locked)
         {
             double a1 = au0 + pr + o.u, kx = hx + L1 * k1 * sc * Math.Cos(a1), ky = hy + L1 * k1 * sc * Math.Sin(a1);
-            pp = LDRigSolverMath.Clamp(-LDRigSolverMath.Wrap(Math.Atan2(ty - ky, tx - kx) - a1), klo, khi);
+            pp = LDRigSolverMath.Clamp(-LDRigSolverMath.Wrap(Math.Atan2(ty - ky, tx - kx) - a1), side > 0 ? klo : -khi, khi);
         }
         o.k = f0 - pp;
         double need = LDRigSolverMath.Wrap(tilt - (pr + o.u + o.k)); o.a = LDRigSolverMath.Clamp(need, alo, ahi);
         double raw = LDRigSolverMath.Wrap(tilt - (pr + u0 + f0 - ca - cb));   // はみ出しは、止める前の角度で数える(解く時になめらかに変わるように)
-        o.overA = Math.Max(raw - ahi, alo - raw) - P.footTilt * D; o.s1 = k1 * sc; o.s2 = k2 * sc; o.overD = d - L1 - L2;
+        o.overA = lockedFoot ? 0 : Math.Max(raw - ahi, alo - raw) - P.footTilt * D; o.s1 = k1 * sc; o.s2 = k2 * sc; o.overD = d - L1 - L2;
     }
 
     public void Step(double hx, double hy, double pr, double tx, double ty, double tilt, double U, double dt)
@@ -295,6 +303,7 @@ public class LDRigSolverCore
     static string Up(string n) { return n == "Neck" ? "UpperChest" : n == "UpperChest" ? "Chest" : n == "Chest" ? "Spine" : n == "Spine" ? "Hips" : null; }
     // 書いてある親の骨が無ければ、その上の標準の親へつなぐ(LDRigSkeleton と同じ)
     string Par(string n) { string p = B[n].parent; if (string.IsNullOrEmpty(p)) p = Up(n); while (p != null && !B.ContainsKey(p)) p = Up(p); return p; }
+    static double Half(double[] v, double[] v2, double d) { var a = Has(v) ? v : Lim(v2, 0, 0); return Math.Max(d, Math.Min(Math.Abs(a[0]), Math.Abs(a[1]))); }
     static bool Has(double[] v) { return v != null && v.Length >= 2; }
 
     public LDRigSolverCore(IEnumerable<LDRigSolverBone> bones, LDRigSolverParams p = null)
@@ -340,12 +349,15 @@ public class LDRigSolverCore
                 hipX[i] = ul.hx; hipY[i] = ul.hy; if (fo != null) { hasToe[i] = true; toeX[i] = fo.tx; toeY[i] = fo.ty; }
             }
         }
-        // 顔の向きを受け持つ範囲。素材(可動域の twist・flex)が無ければ、頭だけが小さく受け持つ
+        // 膝を曲げる向き(自動): 両脚とも内へ曲げて描いてある時(内股)だけ内へ。片方だけなら描き方や測り方のゆれと見て外へ
+        if (P.kneeSide == 0 && (legs[0] != null || legs[1] != null) && (legs[0] == null || legs[0].f0 < -8 * DEG) && (legs[1] == null || legs[1].f0 < -8 * DEG))
+            for (int i = 0; i < 2; i++) if (legs[i] != null) legs[i].side = -1;
+        // 顔の向きを受け持つ範囲。向きの違う絵が無ければ(範囲が無い・0)、頭だけが小さく受け持つ
         int nf = ns + 2; faceIndex = new int[nf]; yawLim = new double[nf]; pitchLim = new double[nf]; faceShare = new double[nf]; yawOut = new double[nf]; pitchOut = new double[nf]; faceFree = new bool[nf];
         for (int i = 0; i < nf; i++)
         {
             faceIndex[i] = chain - 1 - i; var b = B[names[faceIndex[i]]]; double f = i == 0 ? P.limFace : 0; faceShare[i] = i == 0 ? .5 : (i == 1 ? .3 : .2 / ns);
-            a = Lim(b.twist, -f, f); yawLim[i] = Math.Min(Math.Abs(a[0]), Math.Abs(a[1])); a = Lim(b.flex, -f, f); pitchLim[i] = Math.Min(Math.Abs(a[0]), Math.Abs(a[1]));
+            yawLim[i] = Half(b.yaw, b.twist, f); pitchLim[i] = Half(b.pitch, b.flex, f);
         }
         q = new double[N]; goalQ = new double[N]; x = new double[N]; xn = new double[N]; zero = new double[N]; A = new double[chain]; Px = new double[chain]; Py = new double[chain];
         r = new double[M]; r2 = new double[M]; grad = new double[N]; d = new double[N]; e = new double[N]; rhs = new double[N]; J = new double[M, N]; JJ = new double[N, N]; H = new double[N, N]; L = new double[N, N]; free = new bool[N]; fr = new bool[N];
@@ -403,7 +415,7 @@ public class LDRigSolverCore
         for (int i = 0; i < 2; i++)     // 足を地面に残す: 脚の可動域を越える所へ腰を動かさない
         {
             var l = legs[i]; var f = g.feet[i]; o[n] = o[n + 1] = o[n + 2] = o[n + 3] = 0;
-            if (l != null && f.planted > 0)
+            if (l != null && f.planted > 0 && !l.locked)
             {
                 At(0, hipX[i], hipY[i], out double hx, out double hy);
                 l.Solve(m[i] * hx, hy, m[i] * v[2], l.Ax + m[i] * f.dx, l.Ay + f.dy, m[i] * f.tilt * DEG, out var s);
@@ -572,7 +584,7 @@ public class LDRigSolverCore
         for (int i = 0; i < 2; i++)
         {
             var l = legs[i]; var f = g.feet[i]; if (l == null) continue;
-            At(0, hipX[i], hipY[i], out double hx, out double hy); l.Step(m[i] * hx, hy, m[i] * A[0], l.Ax + m[i] * f.dx, l.Ay + f.dy, m[i] * f.tilt * DEG, U, dt);
+            At(0, hipX[i], hipY[i], out double hx, out double hy); l.Step(m[i] * hx, hy, m[i] * A[0], l.Ax + m[i] * f.dx, l.Ay + f.dy + (l.locked ? hy - l.Hy : 0), m[i] * f.tilt * DEG, U, dt);
         }
     }
 

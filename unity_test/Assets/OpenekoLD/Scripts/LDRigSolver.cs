@@ -8,7 +8,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Openeko;
 
-[Serializable] public class LDRigSolverFileLimits { public float[] rot, flex, twist; }
+[Serializable] public class LDRigSolverFileLimits { public float[] rot, flex, twist, yaw, pitch; }
 [Serializable] public class LDRigSolverFileBone { public string name, parent; public float[] head, tail; public LDRigSolverFileLimits limits; }
 [Serializable] public class LDRigSolverFileImage { public float w, h; }
 [Serializable] public class LDRigSolverFile { public int schema; public LDRigSolverFileImage image; public LDRigSolverFileBone[] bones; }
@@ -111,7 +111,7 @@ public sealed class LDRigSolver : MonoBehaviour
         {
             if (b == null || b.head == null || b.tail == null || b.head.Length < 2 || b.tail.Length < 2) continue;
             var o = new LDRigSolverBone { name = b.name, parent = b.parent, hx = b.head[0], hy = b.head[1], tx = b.tail[0], ty = b.tail[1] };
-            if (b.limits != null) { o.rot = Dbl(b.limits.rot); o.flex = Dbl(b.limits.flex); o.twist = Dbl(b.limits.twist); }
+            if (b.limits != null) { o.rot = Dbl(b.limits.rot); o.flex = Dbl(b.limits.flex); o.twist = Dbl(b.limits.twist); o.yaw = Dbl(b.limits.yaw); o.pitch = Dbl(b.limits.pitch); }
             l.Add(o);
         }
         return l;
