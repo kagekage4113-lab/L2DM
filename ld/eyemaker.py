@@ -347,7 +347,7 @@ def color_groups(s):
                 for j in np.nonzero(sta[:, 4] < 4000)[0]:
                     if j == 0 or sta[j, 4] < 6: continue
                     x0, y0, w0, h0 = sta[j, :4]; sl = (slice(max(0, y0 - 5), y0 + h0 + 5), slice(max(0, x0 - 5), x0 + w0 + 5)); c0 = cc[sl] == j; t = np.median(q[sl][c0], 0); hc = float(np.hypot(t[1], t[2])) / cs
-                    if turn(t) > 40 or not .8 < hc < 2.3: continue
+                    if turn(t) > (55 if t[0] < m[0] - .12 else 40) or not .8 < hc < 2.3: continue     # 影の中の肌は、赤みへ寄る
                     ring = (cv2.dilate(c0.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) & ~c0 & on[sl] & ~line[sl]
                     if ring.sum() > 8 and (lb[sl][ring] == SKIN).mean() > .35: lb[sl][c0] = SKIN
         # 線は、いちばん近い塗りのまとまりに入れる。小さなごみは、まわりに合わせる
