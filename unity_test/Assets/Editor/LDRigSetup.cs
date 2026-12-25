@@ -28,7 +28,7 @@ public static class LDRigSetup
             EditorSceneManager.OpenScene(copy);
         }
         var avatar = Avatar(); if (avatar == null) return;
-        var player = Attach(avatar, AssetDatabase.LoadAssetAtPath<TextAsset>(rigPath), FindAsset(dir + "/Rig"), AssetDatabase.LoadAssetAtPath<TextAsset>(PosesPath));
+        var player = Attach(avatar, AssetDatabase.LoadAssetAtPath<TextAsset>(rigPath), FindAsset(dir + "/Rig"), AssetDatabase.LoadAssetAtPath<TextAsset>(PosesPath)); Legs(player, dir + "/Rig/legs");
         EditorSceneManager.MarkSceneDirty(avatar.scene); EditorSceneManager.SaveScene(avatar.scene); Selection.activeGameObject = avatar;
         Debug.Log("[LD 全身リグ] " + copy + " に付けました。再生して、頭・手・腰・足の丸をつかむか、左のボタンを押してください。", player);
     }
@@ -42,6 +42,13 @@ public static class LDRigSetup
         var p = avatar.GetComponent<LDRigPlayer>(); if (p == null) { p = avatar.AddComponent<LDRigPlayer>(); p.showButtons = true; }
         p.solver = s; p.poses = q; p.rigJson = rigJson; p.rig = rig;
         EditorUtility.SetDirty(s); EditorUtility.SetDirty(q); EditorUtility.SetDirty(p); return p;
+    }
+
+    // 分けた脚の絵(python -m rig.legs <キャラ> --unity <プロジェクト>)があれば入れる
+    static void Legs(LDRigPlayer p, string dir)
+    {
+        var j = AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "/legs.json"); if (j == null) return;
+        p.legsJson = j; p.legL = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Parts/leg_L.png"); p.legR = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Parts/leg_R.png"); p.bodyRest = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/Parts/body_rest.png"); EditorUtility.SetDirty(p);
     }
 
     static GameObject Avatar() { return GameObject.Find(OpenekoRoot.AvatarName); }

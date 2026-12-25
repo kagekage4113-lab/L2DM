@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """rig_player_check.sh 用: Unity の場面(scene.unity)を、仮の Unity(rig_player_unity.cs.txt)が読める形に写す。
   python3 rig_player_scene.py scene <scene.unity> <rig.json> <出力フォルダ>   … 今ある場面をそのまま
+  python3 rig_player_scene.py layout <Layout と Parts のフォルダ> <rig.json> <出力フォルダ>  … 場面をまだ組み立てていないキャラ(部品の置き場所だけを同じにする)
   python3 rig_player_scene.py arm   <ArmIK のフォルダ> <rig.json> <出力フォルダ>  … 場面の無い腕の試作(LDArmIKSetup の BuildArm と同じ並びを作る)
 場面・素材には書き込まない。リグの部品(LDRigSolver・LDPosePlayer・LDRigPlayer)が場面に無ければ、アバターに付け足す。"""
 import glob, json, os, re, struct, sys
@@ -29,6 +30,17 @@ def image(path, out, guid):
 
 def num(d, k, v=0.0):
     return float(d.get(k, v))
+
+
+def leg_art(folder, objs, assets, out):
+    """分けた脚の絵(rig.legs)があれば、LDRigPlayer に入れる"""
+    if not folder or not os.path.exists(folder + '/legs.json'): return
+    d = next(o for o in objs if o['type'] == 'LDRigPlayer')['data']
+    if 'legsJson' in d: return          # 場面にもう入っている(見本の場面)
+    assets['legsjson'] = dict(kind='text', file=os.path.abspath(folder + '/legs.json'), name='legs'); d['legsJson'] = {'fileID': '1', 'guid': 'legsjson'}
+    for k, n in (('legL', 'leg_L'), ('legR', 'leg_R'), ('bodyRest', 'body_rest')):
+        f = next((p for p in (f'{folder}/Parts/{n}.png', f'{folder}/{n}.png') if os.path.exists(p)), None)
+        if f: assets[n] = dict(kind='image', file=image(f, out, n), name=n, ppu=100., px=.5, py=.5); d[k] = {'fileID': '1', 'guid': n}
 
 
 def add_rig(objs, root_go, rig, assets):
@@ -101,8 +113,30 @@ def scene(path, rig, out):
             if o['type'] == 'OpenekoHeadTurn': o['enabled'] = False
         objs.append(dict(type='LDFaceTurn', id='ft', go=go, enabled=True, data={'json': {'fileID': '1', 'guid': 'faceturn'}, 'images': ims, 'testKeys': False}))
     root = next(o['go'] for o in objs if o['type'] == 'Transform' and o['top'] and names[o['go']].startswith('Avatar'))
-    add_rig(objs, root, rig, assets)
+    add_rig(objs, root, rig, assets); leg_art(os.path.dirname(path) + '/Rig/legs', objs, assets, out)
     json.dump(dict(root=names[root], objects=objs, assets=assets), open(out + '/scene.json', 'w'), ensure_ascii=False)
+
+
+def layout(folder, rig, out):
+    lay = json.load(open(folder + '/Layout/rough_layout.json', encoding='utf-8-sig')); rj = json.load(open(rig, encoding='utf-8-sig')); W, H = lay['canvasW'], lay['canvasH']; objs = []; assets = {}; n = [0]; trs = {}; pos = {}
+    bone = {b['name']: b['head'] for b in rj['bones']}
+
+    def new(name, parent, x, y, s=1.):
+        n[0] += 1; g, t = f'g{n[0]}', f't{n[0]}'; pos[t] = (x, y); px, py = pos.get(parent, (0., 0.))
+        objs.append(dict(type='GameObject', id=g, go='', name=name, active=True)); d = dict(p=dict(x=x - px, y=y - py, z=0.), s=dict(x=s, y=s, z=1.), r=dict(x=0., y=0., z=0., w=1.), kids=[])
+        objs.append(dict(type='Transform', id=t, go=g, enabled=True, data=d)); trs[t] = d
+        if parent: trs[parent]['kids'].append(t)
+        return g, t
+    at = lambda q: ((q[0] - W * .5) / 100, (H * .5 - q[1]) / 100)
+    rg, rt = new('Avatar_LD', None, 0., 0.); _, body = new('BodyPivot', rt, *at(bone['Hips'])); _, neck = new('NeckPivot', body, *at(bone['Neck'])); _, head = new('HeadPivot', neck, *at(bone['Head']))
+    for i in lay['items']:
+        f = f"{folder}/Parts/{i['png']}.png"
+        if not i.get('active', True) or not os.path.exists(f): continue
+        w, h = Image.open(f).size; s = float(i.get('scale') or 1); p = i.get('parent'); g, _ = new(i['name'], head if p in ('head', 'face') else neck if i['name'] == 'neck' else body, *at((i['x'] + w * s / 2, i['y'] + h * s / 2)), s)
+        assets[i['png']] = dict(kind='image', file=image(f, out, i['png']), name=i['png'], ppu=100., px=.5, py=.5); n[0] += 1
+        objs.append(dict(type='SpriteRenderer', id=f'c{n[0]}', go=g, enabled=True, data=dict(order=float(i['order']), sprite={'fileID': '1', 'guid': i['png']}, flipX=bool(i.get('flip')), flipY=False, color=dict(r=1., g=1., b=1., a=1.))))
+    add_rig(objs, rg, rig, assets); leg_art(os.path.dirname(rig) + '/generated/legs', objs, assets, out)
+    json.dump(dict(root='Avatar_LD', objects=objs, assets=assets), open(out + '/scene.json', 'w'), ensure_ascii=False)
 
 
 def arm(folder, rig, out):
@@ -146,4 +180,4 @@ def arm(folder, rig, out):
 
 if __name__ == '__main__':
     os.makedirs(sys.argv[4], exist_ok=True)
-    {'scene': scene, 'arm': arm}[sys.argv[1]](os.path.abspath(sys.argv[2]), sys.argv[3], sys.argv[4])
+    {'scene': scene, 'arm': arm, 'layout': layout}[sys.argv[1]](os.path.abspath(sys.argv[2]), sys.argv[3], sys.argv[4])

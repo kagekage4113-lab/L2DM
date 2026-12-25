@@ -2430,6 +2430,11 @@ MonoBehaviour:
   rigJson: {fileID: 4900000, guid: c50d1c40500e56f33724d86d9988f7db, type: 3}
   solver: {fileID: 428733701}
   poses: {fileID: 428733702}
+  useLegArt: 1
+  legsJson: {fileID: 4900000, guid: af9eff6759a7dac45d460d5983dfa964, type: 3}
+  legL: {fileID: 2800000, guid: 4d28a1d11d5e0b98e05aa2635ba33fb9, type: 3}
+  legR: {fileID: 2800000, guid: e52f6f95b719491700a0762b51cd29bb, type: 3}
+  bodyRest: {fileID: 2800000, guid: adfbef8f229aea501fc188ed1638769e, type: 3}
   showButtons: 1
 --- !u!114 &428733969
 MonoBehaviour:
