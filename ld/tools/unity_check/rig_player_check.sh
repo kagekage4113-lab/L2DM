@@ -18,12 +18,12 @@ import re, sys
 e = re.search(r'public enum Expression\s*\{.*?\n        \}', open(sys.argv[1], encoding='utf8').read(), re.S).group(0)
 open(sys.argv[2], 'w', encoding='utf8').write('using UnityEngine; namespace OpenekoLD { public class LDFace : MonoBehaviour { ' + e + ' public Expression expression; } }')
 PY
-F=""; for f in LDLabel LDArmIK LDArmMesh LDArmMeshMath LDElbowProfile LDArmDetail LDArmHinge LDHandMath LDHandSwitch LDArmOverlap LDArmOverlapMath LDShadow LDFaceTurn LDKeyformMesh LDRigHinge LDRigSeam LDRigMeshTools LDRigBones LDRigChain LDRigPartMesh LDRigAsset LDRigSolver LDRigSolverCore LDPose LDPosePlayer LDRigFaceHook LDRigBodyShape LDRigCollar LDRigLegArt LDRigPlayer; do F="$F $S/$f.cs"; done
+F=""; for f in LDLabel LDArmIK LDArmMesh LDArmMeshMath LDElbowProfile LDArmDetail LDArmHinge LDHandMath LDHandSwitch LDArmOverlap LDArmOverlapMath LDShadow LDFaceTurn LDKeyformMesh LDRigHinge LDRigSeam LDRigMeshTools LDRigBones LDRigChain LDRigPartMesh LDRigAsset LDRigSolver LDRigSolverCore LDRigNeck LDPose LDPosePlayer LDRigFaceHook LDRigBodyShape LDRigCollar LDRigLegArt LDRigPlayer; do F="$F $S/$f.cs"; done
 for f in OpenekoMotion OpenekoSoftBody OpenekoNeck OpenekoHeadTurn OpenekoChin; do F="$F $O/$f.cs"; done
 mcs $N -out:"$W/run.exe" "$W/run.cs" "$W/u.cs" "$W/face.cs" $F || exit 1
 sed 's/public static class OpenekoRoot {.*/public static class OpenekoRoot { public static string Dir = "", AvatarName = "Avatar_LD"; }/; s/public static bool IsValidFolder(string s){return true;}/public static bool IsValidFolder(string s){return true;} public static bool CopyAsset(string a,string b){return true;} public static bool DeleteAsset(string a){return true;}/; s/^namespace UnityEditor {/namespace UnityEditor { public static class Selection { public static UnityEngine.Object activeGameObject; }/; s/public static class EditorSceneManager {/public static class EditorSceneManager { public static bool SaveScene(UnityEngine.SceneManagement.Scene s){return true;}/' "$HERE/fake_unity_editor.cs.txt" > "$W/ed.cs"
 mcs -target:library $N -r:"$W/run.exe" -out:"$W/ed.dll" "$W/ed.cs" "$R/ld/unity/Editor/LDRigSetup.cs" || exit 1
-for f in LDRigPlayer LDRigFaceHook LDRigBodyShape LDRigCollar LDRigLegArt; do cmp -s "$S/$f.cs" "$A/OpenekoLD/Scripts/$f.cs" || { echo "unity_test の写しが違う: $f"; exit 1; }; done
+for f in LDRigNeck LDRigPlayer LDRigFaceHook LDRigBodyShape LDRigCollar LDRigLegArt; do cmp -s "$S/$f.cs" "$A/OpenekoLD/Scripts/$f.cs" || { echo "unity_test の写しが違う: $f"; exit 1; }; done
 echo "   通った"
 P() { python3 "$HERE/rig_player_scene.py" "$@"; }
 P scene "$A/LD/Youmu04/scene.unity" "$A/LD/Youmu04/Rig/rig.json" "$W/Youmu04" && P scene "$A/LD/Youmu04/scene_rig.unity" "$A/LD/Youmu04/Rig/rig.json" "$W/見本の場面" && P arm "$A/OpenekoLD/ArmIK/Mokou" "$R/LD_claude/Rig/store/samples/Mokou_Arm/rig/rig.json" "$W/Mokou_Arm" || exit 1

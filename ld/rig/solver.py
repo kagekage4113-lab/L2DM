@@ -46,6 +46,19 @@ def rot(x, y, a):
     return x * c - y * s, x * s + y * c
 
 
+KNEE_SIDE = 10.   # 正面の絵だけの脚で、膝が画面の横へずれてよい角度(度)。人の膝は前後にしか曲がらない。つま先を外へ向けて少ししゃがんだ時に、膝が横へ出る分だけ
+HEAD_UP = .7      # 頭の回る中心の高さ(0 = あごの所、1 = 目の高さ)
+EYE_RATIO = .25   # 目の位置が分からない時の、あごから頭のてっぺんまでに対する目の高さ
+
+
+def head_pivot(chin, top, eye_y=None, up=HEAD_UP):
+    """頭の回る中心(頭蓋骨の付け根、耳の下の高さ)。chin: rig.json の Head の点、top: 頭の先、eye_y: 目の高さ。LDRigNeck.HeadPivot と同じ"""
+    h = chin[1] - top[1]
+    t = EYE_RATIO if eye_y is None or abs(h) < 1e-6 else (chin[1] - eye_y) / h
+    t = up * max(0., min(.6, t))
+    return chin[0] + t * (top[0] - chin[0]), chin[1] + t * (top[1] - chin[1])
+
+
 # 動きの設定(Unity では Inspector の項目)。長さは「胴の長さ」(腰から首の付け根まで)に対する割合
 DEFAULTS = dict(
     # 体が付いてくる強さ
@@ -58,9 +71,9 @@ DEFAULTS = dict(
     # 胴
     body_follow=0.12, body_speed=240.0, hips_speed=4.0,
     # 脚
-    leg_soft=0.02, knee_side=0.0, knee_forward=1.0, foot_tilt=10.0, foot_follow=0.08, foot_speed=6.0, leg_speed=600.0, knee_ext=5.0,
+    leg_soft=0.05, knee_side=0.0, knee_forward=1.0, foot_tilt=10.0, foot_follow=0.08, foot_speed=6.0, leg_speed=600.0, knee_ext=5.0,
     # 可動域(rig.json に無い骨に使う標準。度)
-    lim_neck=30.0, neck_share=0.5, lim_spine=20.0, lim_hips_roll=12.0, lim_clav_up=15.0, lim_clav_down=5.0,
+    lim_neck=22.0, neck_share=0.5, head_up=HEAD_UP, lim_spine=20.0, lim_hips_roll=12.0, lim_clav_up=15.0, lim_clav_down=5.0,
     lim_face=15.0,
 )
 LIMITS = dict(UpperArm=(-40.0, 100.0), LowerArm=(0.0, 135.0), Hand=(-35.0, 20.0), UpperLeg=(-15.0, 45.0), LowerLeg=(0.0, 140.0), Foot=(-20.0, 20.0))
@@ -240,7 +253,7 @@ class Leg:
         s.lo, s.hi = lim_u[0] * DEG, lim_u[1] * DEG
         s.lock = lim_k[0] == lim_k[1]             # 膝を動かさない脚(膝や足が絵の外)。腰を引き止めず、足首の横の位置だけを守って腰と一緒に上下する
         s.lock_a = lim_a[0] == lim_a[1]           # 足首を動かさない時は、足はすねと一緒に傾く
-        s.klo, s.khi = min(-P['knee_ext'] * DEG, s.f0 if s.f0 < 0 else 0.0), max(lim_k[1] * DEG, s.f0)
+        s.klo, s.khi = min(-P['knee_ext'] * DEG, s.f0 if s.f0 < 0 else 0.0), max(lim_k[1] * DEG, abs(s.f0))
         s.alo, s.ahi = lim_a[0] * DEG, lim_a[1] * DEG
         s.flex_u, s.flex_k = flex_u * DEG, flex_k * DEG
         ks = P['knee_side']
@@ -384,6 +397,10 @@ class Solver:
         s.ns = ns = len(chain)
         s.chest = ns
         s.top = tuple(map(float, B['Head']['tail']))
+        # 頭は、あごの所ではなく頭蓋骨の付け根(耳の下の高さ)で回る。あご(rig.json の Head の点)は、手を当てる所の基準として残す
+        s.chin = s.J[-1]
+        eyes = [float(B[n]['head'][1]) for n in ('LeftEye', 'RightEye') if n in B]
+        s.J[-1] = head_pivot(s.chin, s.top, sum(eyes) / len(eyes) if eyes else None, P['head_up'])
         s.U = max(math.hypot(s.J[ns + 1][0] - s.J[0][0], s.J[ns + 1][1] - s.J[0][1]), 1e-6)
         s.N = N = 5 + ns + 2
         # 可動域と硬さ
@@ -403,6 +420,8 @@ class Solver:
         if hd is None:                          # 頭の範囲が無ければ、首の範囲を首と頭で分ける
             hd = (nk[0] * (1 - q), nk[1] * (1 - q))
             nk = (nk[0] * q, nk[1] * q)
+        k = [min(1.0, P['lim_neck'] / max(abs(nk[j] + hd[j]), 1e-9)) for j in (0, 1)]       # 首と頭を合わせた傾きの上限
+        nk, hd = (nk[0] * k[0], nk[1] * k[1]), (hd[0] * k[0], hd[1] * k[1])
         i = 3 + ns
         lo[i], hi[i], st[i] = nk[0] * DEG, nk[1] * DEG, P['stiff_neck']
         lo[i + 1], hi[i + 1], st[i + 1] = hd[0] * DEG, hd[1] * DEG, P['stiff_head']
@@ -628,7 +647,7 @@ class Solver:
             if part not in s.names:
                 return None
             k = s.names.index(part)
-            a, b = s.J[k], (s.J[k + 1] if k + 1 < s.m_chain else s.top)
+            a, b = s.chin if part == 'Head' else s.J[k], (s.J[k + 1] if k + 1 < s.m_chain else s.top)
             pa, pb = s._at(k, a), s._at(k, b)
         else:
             L, R = s.arms[side], s.legs[side]

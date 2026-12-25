@@ -2,7 +2,7 @@
 //   使い方: アバターの一番上の物に付け、「骨(LDRigAsset)」を入れて、右上の︙から「部品を自動で見つける」。
 //     下の4つの角度を動かすか、SetTurn(全身の解きの答え)で動かす。
 //   ・体・上腕の入った絵は、背骨のしなりで網目ごと曲げる。胸に付く物(襟の奥・ネクタイ・羽など)と頭は、骨と一緒に固く動かす。
-//   ・首の絵は、首と頭の2つのしなりで曲げる。首の縁が襟から離れないように、襟の所の縁を留める(LDRigCollar)。OpenekoNeck が曲げた首にも効く。
+//   ・首の絵は、襟の所から頭の付け根まで1本の弧でしならせ、頭はあごの所ではなく頭蓋骨の付け根(耳の下)で回す(LDRigNeck)。首の縁が襟から離れないように、襟の所の縁を留める(LDRigCollar)。OpenekoNeck が曲げた首にも効く。
 //   ・腰に付く物(スカート・脚)は動かさない。
 //   角度が全部 0 の間と、「全身リグで曲げる」を切った時は、元の絵をそのまま出す(見た目は今までと同じ)。
 using System;
@@ -20,8 +20,10 @@ public sealed class LDRigNeckSpine : MonoBehaviour
     [Header("曲げる角度(度。画面の右へ傾くのが正)")]
     [LDLabel("背骨(腰)", -10f, 10f)] public float spine;
     [LDLabel("胸", -10f, 10f)] public float chest;
-    [LDLabel("首", -15f, 15f)] public float neck;
-    [LDLabel("頭", -15f, 15f)] public float head;
+    [LDLabel("首", -11f, 11f)] public float neck;
+    [LDLabel("頭", -11f, 11f)] public float head;
+    [Tooltip("首を傾けた時に頭が回る中心。0 はあごの所、1 は目の高さ。変えたら「網目を作り直す」を押します。")]
+    [LDLabel("頭の回る中心の高さ", 0f, 1f)] public float headUp = (float)LDRigNeck.HeadUp;
 
     [Header("襟")]
     [Tooltip("首を傾けた時に、首の縁を襟に付けたまま伸ばして、襟と首の間のすき間を埋めます。0 で埋めません。")]
@@ -103,12 +105,13 @@ public sealed class LDRigNeckSpine : MonoBehaviour
         foreach (var t in onChest) if (t != null) rigids.Add(New(t));
         if (nk != null && hd != null)
         {
-            jNeck = new Vector2(nk.headX, nk.headY); jHead = new Vector2(hd.headX, hd.headY);
+            jNeck = new Vector2(nk.headX, nk.headY); float ey = 0f; int en = 0; foreach (var n in new[] { "LeftEye", "RightEye" }) { var b = rig.Bone(n); if (b != null) { ey += b.head.y; en++; } }
+            LDRigNeck.HeadPivot(hd.headX, hd.headY, hd.tailX, hd.tailY, en > 0 ? ey / en : double.NaN, headUp, out double px, out double py); jHead = new Vector2((float)px, (float)py);
             if (headPivot != null) headRigid = New(headPivot);
             if (neckSprite != null && neckSprite.sprite != null) neckPiece = Make(neckSprite);
             if (neckPiece != null)
             {
-                var p = neckPiece; p.chain = LDRigChain.FromBones(new LDRigSkeleton(new[] { nk, hd }), new[] { "Neck", "Head" }, true); p.chain.FitLengths(); p.chain.Bind(p.x0, p.y0, p.mesh.triangles); p.mesh.triangles = p.chain.DrawTris;
+                var p = neckPiece;
                 float cx = nk.headX, half = nk.width * .5f, tl = nk.headY, tr = tl, el = cx - half, er = cx + half;
                 var J = data != null ? LDRigLegs.Get((Dictionary<string, object>)LDRigJson.Parse(data.text), "neck") as Dictionary<string, object> : null;
                 if (J != null) { cx = LDRigLegs.Num(J["cx"]); half = LDRigLegs.Num(J["half"]); var a = LDRigLegs.Nums(J["top"]); var b = LDRigLegs.Nums(J["edge"]); tl = a[0]; tr = a[1]; el = b[0]; er = b[1]; }
@@ -190,7 +193,7 @@ public sealed class LDRigNeckSpine : MonoBehaviour
         var on = p.sr.GetComponent<OpenekoNeck>(); bool bend = on != null && on.isActiveAndEnabled && (on.bendDeg != 0f || on.headDeg != 0f || on.shift.x != 0f);
         bool show = useRig && (trunk || neckOn || (bend && collar > 0f)); Swap(p, show); if (!show) return;
         Current(p);
-        if (neckOn) { rot2[0] = LDRigHinge.Deg(neck); rot2[1] = LDRigHinge.Deg(head); p.chain.Pose(rot2, p.x, p.y, true); }
+        if (neckOn) { float a = LDRigHinge.Deg(neck); LDRigNeck.Place(jNeck.x, jNeck.y, jHead.x, jHead.y, a, out double nx, out double ny); LDRigNeck.Pose(p.x, p.y, jNeck.x, jNeck.y, jHead.x, jHead.y, nx, ny, a + LDRigHinge.Deg(head)); }
         LDRigCollar.Hold(p.x0, p.x, p.left, p.right, collar);
         Upload(p, c);
     }

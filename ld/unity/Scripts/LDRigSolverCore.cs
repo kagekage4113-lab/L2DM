@@ -25,8 +25,8 @@ public class LDRigSolverParams
     public double stiffHips = .15, stiffHipsY = .3, stiffHipsRoll = 1, stiffSpine = .15, stiffNeck = .1, stiffHead = .1, stiffClav = .08;
     public double armFollow = .06, armSpeed = 600, restSnap = .03, armMinScale = .5, elbowExt = 5, handFollow = .08;
     public double bodyFollow = .12, bodySpeed = 240, hipsSpeed = 4;
-    public double legSoft = .02, kneeSide = 0, kneeForward = 1, footTilt = 10, footFollow = .08, footSpeed = 6, legSpeed = 600, kneeExt = 5;
-    public double limNeck = 30, neckShare = .5, limSpine = 20, limHipsRoll = 12, limClavUp = 15, limClavDown = 5, limFace = 15;
+    public double legSoft = .05, kneeSide = 0, kneeForward = 1, footTilt = 10, footFollow = .08, footSpeed = 6, legSpeed = 600, kneeExt = 5;
+    public double limNeck = 22, headUp = LDRigNeck.HeadUp, neckShare = .5, limSpine = 20, limHipsRoll = 12, limClavUp = 15, limClavDown = 5, limFace = 15;
 }
 
 /// <summary>手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1)。
@@ -201,7 +201,7 @@ public class LDRigSolverLeg
         P = p; Hx = hx; Hy = hy; Kx = kx; Ky = ky; Ax = ax; Ay = ay;
         L1 = LDRigSolverMath.Hyp(kx - hx, ky - hy); L2 = LDRigSolverMath.Hyp(ax - kx, ay - ky);
         au0 = Math.Atan2(ky - hy, kx - hx); f0 = -LDRigSolverMath.Wrap(Math.Atan2(ay - ky, ax - kx) - au0); dr = LDRigSolverMath.Hyp(ax - hx, ay - hy);
-        lo = limU[0] * D; hi = limU[1] * D; klo = Math.Min(-p.kneeExt * D, f0 < 0 ? f0 : 0); khi = Math.Max(limK[1] * D, f0); alo = limA[0] * D; ahi = limA[1] * D;
+        lo = limU[0] * D; hi = limU[1] * D; klo = Math.Min(-p.kneeExt * D, f0 < 0 ? f0 : 0); khi = Math.Max(limK[1] * D, Math.Abs(f0)); alo = limA[0] * D; ahi = limA[1] * D;
         flexU = fu * D; flexK = fk * D; locked = limK[0] == limK[1]; lockedFoot = limA[0] == limA[1];
         side = p.kneeSide < 0 ? -1 : 1;   // 0(自動)の時は、両脚を見て LDRigSolverCore が決める
         fx = ax; fy = ay;
@@ -279,7 +279,7 @@ public class LDRigSolverCore
     public readonly LDRigSolverParams P;
     readonly Dictionary<string, LDRigSolverBone> B = new Dictionary<string, LDRigSolverBone>();
     public readonly string[] names;                       // Hips, 背骨…, Neck, Head
-    readonly double[] Jx, Jy; readonly int ns, chain, N, M; readonly double topX, topY;
+    readonly double[] Jx, Jy; readonly int ns, chain, N, M; readonly double topX, topY, chinX, chinY;   // chin: あご(rig.json の Head の点)
     /// <summary>胴の長さ(腰から首の付け根まで、画素)。</summary>
     public readonly double U;
     public readonly double[] m = { 1, 1 };                // 画面の左にあれば 1、右なら -1
@@ -317,6 +317,9 @@ public class LDRigSolverCore
         ns = ch.Count; chain = ns + 3; names = new string[chain]; names[0] = "Hips"; for (int i = 0; i < ns; i++) names[1 + i] = ch[i]; names[ns + 1] = "Neck"; names[ns + 2] = "Head";
         Jx = new double[chain]; Jy = new double[chain]; for (int i = 0; i < chain; i++) { Jx[i] = B[names[i]].hx; Jy[i] = B[names[i]].hy; }
         topX = B["Head"].tx; topY = B["Head"].ty;
+        // 頭は、あごの所ではなく頭蓋骨の付け根(耳の下の高さ)で回る。あごの点は、手を当てる所の基準として残す
+        chinX = Jx[ns + 2]; chinY = Jy[ns + 2]; double ey = 0; int en = 0; foreach (var n in new[] { "LeftEye", "RightEye" }) if (B.ContainsKey(n)) { ey += B[n].hy; en++; }
+        LDRigNeck.HeadPivot(chinX, chinY, topX, topY, en > 0 ? ey / en : double.NaN, P.headUp, out Jx[ns + 2], out Jy[ns + 2]);
         U = Math.Max(LDRigSolverMath.Hyp(Jx[ns + 1] - Jx[0], Jy[ns + 1] - Jy[0]), 1e-6);
         N = 7 + ns; M = N + 18; lo = new double[N]; hi = new double[N]; st = new double[N];
         lo[0] = -.6; hi[0] = .6; lo[1] = -.4; hi[1] = 1.2; Stiffness();
@@ -326,6 +329,8 @@ public class LDRigSolverCore
         var nk = Lim(B["Neck"].rot, -P.limNeck, P.limNeck); double[] hd; double qn = P.neckShare;
         if (Has(B["Head"].rot)) hd = B["Head"].rot;
         else { hd = new[] { nk[0] * (1 - qn), nk[1] * (1 - qn) }; nk = new[] { nk[0] * qn, nk[1] * qn }; }   // 頭の範囲が無ければ、首の範囲を首と頭で分ける
+        double c0 = Math.Min(1, P.limNeck / Math.Max(Math.Abs(nk[0] + hd[0]), 1e-9)), c1 = Math.Min(1, P.limNeck / Math.Max(Math.Abs(nk[1] + hd[1]), 1e-9));   // 首と頭を合わせた傾きの上限
+        nk = new[] { nk[0] * c0, nk[1] * c1 }; hd = new[] { hd[0] * c0, hd[1] * c1 };
         int k = 3 + ns; lo[k] = nk[0] * DEG; hi[k] = nk[1] * DEG; lo[k + 1] = hd[0] * DEG; hi[k + 1] = hd[1] * DEG;
         double cx = Jx[ns + 1];
         for (int i = 0; i < 2; i++)
@@ -517,7 +522,7 @@ public class LDRigSolverCore
         if (side < 0)
         {
             int k = Array.IndexOf(names, part); if (k < 0) return false;
-            ax = Jx[k]; ay = Jy[k]; bx = k + 1 < chain ? Jx[k + 1] : topX; by = k + 1 < chain ? Jy[k + 1] : topY; At(k, ax, ay, out pax, out pay); At(k, bx, by, out pbx, out pby);
+            ax = k == chain - 1 ? chinX : Jx[k]; ay = k == chain - 1 ? chinY : Jy[k]; bx = k + 1 < chain ? Jx[k + 1] : topX; by = k + 1 < chain ? Jy[k + 1] : topY; At(k, ax, ay, out pax, out pay); At(k, bx, by, out pbx, out pby);
         }
         else
         {

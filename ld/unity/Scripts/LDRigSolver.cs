@@ -53,6 +53,10 @@ public sealed class LDRigSolver : MonoBehaviour
     [LDLabel("重さの真ん中を足の上に残す強さ", 0f, 1f)] public float balance = .3f;
     [Tooltip("首と頭のうち、首が受け持つ割合(頭の可動域が rig.json に無い時)。")]
     [LDLabel("傾きを首が受け持つ割合", 0f, 1f)] public float neckShare = .5f;
+    [Tooltip("首と頭を合わせて傾けてよい角度。人は50度ほどまで傾けられますが、正面の絵は1枚なので、自然に見える所で止めます。胸の傾きはこれに含みません。")]
+    [LDLabel("首の傾きの上限(度)", 0f, 45f)] public float neckMax = 22f;
+    [Tooltip("首を傾けた時に頭が回る中心。0 はあごの所、1 は目の高さ。人の頭は耳の下(頭蓋骨の付け根)で回ります。小さくすると、あごが首の横へ飛び出して、首が折れて見えます。")]
+    [LDLabel("頭の回る中心の高さ", 0f, 1f)] public float headUp = (float)LDRigNeck.HeadUp;
     [LDLabel("背骨の硬さ", .02f, 1f)] public float stiffSpine = .15f;
     [LDLabel("腰の横の硬さ", .02f, 1f)] public float stiffHips = .15f;
     [Tooltip("小さいほど、頭や手を下げた時に腰が落ちて膝が曲がりやすくなります。")]
@@ -69,7 +73,7 @@ public sealed class LDRigSolver : MonoBehaviour
 
     [Header("脚")]
     [Tooltip("まっすぐに近い脚で、腰が少し下がった時に、膝を曲げずに脚の縮みで受ける割合。0 だと呼吸くらいの上下でも膝が開きます。")]
-    [LDLabel("脚の小さな縮み", 0f, .06f)] public float legSoft = .02f;
+    [LDLabel("脚の小さな縮み", 0f, .06f)] public float legSoft = .05f;
     [Tooltip("0 で自動(外へ。内股に描いてある時は内へ)。プラスで外へ、マイナスで内へ曲げます。")]
     [LDLabel("膝を曲げる向き", -1f, 1f)] public float kneeSide = 0f;
     [Tooltip("膝を前へ曲げた絵がある時だけ効きます。1 で真正面へ、0 で外へ。")]
@@ -86,7 +90,7 @@ public sealed class LDRigSolver : MonoBehaviour
     readonly List<LDRigSolverPose> pose = new List<LDRigSolverPose>();
     /// <summary>今の答え(全部の骨)。LDRigSolver が動いた後(実行順 150 より後)に読む。</summary>
     public List<LDRigSolverPose> Pose() { return pose; }
-    float usedNeck = float.NaN, usedKnee = float.NaN, usedArm = float.NaN; List<LDRigSolverBone> source;
+    float usedNeck = float.NaN, usedMax = float.NaN, usedUp = float.NaN, usedKnee = float.NaN, usedArm = float.NaN; List<LDRigSolverBone> source;
 
     void OnEnable() { if (Core == null) Build(); }
     void OnDisable() { if (Core != null) { Core.Reset(); Core.Bones(pose); Apply(); } }
@@ -99,7 +103,10 @@ public sealed class LDRigSolver : MonoBehaviour
         if (rigJson == null) { Debug.LogWarning("LD 全身の解き: 骨の一覧(rig.json)を入れてください。", this); return false; }
         var f = JsonUtility.FromJson<LDRigSolverFile>(rigJson.text);
         if (f == null || f.schema != 1 || f.bones == null || f.image == null) { Debug.LogWarning("LD 全身の解き: rig.json の形が違います。", this); return false; }
-        try { Setup(ToBones(f), f.image.w, f.image.h); }
+        var bones = ToBones(f);
+        // 正面の絵は、膝を横へは曲げられない(人の膝は前後にしか曲がらない)。前へ曲げた脚の絵を使う時は LDRigPlayer が範囲を決める
+        foreach (var o in bones) if (o.name.EndsWith("LowerLeg", StringComparison.Ordinal) && o.rot != null && o.rot[1] > KneeSideways) o.rot = new[] { o.rot[0], KneeSideways };
+        try { Setup(bones, f.image.w, f.image.h); }
         catch (ArgumentException e) { Debug.LogWarning(e.Message, this); return false; }
         return true;
     }
@@ -116,13 +123,15 @@ public sealed class LDRigSolver : MonoBehaviour
         }
         return l;
     }
+    /// <summary>正面の絵だけの脚で、膝が画面の横へずれてよい角度。つま先を外へ向けて少ししゃがんだ時に、膝が横へ出る分だけ。</summary>
+    public const double KneeSideways = 10;
     static double[] Dbl(float[] v) { return v != null && v.Length >= 2 ? new double[] { v[0], v[1] } : null; }
 
     /// <summary>骨を直接渡して用意する(rig.json を別の部品が読む時)。</summary>
     public void Setup(List<LDRigSolverBone> bones, float width, float height)
     {
         if (Params == null) Params = new LDRigSolverParams();
-        ReadParams(); usedNeck = neckShare; usedKnee = kneeSide; usedArm = armMinScale; source = bones;
+        ReadParams(); usedNeck = neckShare; usedMax = neckMax; usedUp = headUp; usedKnee = kneeSide; usedArm = armMinScale; source = bones;
         Core = new LDRigSolverCore(bones, Params); Goal = new LDRigSolverGoal(); ImageSize = new Vector2(width, height);
         foreach (var b in bindings) if (b != null && b.pivot != null && !b.ready) { b.rest = b.pivot.localRotation; b.pos = b.pivot.localPosition; b.ready = true; }
         Core.Bones(pose);
@@ -133,7 +142,7 @@ public sealed class LDRigSolver : MonoBehaviour
 
     void ReadParams()
     {
-        var p = Params;
+        var p = Params; p.limNeck = neckMax; p.headUp = headUp;
         p.reachPull = reachPull; p.reachStart = reachStart; p.balance = balance; p.neckShare = neckShare; p.stiffSpine = stiffSpine; p.stiffHips = stiffHips; p.stiffHipsY = stiffHipsY; p.stiffClav = stiffClav; p.bodyFollow = bodyFollow; p.bodySpeed = bodySpeed;
         p.armFollow = armFollow; p.armSpeed = armSpeed; p.armMinScale = armMinScale; p.legSoft = legSoft; p.kneeSide = kneeSide; p.kneeForward = kneeForward; p.footTilt = footTilt; p.footFollow = footFollow;
     }
@@ -147,7 +156,7 @@ public sealed class LDRigSolver : MonoBehaviour
         if (Core == null) return;
         ReadParams();
         // 起動時に決まる項目を触った時だけ、骨を組み直す
-        if (usedNeck != neckShare || usedKnee != kneeSide) Setup(source, ImageSize.x, ImageSize.y);
+        if (usedNeck != neckShare || usedMax != neckMax || usedUp != headUp || usedKnee != kneeSide) Setup(source, ImageSize.x, ImageSize.y);
         if (usedArm != armMinScale) { usedArm = armMinScale; SetArmMinScale(0, armMinScale); SetArmMinScale(1, armMinScale); }
         ReadTargets();
         Core.Step(Goal, Mathf.Min(Time.deltaTime, .1f));

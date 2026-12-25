@@ -1,4 +1,6 @@
-"""首・背骨を曲げた時の仕上げ(Unity の LDRigNeckSpine.cs の LDRigCollar と同じ計算)。座標は元絵の画素(y 下向き)。
+"""首のしなり(LDRigNeck.cs と同じ計算)と、襟のすき間の補正(LDRigCollar.cs と同じ計算)。座標は元絵の画素(y 下向き)。
+
+首のしなり: 人の首は、何個もの骨が少しずつ曲がって弧になり、頭は頭蓋骨の付け根(耳の下)で回る。あごの所で頭を回すと、首が途中で折れて見える。
 
 襟のすき間の補正: 首を傾けると、首の縁が襟から離れて、間に後ろの髪や背景が見える。
 襟はゆがめず、首の絵のほうを直す: 襟の上端から下では、首の縁を立ち姿の位置より内側へ動かさない(首の付け根が襟に付いたまま伸びる)。
@@ -6,8 +8,39 @@
 """
 import numpy as np
 
+from .solver import HEAD_UP, head_pivot
+
 RAMP = 1.1        # 襟の上端から上へ、補正が消えるまでの高さ(首の太さの半分の倍)
 REACH = .35       # 首の縁のまわりで襟を探す幅(同上)
+
+
+def pivot_of(sk, up=HEAD_UP):
+    """骨の集まり(bones.Skeleton)から"""
+    e = [sk[n].head[1] for n in ('LeftEye', 'RightEye') if n in sk.index]
+    return head_pivot(sk['Head'].head, sk['Head'].tail, sum(e) / len(e) if e else None, up)
+
+
+def place(base, pivot, neck):
+    """首の回転だけ傾いた後の、中心の位置"""
+    c, s, dx, dy = np.cos(neck), np.sin(neck), pivot[0] - base[0], pivot[1] - base[1]
+    return np.array([base[0] + c * dx - s * dy, base[1] + s * dx + c * dy])
+
+
+def column(P0, base, pivot, now, turn):
+    """首を1本の柱としてしならせる(LDRigNeck.Pose と同じ)。付け根はまっすぐ、上の端は頭と同じ向き。turn: 胸に比べた頭の傾き(ラジアン)"""
+    base, pivot, now = (np.asarray(v, float) for v in (base, pivot, now))
+    d = pivot - base
+    L = np.hypot(*d)
+    e = d / L
+    u, w = (P0 - base) @ e / L, (P0 - base) @ np.array([-e[1], e[0]])
+    v = np.clip(u, 0, 1)
+    c, s = np.cos(turn), np.sin(turn)
+    m1 = np.array([c * d[0] - s * d[1], s * d[0] + c * d[1]])
+    k = lambda *q: sum(a[:, None] * b for a, b in q)
+    C = k((2 * v**3 - 3 * v**2 + 1, base), (v**3 - 2 * v**2 + v, d), (-2 * v**3 + 3 * v**2, now), (v**3 - v**2, m1))
+    T = k((6 * v**2 - 6 * v, base - now), (3 * v**2 - 4 * v + 1, d), (3 * v**2 - 2 * v, m1))
+    T /= np.hypot(T[:, 0], T[:, 1])[:, None]
+    return C + np.stack([-T[:, 1], T[:, 0]], 1) * w[:, None] + T * ((u - v) * L)[:, None]
 
 
 def smooth(t):

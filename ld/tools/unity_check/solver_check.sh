@@ -19,10 +19,10 @@ namespace UnityEngine { public static class GUI { public static void Label(Rect 
 namespace Openeko { public class OpenekoEmotion : UnityEngine.MonoBehaviour { [System.NonSerialized] public string current = ""; } }
 CS
 mcs -target:library $N -out:"$W/types.dll" "$W/fake.cs" "$W/extra.cs"
-mcs -target:library $N -r:"$W/types.dll" -out:"$W/rt.dll" "$S/LDLabel.cs" "$S/LDRigSolverCore.cs" "$S/LDRigSolver.cs" "$S/LDRigSolverView.cs" "$S/LDPose.cs" "$S/LDPosePlayer.cs"
+mcs -target:library $N -r:"$W/types.dll" -out:"$W/rt.dll" "$S/LDLabel.cs" "$S/LDRigSolverCore.cs" "$S/LDRigNeck.cs" "$S/LDRigSolver.cs" "$S/LDRigSolverView.cs" "$S/LDPose.cs" "$S/LDPosePlayer.cs"
 echo "   通った"
 cp "$HERE/solver_run.cs.txt" "$W/run.cs"
-mcs $N -out:"$W/run.exe" "$W/run.cs" "$S/LDLabel.cs" "$S/LDRigSolverCore.cs" "$S/LDRigSolver.cs" "$S/LDPose.cs" "$S/LDArmIK.cs"
+mcs $N -out:"$W/run.exe" "$W/run.cs" "$S/LDLabel.cs" "$S/LDRigSolverCore.cs" "$S/LDRigNeck.cs" "$S/LDRigSolver.cs" "$S/LDPose.cs" "$S/LDArmIK.cs"
 export LANG=C.UTF-8
 bad=0
 echo "== 2) 可動域・飛び・足のずれ(Python)"

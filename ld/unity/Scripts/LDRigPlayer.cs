@@ -48,7 +48,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     [LDLabel("体と脚を曲げる")] public bool bendBody = true;
     [Tooltip("スカートなど、脚の手前にある服の横から脚がはみ出さない所で、脚を開く角度を止めます(深くしゃがむ所も浅くなります)。")]
     [LDLabel("脚を服の横からはみ出させない")] public bool keepCovered = true;
-    [Tooltip("首の絵を網目にして、首と頭の間でしならせます。オフなら首の絵は胸と一緒に動くだけです。")]
+    [Tooltip("首の絵を網目にして、襟の所から頭の付け根まで1本の弧でしならせます。オフなら首の絵は胸と一緒に動くだけです。")]
     [LDLabel("首を曲げる")] public bool bendNeck = true;
     [Tooltip("首を傾けた時に、首の縁を襟に付けたまま伸ばして、襟と首の間のすき間を埋めます。0 で埋めません。")]
     [LDLabel("襟のすき間を埋める", 0f, 1f)] public float collar = 1f;
@@ -58,8 +58,8 @@ public sealed class LDRigPlayer : MonoBehaviour
     [LDLabel("肩のまわりが腕に付いてくる強さ", 0f, 1f)] public float shoulderFollow = 1f;
     [Tooltip("腕を上げた絵(A03、rig.json の shoulderAbd= の絵)が無い腕を、外へ上げてよい上限(度)。これより上は、1枚の絵では肩の付け根が細く見えて体から離れるので止めます。腕を上げた絵がある腕は rig.json の上限まで。")]
     [LDLabel("腕を上げた絵が無い時の上げる上限(度)", 30f, 100f)] public float armRaiseMaxNoSwap = 80f;
-    [Tooltip("膝を前へ曲げた脚の絵(L12、rig.json の kneeFlex= の絵)が無い脚の、膝を曲げてよい上限(度)。正面の絵だけで深く曲げると、膝が内へ入ってひし形の脚・がに股に見えるので、自然に見える所で止めます(腰を落とせる深さもここで決まります)。絵がある脚は rig.json の上限まで。")]
-    [LDLabel("膝を前へ曲げた絵が無い時の膝の上限(度)", 0f, 140f)] public float kneeMaxNoSwap = 25f;
+    [Tooltip("膝を前へ曲げた脚の絵(L12、rig.json の kneeFlex= の絵)が無い脚の、膝が画面の横へずれてよい上限(度)。人の膝は前後にしか曲がらないので、正面の絵では横へほとんど動きません。大きくすると、ひし形の脚・がに股になります(腰を落とせる深さもここで決まります)。絵がある脚は rig.json の上限まで。")]
+    [LDLabel("膝を前へ曲げた絵が無い時の膝の上限(度)", 0f, 140f)] public float kneeMaxNoSwap = (float)LDRigSolver.KneeSideways;
     [Tooltip("体の胸・肩の揺れ(OpenekoSoftBody)を、全身リグの網目にも足します。")]
     [LDLabel("胸と肩の揺れも足す")] public bool softMotion = true;
 
@@ -137,7 +137,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     float[] collarL, collarR; float lastCollar;
     /// <summary>絵から測った襟(首の真ん中 x・首の太さの半分・左右の襟の上端 y・左右の首の縁 x、元絵の画素。測れない時は null。確かめ用)。</summary>
     public float[] CollarMeasured { get; private set; }
-    LDRigChain neck; Layer neckLayer; int[] neckIdx; float[] neckRot, neckUp; float[] lastBody, lastNeck;
+    float[] neck, chin; Layer neckLayer; float[] lastBody, lastNeck;   // neck: 首の付け根・頭の回る中心・頭の支点(元絵の画素)
     ILDRigFaceTurn face; LDFace ldFace; OpenekoEmotion openekoEmotion; bool faceSet, poseWasOn;
     LDPoke poke; bool pokeOn, pokeHeld;
     static readonly string[] HandleBones = { "Head", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot" };
@@ -175,7 +175,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         if (!useRig) { failed = false; Idle(); }
         if (!on) return;
         if (fresh) { fresh = false; if (!string.IsNullOrEmpty(startEmotion)) SetEmotion(startEmotion); return; }   // 解きは次のフレームから動く
-        if (core != solver.Core) { if (solver.Core == null) return; core = solver.Core; Limits(); }
+        if (core != solver.Core) { if (solver.Core == null) return; core = solver.Core; HeadPoint(); lastNeck = null; Limits(); }
         ReadPose(); MoveBones();
         for (int i = 0; i < 2; i++) if (arms[i] != null) Drive(arms[i], Time.deltaTime);
         if (face != null) face.SetFaceAngle(FaceAngle(true), FaceAngle(false));
@@ -236,7 +236,10 @@ public sealed class LDRigPlayer : MonoBehaviour
         art = ReadLegArt(bodySr); if (keepCovered) { Cover(r, body, bodySr, list); if (art != null) ArtLimits(list); }
         // 骨を渡してから動かす(先に動かすと、解きが自分で rig.json を探す)
         try { sk = new LDRigSkeleton(bones); solver.Setup(list, r.width, r.height); solver.enabled = true; if (poses != null) poses.enabled = true; } catch (ArgumentException e) { return Fail(e.Message); }
-        core = solver.Core; int n = sk.bones.Length; rot = new float[n]; scale = new float[n]; jx = new float[n]; jy = new float[n]; tx = new float[n]; ty = new float[n]; world = new float[n]; D = new LDRigPlane[n];
+        core = solver.Core; int n = sk.bones.Length;
+        // 頭の回る中心は解きに合わせる(頭蓋骨の付け根)。あごの点は襟を測る時に使う
+        int hb = sk.Index("Head"); chin = new[] { sk.bones[hb].headX, sk.bones[hb].headY }; HeadPoint();
+        rot = new float[n]; scale = new float[n]; jx = new float[n]; jy = new float[n]; tx = new float[n]; ty = new float[n]; world = new float[n]; D = new LDRigPlane[n];
         for (int i = 0; i < n; i++) { scale[i] = 1f; D[i] = LDRigPlane.Identity; }
         boneOf.Clear(); for (int i = 0; i < n; i++) boneOf[sk.bones[i].name] = i;
 
@@ -638,18 +641,22 @@ public sealed class LDRigPlayer : MonoBehaviour
         }
     }
 
+    void HeadPoint()
+    {
+        if (!core.RestPoint("Head", out double x, out double y)) return; var b = sk.bones[sk.Index("Head")]; b.headX = (float)x; b.headY = (float)y; if (neck != null) { neck[2] = b.headX; neck[3] = b.headY; }
+    }
+
     void BuildNeck(LDRigAsset r)
     {
-        neck = null; neckLayer = null; if (!bendNeck || B("Neck", -1) < 0) return;
+        neck = null; neckLayer = null; if (!bendNeck || B("Neck", -1) < 0 || B("Head", -1) < 0) return;
         LDRigDataPart p = null; foreach (var q in r.parts) if (q.bone == "Neck" && q.method == "hinge") { p = q; break; }
         var sr = p != null ? FindSprite(p.id) : null; if (sr == null || !sr.gameObject.activeInHierarchy) return;
         var nb = sr.GetComponent<OpenekoNeck>();
         var l = MakeLayer(sr, "全身リグ " + sr.name, SpriteMaterial(sr.sprite.texture), out var grid); if (l == null) return;
-        var names = B("Head", -1) >= 0 ? new[] { "Neck", "Head" } : new[] { "Neck" }; neckIdx = Array.ConvertAll(names, n => B(n, -1)); neckRot = new float[names.Length];
-        neck = LDRigChain.FromBones(sk, names, true); neck.FitLengths(); neck.Bind(l.x, l.y, grid); l.mesh.triangles = neck.DrawTris; l.mesh.RecalculateBounds(); neckLayer = l;
-        // 頭が首かしげ・うなずきでずれる分は、首の上ほど付いていく
-        var a = sk.bones[neckIdx[0]]; var top = sk.bones[neckIdx[neckIdx.Length - 1]]; float ex = (names.Length > 1 ? top.headX : a.tailX) - a.headX, ey = (names.Length > 1 ? top.headY : a.tailY) - a.headY, l2 = Mathf.Max(ex * ex + ey * ey, 1e-6f);
-        neckUp = new float[l.x.Length]; for (int i = 0; i < neckUp.Length; i++) neckUp[i] = LDRigHinge.Smooth(LDRigHinge.Clamp01(((l.x[i] - a.headX) * ex + (l.y[i] - a.headY) * ey) / l2));
+        l.mesh.triangles = grid; l.mesh.RecalculateBounds(); neckLayer = l;
+        // 付け根(襟の所)から頭の回る中心まで、1本の弧でしならせる(LDRigNeck)。頭の支点(首かしげ・うなずきの中心)の場所も覚えておく
+        neck = new[] { sk.bones[B("Neck", -1)].headX, sk.bones[B("Neck", -1)].headY, sk.bones[B("Head", -1)].headX, sk.bones[B("Head", -1)].headY, 0f, 0f };
+        if (headPivot != null) { PxOf(headPivot.parent).Map(headPos.x, headPos.y, out double hx, out double hy); neck[4] = (float)hx; neck[5] = (float)hy; }
         Collar(r, sr, l);
         // 今の首の網(OpenekoNeck)は止めて、絵を1つだけにする
         if (nb != null && nb.enabled) { neckBefore = nb; nb.enabled = false; if (motion != null && motion.neck == nb) motion.neck = null; }
@@ -673,8 +680,8 @@ public sealed class LDRigPlayer : MonoBehaviour
             im.Add(SpriteToImage(s).Inverse); px.Add(q); ws.Add(sw); hs.Add(sh);
         }
         Func<int, int, bool> cloth = (x, y) => { for (int i = 0; i < px.Count; i++) { im[i].Map(x + .5, y + .5, out double u, out double v); int c = (int)Math.Floor(u), d = (int)Math.Floor(v); if (c >= 0 && d >= 0 && c < ws[i] && d < hs[i] && px[i][4 * (d * ws[i] + c) + 3] > 127) return true; } return false; };
-        var nk = sk.bones[B("Neck", -1)]; var hd = sk.bones[B("Head", -1)];
-        if (LDRigCollar.Measure(a, W, H, x0, y0, cloth, nk.headX, nk.headY, hd.headX, hd.headY, out float cx, out float half, out float tl, out float tr, out float el, out float er)) { CollarMeasured = new[] { cx, half, tl, tr, el, er }; LDRigCollar.Weights(l.x, l.y, cx, half, tl, tr, el, er, out collarL, out collarR); }
+        var nk = sk.bones[B("Neck", -1)];
+        if (LDRigCollar.Measure(a, W, H, x0, y0, cloth, nk.headX, nk.headY, chin[0], chin[1], out float cx, out float half, out float tl, out float tr, out float el, out float er)) { CollarMeasured = new[] { cx, half, tl, tr, el, er }; LDRigCollar.Weights(l.x, l.y, cx, half, tl, tr, el, er, out collarL, out collarR); }
     }
 
     // 胸・肩の揺れの網(OpenekoSoftBody)。描くのは止めて、動きだけを写す
@@ -767,16 +774,16 @@ public sealed class LDRigPlayer : MonoBehaviour
         {
             roll = -LDRigMeshTools.DeltaZ(headRot, headPivot.localRotation); var d = headPivot.localPosition - headPos; mx = d.x; my = d.y;
         }
-        for (int j = 0; j < neckIdx.Length; j++) neckRot[j] = rot[neckIdx[j]]; if (neckIdx.Length > 1) neckRot[1] += roll;
-        var now = new float[] { neckRot[0], neckIdx.Length > 1 ? neckRot[1] : 0f, mx, my }; if (!Changed(ref lastNeck, now) && lastCollar == collar) return; lastCollar = collar;
-        var l = neckLayer; neck.Pose(neckRot, l.ox, l.oy); var dl = l.src.transform.InverseTransformVector(neckPivot != null ? neckPivot.TransformVector(new Vector3(mx, my, 0f)) : new Vector3(mx, my, 0f)); float lmx = dl.x, lmy = dl.y;
-        // 襟より下の首の縁は、立ち姿の位置より内側へ入れない(頭のずれに付いて行く分も合わせて)
-        if (collar > 0f && collarL != null)
-        {
-            float det = l.lxx * l.lyy - l.lyx * l.lxy, ix = (l.lyy * lmx - l.lyx * lmy) / det;
-            for (int i = 0; i < l.x.Length; i++) { float up = neckUp[i] * ix, d = l.ox[i] + up - l.x[i]; l.ox[i] -= collar * d * (d > 0f ? collarL[i] : collarR[i]); }
-        }
-        for (int i = 0; i < l.x.Length; i++) { float dx = l.ox[i] - l.x[i], dy = l.oy[i] - l.y[i]; l.verts[i] = new Vector3(l.rest[i].x + l.lxx * dx + l.lyx * dy + neckUp[i] * lmx, l.rest[i].y + l.lxy * dx + l.lyy * dy + neckUp[i] * lmy, l.rest[i].z); }
+        float rn = rot[B("Neck", -1)], turn = rn + rot[B("Head", -1)];
+        var now = new float[] { rn, turn, roll, mx, my }; if (!Changed(ref lastNeck, now) && lastCollar == collar) return; lastCollar = collar;
+        var l = neckLayer; var dl = l.src.transform.InverseTransformVector(neckPivot != null ? neckPivot.TransformVector(new Vector3(mx, my, 0f)) : new Vector3(mx, my, 0f)); float det = l.lxx * l.lyy - l.lyx * l.lxy;
+        double ix = (l.lyy * dl.x - l.lyx * dl.y) / det, iy = (l.lxx * dl.y - l.lxy * dl.x) / det;
+        // 頭の回る中心の今の場所: 頭の支点の動き(首かしげ・うなずき)→ 全身リグの頭 → 首、の順に重ねる。首の上の端は、いつも頭と同じ所・同じ向き
+        double c = Math.Cos(roll), s = Math.Sin(roll), dx = neck[2] - neck[4], dy = neck[3] - neck[5], qx = neck[4] + c * dx - s * dy + ix - neck[2], qy = neck[5] + s * dx + c * dy + iy - neck[3];
+        LDRigNeck.Place(neck[0], neck[1], neck[2], neck[3], rn, out double nx, out double ny); c = Math.Cos(turn); s = Math.Sin(turn); nx += c * qx - s * qy; ny += s * qx + c * qy;
+        Array.Copy(l.x, l.ox, l.x.Length); Array.Copy(l.y, l.oy, l.y.Length); LDRigNeck.Pose(l.ox, l.oy, neck[0], neck[1], neck[2], neck[3], nx, ny, turn + roll);
+        if (collarL != null) LDRigCollar.Hold(l.x, l.ox, collarL, collarR, collar);   // 襟より下の首の縁は、立ち姿の位置より内側へ入れない
+        for (int i = 0; i < l.x.Length; i++) { float ex = l.ox[i] - l.x[i], ey = l.oy[i] - l.y[i]; l.verts[i] = new Vector3(l.rest[i].x + l.lxx * ex + l.lyx * ey, l.rest[i].y + l.lxy * ex + l.lyy * ey, l.rest[i].z); }
         l.mesh.vertices = l.verts; l.mesh.RecalculateBounds();
     }
 

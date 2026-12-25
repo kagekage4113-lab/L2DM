@@ -28,6 +28,7 @@ if __package__ in (None, ''):
 from rig import bones as B   # noqa: E402
 from rig import hinge as H   # noqa: E402
 from rig import neckspine as N   # noqa: E402
+from rig.solver import KNEE_SIDE   # noqa: E402
 
 VERSION = 1
 SLEEVE = '#2f3038'      # 内側の衣装の筒の標準の色(スパッツの濃い灰)
@@ -663,7 +664,7 @@ def write(parts, rig, out, sleeve=SLEEVE, log=print):
                               order=o['order'] - 1 if g['mode'] == 'hem' else o['order'] + 1,
                               joints=[[round(float(v), 2) for v in p] for p in (g['hip'], g['knee'], g['foot'])], tip=[round(float(v), 2) for v in g['tip']],
                               half=[round(float(v), 2) for v in g['half']],
-                              limits=dict(hip=g['range'], knee=[-140., 140.] if ins[1] and ins[2] else [0., 0.], foot=[-20., 20.] if ins[2] else [0., 0.]), stop=g['why'],
+                              limits=dict(hip=g['range'], knee=[-KNEE_SIDE, KNEE_SIDE] if ins[1] and ins[2] else [0., 0.], foot=[-20., 20.] if ins[2] else [0., 0.]), stop=g['why'],
                               sleeve=None if not g['sleeve'] else {k: v for k, v in g['sleeve'].items() if k != 'mask'}))
     save_json(J, os.path.join(out, 'legs.json'))
     log(f"{rj['name']}: " + '・'.join(f"{'画面の左' if q['id'][-1] == 'L' else '画面の右'} {q['mode']} 股{q['limits']['hip']} 膝{'○' if q['limits']['knee'][1] else '×'}" + (f"({q['stop']})" if q['stop'] else '') for q in J['legs']))
