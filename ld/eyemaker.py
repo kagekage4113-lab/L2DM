@@ -265,7 +265,7 @@ def _edges(rgb, on, lab):
             r = np.abs(c - a - np.clip(t, 0, 1)[:, None] * v).max(1); ok = (vv > .01) & (r < .1) & (t > .06)
             yy, xx = np.nonzero(z); A, B = np.full(len(yy), j, np.uint8), np.full(len(yy), i, np.uint8); al, bl, m = a.mean(1), b.mean(1), low[z]
             # 濃い服のふちに、服よりもっと濃い線がある時: 混ざっている相手は服ではなく線なので、その割合は色を変えない(白黒を入れ替えた時に、線が点々に切れないように)
-            ln = m < np.minimum(al, bl) - .035; t = np.where(ln, np.clip(np.where(al < bl, (c.mean(1) - m) / np.maximum(bl - m, .05), (al - c.mean(1)) / np.maximum(al - m, .05)), .004, 1), t); A[ln & (al < bl)] = 0; B[ln & (al >= bl)] = 0
+            ln = (np.minimum(al, bl) < .3) & (m < np.minimum(al, bl) - .035); t = np.where(ln, np.clip(np.where(al < bl, (c.mean(1) - m) / np.maximum(bl - m, .05), (al - c.mean(1)) / np.maximum(al - m, .05)), .004, 1), t); A[ln & (al < bl)] = 0; B[ln & (al >= bl)] = 0
             out[yy[ok], xx[ok], 0], out[yy[ok], xx[ok], 1] = A[ok], B[ok]; out[yy[ok], xx[ok], 2] = np.clip(t[ok] * 255, 1, 255).astype(np.uint8)
     return out
 
@@ -342,6 +342,14 @@ def color_groups(s):
                     x0, y0, w0, h0 = sta[j, :4]; sl = (slice(max(0, y0 - 3), y0 + h0 + 3), slice(max(0, x0 - 3), x0 + w0 + 3)); c0 = cc[sl] == j; ring = (cv2.dilate(c0.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ~c0 & on[sl] & ~line[sl]
                     if ring.sum() > 8 and i != SKIN and (lb[sl][ring] == SKIN).mean() > .7 and _near(np.median(q[sl][c0], 0), pal, (.5, 1, 1)) < .09: lb[sl][c0] = SKIN
                     if ring.sum() > 8 and i == SKIN and (lb[sl][ring] >= CLOTH).mean() > .7: lb[sl][c0] = np.array(cl, np.uint8)[nc[sl][c0]]
+            for i in cl:                                                                   # 線の向こうが肌の、くすんだ肌色の小さな所(指先・そでの影の中の腕・すその影の中の脚)は肌
+                k, cc, sta, _ = cv2.connectedComponentsWithStats((on & ~line & (lb == i)).astype(np.uint8), connectivity=4)
+                for j in np.nonzero(sta[:, 4] < 4000)[0]:
+                    if j == 0 or sta[j, 4] < 6: continue
+                    x0, y0, w0, h0 = sta[j, :4]; sl = (slice(max(0, y0 - 5), y0 + h0 + 5), slice(max(0, x0 - 5), x0 + w0 + 5)); c0 = cc[sl] == j; t = np.median(q[sl][c0], 0); hc = float(np.hypot(t[1], t[2])) / cs
+                    if turn(t) > 40 or not .8 < hc < 2.3: continue
+                    ring = (cv2.dilate(c0.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) & ~c0 & on[sl] & ~line[sl]
+                    if ring.sum() > 8 and (lb[sl][ring] == SKIN).mean() > .35: lb[sl][c0] = SKIN
         # 線は、いちばん近い塗りのまとまりに入れる。小さなごみは、まわりに合わせる
         fill = on & ~line; lb[~fill] = 0
         for i in np.unique(lb[fill]):
