@@ -68,8 +68,8 @@ def requests_info(name):
         out.append(dict(rid=rid, legacy=legacy, title=title, purpose=purpose, text=text, check=check, optional=ld_requests.optional_request(spec, rid), files=files))
     return spec, out
 
-def run_py(args):
-    p = subprocess.run([sys.executable, os.path.join(HERE, 'ld.py')] + args, cwd=HERE, capture_output=True,
+def run_py(args, script='ld.py'):
+    p = subprocess.run([sys.executable, os.path.join(HERE, script)] + args, cwd=HERE, capture_output=True,
                        env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
     return p.returncode == 0, (p.stdout + p.stderr).decode('utf-8', 'replace')
 
@@ -79,6 +79,8 @@ def start_job(name, kind, args):
         jobs[name] = dict(running=True, log='', ok=None, kind=kind, t=time.time())
     def work():
         ok, log = run_py(args)
+        if ok and kind == 'build' and os.path.exists(os.path.join(cdir(name), 'eyemaker', 'eyes.json')):   # 目のキャラメイクで作った目を、組み立て直した物へ入れ直す
+            ok, more = run_py(['apply', cdir(name)], 'eyemaker.py'); log += '\n目のキャラメイク: ' + more
         with lock: jobs[name].update(running=False, ok=ok, log=log, sec=round(time.time() - jobs[name]['t'], 1))
     threading.Thread(target=work, daemon=True).start()
     return True
@@ -190,7 +192,17 @@ class H(BaseHTTPRequestHandler):
         if not self.local_only(): return self.send(403, {'error': 'forbidden'})
         u = urllib.parse.urlparse(self.path); p = [urllib.parse.unquote(x) for x in u.path.split('/') if x]
         try:
-            if not p: return self.send(200, open(os.path.join(HERE, 'ui', 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if not p:                                            # 元の画面。見出しに、目のキャラメイクへの道を足す
+                h = open(os.path.join(HERE, 'ui', 'index.html'), encoding='utf-8').read()
+                return self.send(200, h.replace('</header>', '<a class="btn" href="/eyemaker" style="margin-left:auto">目のキャラメイク</a></header>', 1), 'text/html; charset=utf-8')
+            if p == ['eyemaker']:
+                return self.send(200, open(os.path.join(HERE, 'ui', 'eyemaker.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if len(p) == 2 and p[0] == 'eyemaker' and p[1] in ('core.js', 'face.js', 'fit.js', 'designs.js', 'app.js', 'style.css'):
+                return self.send(200, open(os.path.join(HERE, 'ui', 'eyemaker', p[1]), 'rb').read(), ('text/css' if p[1].endswith('.css') else 'text/javascript') + '; charset=utf-8')
+            if len(p) == 3 and p[:2] == ['api', 'eyemaker']:     # 目のキャラメイク: 今の目と、顔のまわりの絵
+                import eyemaker
+                if jobs.get(p[2], {}).get('running'): raise ValueError('組み立ての途中です。終わってから開いてください。')
+                return self.send(200, eyemaker.data(cdir(p[2])))
             if p == ['api', 'chars']:
                 os.makedirs(CHARS, exist_ok=True); L_ = []
                 for n in sorted(os.listdir(CHARS)):
@@ -292,6 +304,14 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, dict(ok=True, state=sheet_state(d, p[3])))
             if len(p) == 3 and p[:2] == ['api', 'fix']:          # 層の補正を保存
                 return self.send(200, dict(ok=True, fix=ldfix.save(cdir(p[2]), b)))
+            if p[:2] == ['api', 'eyemaker'] and (len(p) == 3 or len(p) == 4 and p[3] == 'restore'):   # 作った目を組み立ての結果へ入れる / 作る前の目に戻す
+                import eyemaker
+                d = cdir(p[2])
+                with lock:
+                    if jobs.get(p[2], {}).get('running'): raise ValueError('組み立ての途中です。終わってから書き出してください。')
+                    if len(p) == 4: return self.send(200, eyemaker.restore(d))
+                    eyemaker.save(d, b)
+                    return self.send(200, eyemaker.apply(d))
             if p == ['api', 'quality']:
                 return self.send(200, save_limits(b.get('values')))
             if p == ['api', 'new']:                       # {name, display, image}
