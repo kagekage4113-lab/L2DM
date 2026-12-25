@@ -1378,6 +1378,13 @@ if __name__ == '__main__':
         import eyemaker   # キャラメイクで作った目・眉・口・色があれば、組み立て直した物へ入れ直す(どこから build しても同じになるように)
         if eyemaker.enabled(sys.argv[2]):
             r = eyemaker.apply(sys.argv[2]); print('キャラメイク:', r.get('note') or ('入れた' if r.get('ok') else '入れなかった'))
+        # 組み立て直した部品(キャラメイクの色も含む)を写して持つ全身リグの素材を、同じ絵に合わせ直す(rig/ がある時だけ)
+        cd = sys.argv[2]
+        if os.path.exists(os.path.join(cd, 'rig', 'rig.json')):
+            import subprocess
+            for args in ([sys.executable, os.path.abspath(__file__), 'rig', cd],) + (([sys.executable, '-m', 'rig.legs', cd],) if os.path.exists(os.path.join(cd, 'rig', 'generated', 'legs', 'legs.json')) else ()):
+                q = subprocess.run(args, cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, encoding='utf-8', errors='replace')
+                print('全身リグの素材:', (q.stdout + q.stderr).strip().splitlines()[-1] if (q.stdout + q.stderr).strip() else ('作り直した' if q.returncode == 0 else '作り直せなかった'))
     elif c == 'install': cmd_install(sys.argv[2], sys.argv[3])
     elif c == 'rig':
         from rig import store; store.main(sys.argv[2:])
