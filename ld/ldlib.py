@@ -494,6 +494,9 @@ OPENEKO_FACE_W = 286.0
 OPENEKO_MOUTH = {'mouth_a': (40, 28), 'mouth_i': (46, 13), 'mouth_u': (19, 19), 'mouth_o': (31, 30), 'mouth_joy': (46, 30)}
 MOUTH_ORDER = ['mouth_a', 'mouth_i', 'mouth_u', 'mouth_o', 'mouth_joy']   # 依頼文の並び(左から)
 
+MOUTH_JOIN_STRICT = True   # False で前の足し方(同じ高さなら何でも足す)
+MOUTH_JOIN_COLOR = 0.25   # 口の線の切れ端として足す色の差の上限(0〜1.7、RGB の距離)
+
 def find_mouth_line(ref, face_box, y_min=None, fr=(0.60, 0.92)):
     """元絵の閉じた口の線を探す(測るだけ)。見つからなければ顔の比率から推定。"""
     x0, y0, x1, y1 = face_box; fw, fh = x1 - x0, y1 - y0; cx = (x0 + x1) / 2
@@ -508,8 +511,12 @@ def find_mouth_line(ref, face_box, y_min=None, fr=(0.60, 0.92)):
     if comps:
         keep = np.zeros_like(m)
         main = max(comps, key=lambda c: c['w'] - 2.0 * abs(c['cx'] + sx0 - cx))   # 幅が広く、顔の中心に近い線
+        # 同じ高さの切れ端を口の線に足す。ただし線の形(横長)で、口と近い色の物だけ(マイクの先などの丸い塊・別の色の線は足さない)
+        mc = np.median(sl[main['mask']], 0)
         for c in comps:
-            if abs(c['cy'] - main['cy']) < 8: keep |= c['mask']
+            if abs(c['cy'] - main['cy']) >= 8: continue
+            if MOUTH_JOIN_STRICT and c is not main and (c['w'] < 2 * c['h'] or np.linalg.norm(np.median(sl[c['mask']], 0) - mc) > MOUTH_JOIN_COLOR): continue
+            keep |= c['mask']
         ys, xs = np.nonzero(keep); w = d[keep]
         cols = np.unique(xs); cy = np.array([np.average(ys[xs == c], weights=w[xs == c]) for c in cols])
         p = np.polyfit(cols, cy, 2) if len(cols) > 5 else np.polyfit(cols, cy, 1)
