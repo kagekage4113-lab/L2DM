@@ -260,6 +260,9 @@ public sealed class LDArmIK : MonoBehaviour
         return Reached;
     }
 
+    /// <summary>上腕・前腕の回転(ラジアン、そろえた座標)と上腕の見かけの長さを、そのまま入れる。全身リグが、手首の目標ではなく角度で動かす時(ダンスなど)に使う。</summary>
+    public void SetAngles(float upper, float fore, float scale = 1f) { if (!ready) return; tu = upper; tf = fore; tk = scale; Reached = true; Apply(); }
+
     // 世界座標の手首の目標へ
     public bool Solve(Vector3 worldTarget, float dt) => SolveCanon(ToCanon(worldTarget), dt);
 

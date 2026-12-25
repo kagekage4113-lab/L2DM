@@ -26,11 +26,13 @@ public class LDPoseBeat
     [LDLabel("腰を横へずらす(胴の長さが1、画面の右がプラス)", -1f, 1f)] public float hipsX;
     [LDLabel("左足を横へ出す(胴の長さが1、画面の右がプラス)", -1f, 1f)] public float leftFootX;
     [LDLabel("右足を横へ出す(胴の長さが1、画面の右がプラス)", -1f, 1f)] public float rightFootX;
-    [LDLabel("左腕を外へ上げる(度、0 真下・90 真横)", -30f, 120f)] public float leftArm = 20f;
-    [Tooltip("肩から手首までの長さ。腕をまっすぐ伸ばした時が 1。小さくするとひじが曲がります。")]
-    [LDLabel("左腕の伸ばし方", .4f, 1f)] public float leftReach = .98f;
-    [LDLabel("右腕を外へ上げる(度、0 真下・90 真横)", -30f, 120f)] public float rightArm = 20f;
-    [LDLabel("右腕の伸ばし方", .4f, 1f)] public float rightReach = .98f;
+    [LDLabel("左の上腕を外へ上げる(度、0 真下・90 真横)", -30f, 120f)] public float leftArm = 16f;
+    [Tooltip("プラスで体の前へ曲げ、マイナスで前腕を外から上へ起こします。")]
+    [LDLabel("左ひじの曲げ(度、マイナスで上へ)", -110f, 135f)] public float leftElbow;
+    [LDLabel("左手首の返し(度、親指側がプラス)", -35f, 20f)] public float leftWrist;
+    [LDLabel("右の上腕を外へ上げる(度、0 真下・90 真横)", -30f, 120f)] public float rightArm = 16f;
+    [LDLabel("右ひじの曲げ(度、マイナスで上へ)", -110f, 135f)] public float rightElbow;
+    [LDLabel("右手首の返し(度、親指側がプラス)", -35f, 20f)] public float rightWrist;
 }
 
 [Serializable]
@@ -53,13 +55,20 @@ public class LDPoseData
     [LDLabel("左手(骨の名前が Left の側)")] public LDPoseHand left = new LDPoseHand();
 
     [Header("くり返す動き(ダンスなど。拍が空なら、止まった姿勢)")]
-    [Tooltip("1拍ごとの体の形。拍の頭でその形になるようにつなぎ、最後の拍の次は最初の拍へ戻ります。入れると、上の頭・背骨・腰・手の値は使いません。")]
+    [Tooltip("1拍ごとの体の形。拍の頭でその形を通るように、止まらない1本のなめらかな線でつなぎ、最後の拍の次は最初の拍へ戻ります(足だけは、拍ごとに置いて止めます)。入れると、上の頭・背骨・腰・手の値は使いません。")]
     [LDLabel("拍ごとの形")] public LDPoseBeat[] beats = new LDPoseBeat[0];
     [LDLabel("速さ(1分の拍の数)", 30f, 240f)] public float bpm = 120f;
     [Tooltip("この回数くり返したら、ふだんの姿勢へ戻る。0 で次に呼ばれるまで続ける。")]
     [LDLabel("くり返す回数", 0f, 32f)] public float loops;
     [LDLabel("拍ごとに腰を沈める深さ(胴の長さが1)", 0f, .2f)] public float bounce;
     [LDLabel("足を出す時に上げる高さ(胴の長さが1)", 0f, .3f)] public float stepLift = .07f;
+    [Tooltip("オン: 1回ごとに左右を入れ替えてくり返します。")]
+    [LDLabel("1回ごとに左右を入れ替える")] public bool alternate = true;
+    [Tooltip("人の腕は、上腕・ひじ・手首の順に少しずつ遅れて動きます。0 にすると全部が同時に動いて、操り人形のように見えます。")]
+    [LDLabel("上腕からひじが遅れる長さ(拍)", 0f, .5f)] public float elbowLag = .16f;
+    [LDLabel("上腕から手首が遅れる長さ(拍)", 0f, .8f)] public float wristLag = .34f;
+    [LDLabel("手先が振りに引きずられる強さ", 0f, 1f)] public float wristDrag = .45f;
+    [LDLabel("腰から頭が遅れる長さ(拍)", 0f, .5f)] public float headLag = .14f;
     public bool Moves { get { return beats != null && beats.Length > 0; } }
 
     public bool Matches(string key)
@@ -110,30 +119,59 @@ public class LDPoseBlend
     }
     bool Going { get { return Current != null && Current.Moves; } }
 
-    // 拍と拍の間。拍の 8 割で次の形に着いて、残りは止める
+    // 足: 拍の 8 割で次の所に着いて、残りは置いておく
     static double Between(double p, double q, double f) { return p + (q - p) * LDRigSolverMath.Smooth01(f * 1.25); }
-    /// <summary>くり返す動きの、今の拍の形を b と手の目標に書く。</summary>
+
+    // 足以外: 拍ごとの値を全部通る、速さも速さの変わり方も切れない1本の線(くり返しの3次スプライン)
+    const int Head = 0, Lean = 1, Hips = 2, Arm = 3, Elbow = 5, Wrist = 7, Lines = 9;   // Arm・Elbow・Wrist は +0 が左、+1 が右
+    double[][] line; int turn;   // turn: 線が1周する拍の数
+    void Lay(LDPoseData p)
+    {
+        int n = p.beats.Length; turn = p.alternate ? 2 * n : n; line = new double[Lines][]; for (int k = 0; k < Lines; k++) line[k] = new double[turn];
+        for (int i = 0; i < turn; i++)
+        {
+            var x = p.beats[i % n]; bool m = i >= n; double s = m ? -1 : 1; int a = m ? 1 : 0, b = 1 - a;
+            line[Head][i] = s * x.headRoll; line[Lean][i] = s * x.lean; line[Hips][i] = s * x.hipsX;
+            line[Arm + a][i] = x.leftArm; line[Arm + b][i] = x.rightArm; line[Elbow + a][i] = x.leftElbow; line[Elbow + b][i] = x.rightElbow; line[Wrist + a][i] = x.leftWrist; line[Wrist + b][i] = x.rightWrist;
+        }
+        for (int k = 0; k < Lines; k++)
+        {
+            var v = line[k]; var c = (double[])v.Clone();
+            for (int it = 0; it < 40; it++) for (int i = 0; i < turn; i++) c[i] = (6 * v[i] - c[(i + turn - 1) % turn] - c[(i + 1) % turn]) / 4;
+            line[k] = c;
+        }
+    }
+    double At(int k, double t)
+    {
+        var c = line[k]; double g = Math.Floor(t), f = t - g; int i = (int)(((long)g % turn + turn) % turn);
+        return ((1 - f) * (1 - f) * (1 - f) * c[(i + turn - 1) % turn] + (3 * f * f * f - 6 * f * f + 4) * c[i] + (-3 * f * f * f + 3 * f * f + 3 * f + 1) * c[(i + 1) % turn] + f * f * f * c[(i + 2) % turn]) / 6;
+    }
+
+    /// <summary>くり返す動きの、今の拍の形を b と手の目標に書く。腕は上腕 → ひじ → 手首の順に遅らせ、手先は前腕の振りに引きずらせる。</summary>
     void Dance()
     {
-        var p = Current; int n = p.beats.Length, i0 = (int)Math.Floor(beat) % n; double f = beat - Math.Floor(beat), s = (mir ? -1 : 1) * size; var x = p.beats[i0]; var y = p.beats[(i0 + 1) % n];
+        var p = Current; int n = p.beats.Length, bi = (int)Math.Floor(beat); double f = beat - Math.Floor(beat), s = (mir ? -1 : 1) * size;
         bool feet = false; for (int i = 0; i < 2; i++) feet = feet || (core.legs[i] != null && !core.legs[i].locked);
         double go = feet ? 1 : .7;   // 足先が絵に無いキャラは、その場でゆれるだけにする
-        b[0] = s * Between(x.headRoll, y.headRoll, f); b[1] = b[2] = b[6] = 0; b[3] = s * Between(x.lean, y.lean, f); b[4] = s * go * Between(x.hipsX, y.hipsX, f);
+        b[0] = s * At(Head, beat - p.headLag); b[1] = b[2] = b[6] = 0; b[3] = s * At(Lean, beat - .5 * p.headLag); b[4] = s * go * At(Hips, beat);
         double c = Math.Cos(Math.PI * beat); b[5] = p.bounce * size * c * c;
+        int t0 = p.alternate ? bi / n % 2 : 0, t1 = p.alternate ? (bi + 1) / n % 2 : 0; var x = p.beats[bi % n]; var y = p.beats[(bi + 1) % n];
         for (int i = 0; i < 2; i++)
         {
-            bool left = (i == 0) != mir; double u = left ? x.leftFootX : x.rightFootX, w = left ? y.leftFootX : y.rightFootX;
+            bool own = (i == 0) != mir; double u = own != (t0 == 1) ? x.leftFootX : x.rightFootX, w = own != (t1 == 1) ? y.leftFootX : y.rightFootX; if (t0 == 1) u = -u; if (t1 == 1) w = -w;
             b[7 + i] = s * Between(u, w, f); double e = Math.Min(1, f * 1.25); lift[i] = p.stepLift * Math.Sin(Math.PI * e) * Math.Min(1, Math.Abs(w - u) * size / .1);
-            var m = core.arms[i]; var o = h[i];   // 腕の座標は、体の外の側が x の小さい方 o.kind = 0; if (m == null) continue;
-            double an = Between(left ? x.leftArm : x.rightArm, left ? y.leftArm : y.rightArm, f), r = Between(left ? x.leftReach : x.rightReach, left ? y.leftReach : y.rightReach, f) * (m.L1 + m.l2);
-            double rest = Math.Atan2(m.Sx - m.Wx, m.Wy - m.Sy) / LDRigSolverMath.DEG; an = (rest + (an - rest) * size) * LDRigSolverMath.DEG;
-            o.kind = 3; o.anchor = ""; o.along = o.outward = o.contact = o.turn = 0; o.x = core.m[i] * (m.Sx - r * Math.Sin(an)); o.y = m.Sy + r * Math.Cos(an);
+            var m = core.arms[i]; var o = h[i]; o.kind = 0; if (m == null) continue; int q = own ? 0 : 1;
+            o.kind = 4; o.anchor = ""; o.along = o.outward = o.contact = 0;
+            o.upper = m.RestUpper + (At(Arm + q, beat) - m.RestUpper) * size; o.flex = m.RestFlex + (At(Elbow + q, beat - p.elbowLag) - m.RestFlex) * size;
+            // 手先は、前腕の画面での向きを少し遅れて追う
+            double drag = (At(Arm + q, beat - p.wristLag) - At(Elbow + q, beat - p.wristLag - p.elbowLag)) - (At(Arm + q, beat) - At(Elbow + q, beat - p.elbowLag));
+            o.turn = At(Wrist + q, beat - p.wristLag) * size - 18 * Math.Tanh(p.wristDrag * size * drag / 18);
         }
     }
 
     static void Fill(LDPoseHand s, LDRigSolverHand o)
     {
-        o.kind = 0; o.anchor = ""; o.along = o.outward = o.contact = o.turn = 0;
+        o.kind = 0; o.anchor = ""; o.along = o.outward = o.contact = o.turn = o.upper = o.flex = 0;
         if (s == null || string.IsNullOrEmpty(s.anchor)) return;
         o.kind = 2; o.anchor = s.anchor; o.along = s.along; o.outward = s.outward; o.contact = s.contact; o.turn = s.turn;
     }
@@ -145,9 +183,9 @@ public class LDPoseBlend
         for (int i = 0; i < 2; i++)
         {
             ca[i] += (h[i].contact - ca[i]) * k; ta[i] += (h[i].turn - ta[i]) * k;
-            if (core.arms[i] != null) { core.ContactPoint(i, out double px, out double py); core.ChestLocal(px, py, out goal.hands[i].fromX, out goal.hands[i].fromY); }
+            if (core.arms[i] != null) { var m = core.arms[i]; goal.hands[i].mix = m.direct; goal.hands[i].fromU = m.tu; goal.hands[i].fromF = m.tf; core.ContactPoint(i, out double px, out double py); core.ChestLocal(px, py, out goal.hands[i].fromX, out goal.hands[i].fromY); }
         }
-        Current = p; beat = 0; mir = mirror; for (int i = 0; i < N; i++) b[i] = 0; Fill(null, h[0]); Fill(null, h[1]);
+        Current = p; beat = 0; mir = mirror; if (Going) Lay(p); for (int i = 0; i < N; i++) b[i] = 0; Fill(null, h[0]); Fill(null, h[1]);
         if (p != null)
         {
             double s = mirror ? -1 : 1;
@@ -175,6 +213,7 @@ public class LDPoseBlend
             var o = goal.hands[i]; var s = h[i];
             o.kind = s.kind; o.x = s.x; o.y = s.y; o.anchor = s.anchor; o.along = s.along; o.outward = s.outward;
             var q = goal.feet[i]; q.dx = v[7 + i] * U; q.dy = -lift[i] * U; q.tilt = 0; q.planted = 1 - (lift[i] > 0 ? Math.Min(1, lift[i] / .05) : 0);
+            o.upper = s.upper; o.flex = s.flex;
             o.contact = ca[i] + (s.contact - ca[i]) * k; o.turn = ta[i] + (s.turn - ta[i]) * k; o.blend = t;
         }
     }

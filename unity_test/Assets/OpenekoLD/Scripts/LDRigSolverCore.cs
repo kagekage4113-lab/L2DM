@@ -23,18 +23,19 @@ public class LDRigSolverParams
     public double aimStep = .15, aimTurn = 10;   // 1コマに胴の目標を近づける長さ(胴の長さが 1)と角度(度)
     public double reachPull = .28, reachStart = 1, reachCap = .3, balance = .3;
     public double stiffHips = .15, stiffHipsY = .3, stiffHipsRoll = 1, stiffSpine = .15, stiffNeck = .1, stiffHead = .1, stiffClav = .08;
-    public double armFollow = .06, armSpeed = 600, restSnap = .03, armMinScale = .5, elbowExt = 5, handFollow = .08;
+    public double armFollow = .06, armSpeed = 600, elbowUp = 110, directFollow = .02, restSnap = .03, armMinScale = .5, elbowExt = 5, handFollow = .08;
     public double bodyFollow = .12, bodySpeed = 240, hipsSpeed = 4;
     public double legSoft = .05, kneeSide = 0, kneeForward = 1, footTilt = 10, footFollow = .08, footSpeed = 6, legSpeed = 600, kneeExt = 5;
     public double limNeck = 22, headUp = LDRigNeck.HeadUp, neckShare = .5, limSpine = 12, limHipsRoll = 12, limClavUp = 15, limClavDown = 5, limFace = 15;
 }
 
-/// <summary>手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1) 3=胸に付いた点(元の絵の x,y。胸が動くと一緒に動く)。
+/// <summary>手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1) 4=腕の角度を直に(upper: 上腕を真下から外へ上げた角度、flex: ひじの曲げ。マイナスで前腕を外から上へ起こす。度)。
 /// contact: 目標に当てる所(0=手首 1=指先)。turn: 手首の返し(度、親指側が正)。blend が 1 より小さい間は from(胸に付いた点)から目標へ移る途中。</summary>
 public class LDRigSolverHand
 {
     public int kind; public double x, y; public string anchor = ""; public double along, outward, contact, turn;
-    public double fromX, fromY, blend = 1;
+    public double fromX, fromY, blend = 1, upper, flex;
+    public bool mix; public double fromU, fromF;   // mix: 角度で動かしていた腕から移る時。手の位置ではなく、角度のままでつなぐ(ひじの曲がる側が急に入れ替わらないように)
 }
 
 /// <summary>足の目標。dx,dy: 元の足首からのずれ(画素)。tilt: 足の傾き(度)。planted: 地面に残す強さ(0=上げた足。腰を引き止めない)。</summary>
@@ -149,14 +150,31 @@ public class LDRigSolverArm
         k = b; AnglesAt(tx, ty, L1 * k, out u, out f);
     }
 
-    public void Step(double tx, double ty, double turnGoal, double dt)
+    /// <summary>描かれた姿勢の、上腕の向き(真下から外へ、度)と、ひじの曲げ(度)。</summary>
+    public double RestUpper { get { return au0 / LDRigSolverMath.DEG - 90; } }
+    public double RestFlex { get { return f0w / LDRigSolverMath.DEG; } }
+    /// <summary>手首の目標ではなく、角度で動かしているか。</summary>
+    public bool direct;
+    /// <summary>腕の角度を直に決めて1コマ進める。前腕は、体の前へも、外から上へも曲がる。</summary>
+    public void StepAngles(double upper, double flex, double turnGoal, double blend, double fromU, double fromF, double dt)
     {
+        const double D = LDRigSolverMath.DEG; direct = true; if (locked) return;
+        double u = LDRigSolverMath.Clamp((90 + upper) * D - au0, lo, hi), f = f0w - LDRigSolverMath.Clamp(flex * D, Math.Min(flo, -P.elbowUp * D), fhi);
+        double w = LDRigSolverMath.Smooth01(blend), k = LDRigSolverMath.Ease(dt, P.directFollow), lim = P.armSpeed > 0 ? P.armSpeed * D * dt : 1e9;
+        if (w < 1) { u = fromU + (u - fromU) * w; f = fromF + (f - fromF) * w; }   // 前の姿勢の角度から移る
+        tu += LDRigSolverMath.Clamp(k * (u - tu), -lim, lim); tf += LDRigSolverMath.Clamp(k * (f - tf), -lim, lim); tk += k * (1 - tk); turn += k * (LDRigSolverMath.Clamp(turnGoal, hlo, hhi) - turn);
+    }
+
+    public void Step(double tx, double ty, double turnGoal, double dt, double mix = 1, double fromU = 0, double fromF = 0)
+    {
+        direct = mix < 1;
         if (LDRigSolverMath.Hyp(tx - Sx, ty - Sy) >= 1e-6)
         {
             Angles(tx, ty, out double u, out double f, out double k1);
+            if (mix < 1) { u = fromU + (u - fromU) * mix; f = fromF + (f - fromF) * mix; }
             double lim = P.armSpeed > 0 ? P.armSpeed * LDRigSolverMath.DEG * dt : 1e9, k = LDRigSolverMath.Ease(dt, P.armFollow);
             tu += LDRigSolverMath.Clamp(k * LDRigSolverMath.Wrap(u - tu), -lim, lim);
-            tf += LDRigSolverMath.Clamp(k * LDRigSolverMath.Wrap(f - tf), -lim, lim);
+            tf += LDRigSolverMath.Clamp(k * (f - tf), -lim, lim);
             tk += k * (k1 - tk);
             if (tk < 1)
             {
@@ -178,7 +196,7 @@ public class LDRigSolverArm
         LDRigSolverMath.Rot(Tx - Wx, Ty - Wy, tu + tf + turn, out tx, out ty); tx += wx; ty += wy;
     }
 
-    public void Reset() { tu = tf = turn = 0; tk = 1; bodyGoal = false; SetContact(0); }
+    public void Reset() { tu = tf = turn = 0; tk = 1; bodyGoal = direct = false; SetContact(0); }
 }
 
 /// <summary>2本の骨の脚。足首の位置を守り、膝は外へ(または描いてある向きへ)曲げる。膝を前へ曲げた絵がある時(可動域に flex がある時)は、
@@ -582,12 +600,12 @@ public class LDRigSolverCore
         {
             var h = g.hands[i]; var a = arms[i]; if (a == null) continue;
             double px = 0, py = 0; bool ok = false;
-            if (h.kind == 1) { px = h.x; py = h.y; ok = true; } else if (h.kind == 3) { At(ns, h.x, h.y, out px, out py); ok = true; } else if (h.kind == 2) ok = Anchor(i, h, out px, out py);
+            if (h.kind == 1) { px = h.x; py = h.y; ok = true; } else if (h.kind == 2) ok = Anchor(i, h, out px, out py);
             if (!ok) FromArm(i, a.Cx, a.Cy, out px, out py);
-            if (h.blend < 1) { double t = LDRigSolverMath.Smooth01(h.blend); At(ns, h.fromX, h.fromY, out double fx, out double fy); px = fx + (px - fx) * t; py = fy + (py - fy) * t; }
+            if (h.blend < 1 && !h.mix) { double t = LDRigSolverMath.Smooth01(h.blend); At(ns, h.fromX, h.fromY, out double fx, out double fy); px = fx + (px - fx) * t; py = fy + (py - fy) * t; }
             ToArm(i, px, py, out tgX[i], out tgY[i]);
         }
-        for (int i = 0; i < 2; i++) if (arms[i] != null) { arms[i].bodyGoal = g.hands[i].kind == 2; arms[i].Step(tgX[i], tgY[i], -g.hands[i].turn * DEG, dt); }
+        for (int i = 0; i < 2; i++) if (arms[i] != null) { var h = g.hands[i]; var a = arms[i]; a.bodyGoal = h.kind == 2; if (h.kind == 4) a.StepAngles(h.upper, h.flex, -h.turn * DEG, h.blend, h.fromU, h.fromF, dt); else a.Step(tgX[i], tgY[i], -h.turn * DEG, dt, h.mix && h.blend < 1 ? LDRigSolverMath.Smooth01(h.blend) : 1, h.fromU, h.fromF); }
         for (int i = 0; i < 2; i++)
         {
             var l = legs[i]; var f = g.feet[i]; if (l == null) continue;

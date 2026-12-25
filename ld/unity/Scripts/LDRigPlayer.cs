@@ -396,6 +396,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     {
         var s = core.arms[a.side]; if (s == null) return;
         var ik = a.ik; double w = core.m[a.side], x, y; float fo = ik.followSeconds, sp = ik.maxDegreesPerSecond, sn = ik.restSnapFraction;
+        if (s.direct) { ik.SetAngles((float)s.tu, (float)s.tf, (float)s.tk); return; }   // 角度で動かしている間(ダンスなど)
         if (s.Cx == s.Wx && s.Cy == s.Wy)
         {
             // 手首を当てる目標: 解きと同じ目標を渡す。追いつく時間・速さ・基準姿勢へ戻る近さも解きと同じにするので、同じ角度になる
@@ -651,16 +652,16 @@ public sealed class LDRigPlayer : MonoBehaviour
         if (fores.Count == 1 && armNote != "") Status = Status.Replace(armNote, armNote.Replace("動くだけです。", "動きます(ダンスなどでは、ひじから先だけ外へ振ります)。"));
     }
 
-    // 腕を上げる動き(ダンスなど、胸に付いた点への目標)の角度を、ひじから先の角度に直す
+    // 腕を上げる動き(ダンスなど、角度の目標)の上腕の角度を、ひじから先の角度に直す
     void AimFore(float dt)
     {
         foreach (var f in fores)
         {
             var h = solver.Goal.hands[f.side]; var a = core.arms[f.side]; double want = 0;
-            if (a != null && h.kind == 3 && foreSwing > 0f)
+            if (a != null && h.kind == 4 && foreSwing > 0f)
             {
-                double an = Math.Atan2(a.Sx - core.m[f.side] * h.x, h.y - a.Sy), rest = Math.Atan2(a.Sx - a.Wx, a.Wy - a.Sy), max = foreSwingMax * LDRigSolverMath.DEG;
-                want = LDRigSolverMath.Clamp((an - rest) * foreSwing, -.4 * max, max) * LDRigSolverMath.Smooth01(h.blend);
+                double max = foreSwingMax * LDRigSolverMath.DEG;
+                want = LDRigSolverMath.Clamp((h.upper - a.RestUpper) * LDRigSolverMath.DEG * foreSwing, -.4 * max, max) * LDRigSolverMath.Smooth01(h.blend);
             }
             f.turn += (float)(LDRigSolverMath.Ease(dt, .06) * (want - f.turn)); if (want == 0 && Mathf.Abs(f.turn) < 1e-4f) f.turn = 0f;
         }

@@ -116,7 +116,7 @@ def goals(R, s, frames):
         d['hips'] = (R.uniform(-.5, .5) * U, R.uniform(-.3, 1) * U, R.choice([0, 0, 1]))
         d['hr'] = (R.uniform(-15, 15), R.choice([0, 0, 1]))
         d['lean'] = (R.uniform(-25, 25), R.choice([0, 0, 1]))
-        d['hands'] = [(R.choice([0, 1, 1, 2]), nx + R.uniform(-2.2, 2.2) * U, ny + R.uniform(-1.2, 2.5) * U, R.choice(['Head', 'Chest', 'OtherUpperArm', 'OtherLowerArm', 'OwnUpperLeg', 'Hips', 'ない骨']),
+        d['hands'] = [(R.choice([0, 1, 1, 2, 4]), nx + R.uniform(-2.2, 2.2) * U, ny + R.uniform(-1.2, 2.5) * U, R.choice(['Head', 'Chest', 'OtherUpperArm', 'OtherLowerArm', 'OwnUpperLeg', 'Hips', 'ない骨']),
                        R.uniform(-.2, 1.2), R.uniform(-1, 1), R.choice([0, 0, .5, 1]), R.uniform(-30, 45), R.choice([1, 1, .6])) for _ in range(2)]
         d['feet'] = [(R.choice([0, 0, R.uniform(-.5, .5) * U]), R.choice([0, 0, -R.uniform(0, .5) * U]), R.choice([0, R.uniform(-15, 15)]), R.choice([1, 1, 0])) for _ in range(2)]
         return d
@@ -137,6 +137,8 @@ def goals(R, s, frames):
             h, k = a['hands'][i], b['hands'][i]
             o = g.hands[i] = V.HandGoal(h[0], L(h[1], k[1]), L(h[2], k[2]), h[3], h[4], h[5], h[6], h[7])
             o.blend = h[8]
+            o.upper, o.flex = L(h[5], k[5]) * 100 + 30, L(h[4], k[4]) * 160 - 90
+            o.mix = h[6] == 1
             o.from_x, o.from_y = nx, ny + U * .5
             q = a['feet'][i]
             g.feet[i] = V.FootGoal(*q)
@@ -147,7 +149,7 @@ def goals(R, s, frames):
 def pack(g):
     v = [g.head_x, g.head_y, g.head_pos_w, g.head_roll, g.head_roll_w, g.yaw, g.pitch, g.hips_dx, g.hips_dy, g.hips_w, g.hips_roll, g.hips_roll_w, g.lean, g.lean_w]
     for h in g.hands:
-        v += [h.kind, h.x, h.y, h.anchor or '-', h.along, h.outward, h.contact, h.turn, h.from_x, h.from_y, h.blend]
+        v += [h.kind, h.x, h.y, h.anchor or '-', h.along, h.outward, h.contact, h.turn, h.from_x, h.from_y, h.blend, h.upper, h.flex, int(h.mix), h.from_u, h.from_f]
     for f in g.feet:
         v += [f.dx, f.dy, f.tilt, f.planted]
     return ' '.join(x if isinstance(x, str) else repr(float(x)) for x in v)
@@ -167,7 +169,7 @@ class Rules:
     def __init__(s):
         s.over = s.jump = s.slip = s.slide = 0.0
         s.n = 0
-        s.slips = []
+        s.slips, s.up = [], set()
 
     def look(s, v, g, before):
         s.n += 1
@@ -180,7 +182,11 @@ class Rules:
             a, l = v.arms[i], v.legs[i]
             if a:
                 fl = a.flex()
-                e = max(e, a.lo - a.tu, a.tu - a.hi, min(a.flo, a.f0w) - fl, fl - a.fhi, a.hlo - a.turn, a.turn - a.hhi)
+                if a.direct:                                       # 角度で動かした腕だけ、前腕を外から上へ起こせる。戻る途中もそのまま数える
+                    s.up.add(i)
+                elif fl >= min(a.flo, a.f0w):
+                    s.up.discard(i)
+                e = max(e, a.lo - a.tu, a.tu - a.hi, (min(a.flo, a.f0w, -a.P['elbow_up'] * D) if i in s.up else min(a.flo, a.f0w)) - fl, fl - a.fhi, a.hlo - a.turn, a.turn - a.hhi)
                 s.jump = max(s.jump, abs(a.tu - before[1][i][0]) / D / DT / v.P['arm_speed'], abs(a.tf - before[1][i][1]) / D / DT / v.P['arm_speed'])
             if l:
                 fl = l.f0 - l.rk
@@ -202,6 +208,9 @@ def _walk(job):
     if not pose:
         lines.append('rig %d' % i)
         for g in goals(R, s, 300):
+            for h, m in zip(g.hands, s.arms):       # 角度でつなぐ時の始まりは、今の腕の角度(本番と同じ)
+                if m is not None:
+                    h.from_u, h.from_f = m.tu, m.tf
             k = rule.keep(s)
             s.step(g, DT)
             rule.look(s, g, k)
@@ -277,6 +286,9 @@ def _shaky(i, r, eps=1e-9):
     for e in (0, eps):
         s, R, J, o = V.Solver(r['bones']), random.Random(100 + i), random.Random(5), []
         for g in goals(R, s, 300):
+            for h, m in zip(g.hands, s.arms):       # 角度でつなぐ時の始まりは、今の腕の角度(本番と同じ)
+                if m is not None:
+                    h.from_u, h.from_f = m.tu, m.tf
             g.hips_dx, g.head_x, g.head_y = g.hips_dx + e * J.random(), g.head_x + e * J.random(), g.head_y + e * J.random()
             s.step(g, DT)
             o.append([float(x) for x in answer(s).split()])

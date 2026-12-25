@@ -29,15 +29,16 @@
    "headRoll": 4, "yaw": 0, "pitch": 0, "lean": 0, "hipsX": 0.0, "hipsY": 0.0, "hipsRoll": 0,
    "right": {"anchor": "Chest", "along": 1.4, "outward": 2.2, "contact": 0.0, "turn": 0},
    "left": {}},
-  {"name": "ダンス", "keys": ["dance", "踊る", "odoru"], "blend": 0.4, "hold": 0, "bpm": 120, "loops": 0, "bounce": 0.08, "stepLift": 0.07,
+  {"name": "ダンス", "keys": ["dance", "踊る", "odoru"], "blend": 0.4, "hold": 0, "bpm": 120, "loops": 0, "bounce": 0.08, "stepLift": 0.07, "alternate": true,
+   "elbowLag": 0.16, "wristLag": 0.34, "wristDrag": 0.45, "headLag": 0.14,
    "beats": [
-    {"headRoll": 0, "lean": 0, "hipsX": 0, "leftFootX": 0, "rightFootX": 0, "leftArm": 18, "leftReach": 0.98, "rightArm": 18, "rightReach": 0.98},
-    {"headRoll": -13, "lean": 5, "hipsX": 0.4, "leftFootX": 0.45, "rightFootX": 0, "leftArm": 58, "leftReach": 0.98, "rightArm": 12, "rightReach": 0.88},
-    {"headRoll": 14, "lean": -5, "hipsX": 0.55, "leftFootX": 0.45, "rightFootX": 0.32, "leftArm": 12, "leftReach": 0.88, "rightArm": 55, "rightReach": 0.98},
-    {"headRoll": -13, "lean": 5, "hipsX": 0.1, "leftFootX": 0.45, "rightFootX": 0, "leftArm": 55, "leftReach": 0.98, "rightArm": 12, "rightReach": 0.88},
-    {"headRoll": 14, "lean": -5, "hipsX": -0.06, "leftFootX": 0, "rightFootX": 0, "leftArm": 12, "leftReach": 0.88, "rightArm": 55, "rightReach": 0.98},
-    {"headRoll": 16, "lean": -6, "hipsX": -0.22, "leftFootX": 0, "rightFootX": 0, "leftArm": 30, "leftReach": 0.86, "rightArm": 92, "rightReach": 0.99},
-    {"headRoll": -16, "lean": 6, "hipsX": 0.22, "leftFootX": 0, "rightFootX": 0, "leftArm": 92, "leftReach": 0.99, "rightArm": 30, "rightReach": 0.86},
-    {"headRoll": 12, "lean": -4, "hipsX": -0.16, "leftFootX": 0, "rightFootX": 0, "leftArm": 45, "leftReach": 0.95, "rightArm": 40, "rightReach": 0.95}]}
+    {"headRoll": 0, "lean": 0, "hipsX": 0, "leftFootX": 0, "rightFootX": 0, "leftArm": 18, "leftElbow": 30, "leftWrist": 0, "rightArm": 18, "rightElbow": 30, "rightWrist": 0},
+    {"headRoll": -13, "lean": 5, "hipsX": 0.4, "leftFootX": 0.45, "rightFootX": 0, "leftArm": 48, "leftElbow": -15, "leftWrist": 0, "rightArm": 14, "rightElbow": 62, "rightWrist": 0},
+    {"headRoll": 14, "lean": -5, "hipsX": 0.55, "leftFootX": 0.45, "rightFootX": 0.32, "leftArm": 16, "leftElbow": 55, "leftWrist": 0, "rightArm": 46, "rightElbow": -12, "rightWrist": 0},
+    {"headRoll": -13, "lean": 5, "hipsX": 0.1, "leftFootX": 0.45, "rightFootX": 0, "leftArm": 46, "leftElbow": -12, "leftWrist": 0, "rightArm": 14, "rightElbow": 60, "rightWrist": 0},
+    {"headRoll": 14, "lean": -5, "hipsX": -0.06, "leftFootX": 0, "rightFootX": 0, "leftArm": 22, "leftElbow": 18, "leftWrist": 0, "rightArm": 40, "rightElbow": -20, "rightWrist": 0},
+    {"headRoll": 16, "lean": -6, "hipsX": -0.22, "leftFootX": 0, "rightFootX": 0, "leftArm": 62, "leftElbow": -98, "leftWrist": 0, "rightArm": 74, "rightElbow": -58, "rightWrist": 0},
+    {"headRoll": -16, "lean": 6, "hipsX": 0.22, "leftFootX": 0, "rightFootX": 0, "leftArm": 74, "leftElbow": -58, "leftWrist": 0, "rightArm": 62, "rightElbow": -98, "rightWrist": 0},
+    {"headRoll": 12, "lean": -4, "hipsX": -0.16, "leftFootX": 0, "rightFootX": 0, "leftArm": 60, "leftElbow": -94, "leftWrist": 0, "rightArm": 72, "rightElbow": -60, "rightWrist": 0}]}
  ]
 }

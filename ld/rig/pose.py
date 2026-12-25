@@ -6,7 +6,8 @@ from solver import DEG, HandGoal, smooth01
 
 NUM = ('headRoll', 'yaw', 'pitch', 'lean', 'hipsX', 'hipsY', 'hipsRoll')
 N = 9                                   # 上の7つと、左足の横・右足の横
-BEAT = dict(headRoll=0.0, lean=0.0, hipsX=0.0, leftFootX=0.0, rightFootX=0.0, leftArm=20.0, leftReach=.98, rightArm=20.0, rightReach=.98)
+BEAT = dict(headRoll=0.0, lean=0.0, hipsX=0.0, leftFootX=0.0, rightFootX=0.0, leftArm=16.0, leftElbow=0.0, leftWrist=0.0, rightArm=16.0, rightElbow=0.0, rightWrist=0.0)
+MOVE = dict(bpm=120.0, loops=0, bounce=0.0, stepLift=.07, alternate=True, elbowLag=.16, wristLag=.34, wristDrag=.45, headLag=.14)
 
 
 def load(path):
@@ -62,30 +63,54 @@ class Player:
     def going(s):
         return bool(s.pose and s.pose.get('beats'))
 
+    def lay(s, p):
+        """足以外: 拍ごとの値を全部通る、速さも速さの変わり方も切れない1本の線(くり返しの3次スプライン)"""
+        beats = [dict(BEAT, **x) for x in p['beats']]
+        s.move = dict(MOVE, **{k: p[k] for k in MOVE if k in p})
+        s.line = {}
+        for k in BEAT:
+            if k.endswith('FootX'):
+                continue
+            v = [x[k] for x in beats]
+            if s.move['alternate']:
+                o = k.replace('left', 'right') if k.startswith('left') else k.replace('right', 'left') if k.startswith('right') else k
+                v = v + [x[o] if o != k else -x[k] for x in beats]
+            n, c = len(v), list(v)
+            for _ in range(40):
+                for i in range(n):
+                    c[i] = (6 * v[i] - c[(i + n - 1) % n] - c[(i + 1) % n]) / 4
+            s.line[k] = c
+
+    def at(s, k, t):
+        c, g = s.line[k], math.floor(t)
+        n, f, i = len(c), t - g, int(g) % len(c)
+        return ((1 - f) ** 3 * c[(i + n - 1) % n] + (3 * f ** 3 - 6 * f * f + 4) * c[i] + (-3 * f ** 3 + 3 * f * f + 3 * f + 1) * c[(i + 1) % n] + f ** 3 * c[(i + 2) % n]) / 6
+
     def dance(s):
-        """くり返す動きの、今の拍の形を b と手の目標に書く。拍の8割で次の形に着いて、残りは止める"""
-        p, n = s.pose, len(s.pose['beats'])
-        i0 = int(math.floor(s.beat)) % n
-        f, sg = s.beat - math.floor(s.beat), (-1 if s.mir else 1) * s.size
-        x, y = dict(BEAT, **p['beats'][i0]), dict(BEAT, **p['beats'][(i0 + 1) % n])
-        k = smooth01(f * 1.25)
-        at = lambda key: x[key] + (y[key] - x[key]) * k
+        """くり返す動きの、今の拍の形を b と手の目標に書く。腕は上腕 → ひじ → 手首の順に遅らせ、手先は前腕の振りに引きずらせる"""
+        p, n, t, at = s.move, len(s.pose['beats']), s.beat, s.at
+        bi = int(math.floor(t))
+        f, sg = t - bi, (-1 if s.mir else 1) * s.size
         go = 1 if any(l is not None and not l.lock for l in s.v.legs) else .7      # 足先が絵に無いキャラは、その場でゆれるだけ
-        c = math.cos(math.pi * s.beat)
-        s.b[:7] = [sg * at('headRoll'), 0.0, 0.0, sg * at('lean'), sg * go * at('hipsX'), p.get('bounce', 0.0) * s.size * c * c, 0.0]
+        c = math.cos(math.pi * t)
+        s.b[:7] = [sg * at('headRoll', t - p['headLag']), 0.0, 0.0, sg * at('lean', t - .5 * p['headLag']), sg * go * at('hipsX', t), p['bounce'] * s.size * c * c, 0.0]
+        x, y = dict(BEAT, **s.pose['beats'][bi % n]), dict(BEAT, **s.pose['beats'][(bi + 1) % n])
+        t0, t1 = ((bi // n % 2, (bi + 1) // n % 2) if p['alternate'] else (0, 0))
         for i in range(2):
-            side = 'left' if (i == 0) != s.mir else 'right'
-            u, w = x[side + 'FootX'], y[side + 'FootX']
-            s.b[7 + i] = sg * at(side + 'FootX')
-            s.lift[i] = p.get('stepLift', .07) * math.sin(math.pi * min(1.0, f * 1.25)) * min(1.0, abs(w - u) * s.size / .1)
-            m = s.v.arms[i]
+            own = (i == 0) != s.mir
+            u = x['leftFootX' if own != (t0 == 1) else 'rightFootX'] * (-1 if t0 else 1)
+            w = y['leftFootX' if own != (t1 == 1) else 'rightFootX'] * (-1 if t1 else 1)
+            s.b[7 + i] = sg * (u + (w - u) * smooth01(f * 1.25))
+            s.lift[i] = p['stepLift'] * math.sin(math.pi * min(1.0, f * 1.25)) * min(1.0, abs(w - u) * s.size / .1)
+            m, side = s.v.arms[i], 'left' if own else 'right'
             s.h[i] = HandGoal()
             if m is None:
                 continue
-            r = at(side + 'Reach') * (m.L1 + m.l2)
-            rest = math.atan2(m.S[0] - m.W[0], m.W[1] - m.S[1]) / DEG
-            an = (rest + (at(side + 'Arm') - rest) * s.size) * DEG
-            s.h[i] = HandGoal(3, s.v.m[i] * (m.S[0] - r * math.sin(an)), m.S[1] + r * math.cos(an))
+            ru, rf = m.rest_angles()
+            A, E, W = side + 'Arm', side + 'Elbow', side + 'Wrist'
+            e, w_ = p['elbowLag'], p['wristLag']
+            drag = (at(A, t - w_) - at(E, t - w_ - e)) - (at(A, t) - at(E, t - e))      # 手先は、前腕の画面での向きを少し遅れて追う
+            s.h[i] = HandGoal(4, upper=ru + (at(A, t) - ru) * s.size, flex=rf + (at(E, t - e) - rf) * s.size, turn=at(W, t - w_) * s.size - 18 * math.tanh(p['wristDrag'] * s.size * drag / 18))
 
     def play(s, pose, mirror=False, seconds=None):
         """pose=None でふだんの姿勢へ戻す"""
@@ -95,6 +120,7 @@ class Player:
             s.ca[i] += (s.h[i].contact - s.ca[i]) * k
             s.ta[i] += (s.h[i].turn - s.ta[i]) * k
             if s.v.arms[i] is not None:
+                s.g.hands[i].mix, s.g.hands[i].from_u, s.g.hands[i].from_f = getattr(s.v.arms[i], 'direct', False), s.v.arms[i].tu, s.v.arms[i].tf
                 f = s.v.chest_local(s.v.contact_point(i))
                 s.g.hands[i].from_x, s.g.hands[i].from_y = f
         p = pose or {}
@@ -105,6 +131,8 @@ class Player:
             hs.reverse()
             s.b = [-v if n in ('headRoll', 'yaw', 'lean', 'hipsX', 'hipsRoll') else v for n, v in zip(NUM, s.b)] + [0.0, 0.0]
         s.h = hs
+        if s.going():
+            s.lay(pose)
         s.wb = 1.0 if pose else 0.0
         s.dur = seconds if seconds is not None else float(p.get('blend', 0.45))
         s.t = 0.0 if s.dur > 0 else 1.0
@@ -138,6 +166,7 @@ class Player:
             q = g.feet[i]
             q.dx, q.dy, q.tilt = v[7 + i] * U, -s.lift[i] * U, 0.0
             q.planted = 1 - (min(1.0, s.lift[i] / .05) if s.lift[i] > 0 else 0.0)
+            o.upper, o.flex = h.upper, h.flex
             o.contact = s.ca[i] + (h.contact - s.ca[i]) * k
             o.turn = s.ta[i] + (h.turn - s.ta[i]) * k
             o.blend = s.t

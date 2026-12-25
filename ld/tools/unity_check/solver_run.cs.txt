@@ -80,7 +80,7 @@ class P {
       if(t[0]=="play"){ LDPoseData p=null; foreach(var x in pf.poses) if(x.Matches(t[1])) p=x; if(p==null&&t[1]!="-") throw new Exception("姿勢が無い "+t[1]); b.Play(p,t[2]=="1",float.Parse(t[3],ci)); continue; }
       if(t[0]=="step"){ int k=1; Func<double> N=()=>D(t[k++]);
         g.headX=N(); g.headY=N(); g.headPosW=N(); g.headRoll=N(); g.headRollW=N(); g.yaw=N(); g.pitch=N(); g.hipsDx=N(); g.hipsDy=N(); g.hipsW=N(); g.hipsRoll=N(); g.hipsRollW=N(); g.lean=N(); g.leanW=N();
-        foreach(var h in g.hands){ h.kind=(int)N(); h.x=N(); h.y=N(); h.anchor=t[k++]; h.along=N(); h.outward=N(); h.contact=N(); h.turn=N(); h.fromX=N(); h.fromY=N(); h.blend=N(); }
+        foreach(var h in g.hands){ h.kind=(int)N(); h.x=N(); h.y=N(); h.anchor=t[k++]; h.along=N(); h.outward=N(); h.contact=N(); h.turn=N(); h.fromX=N(); h.fromY=N(); h.blend=N(); h.upper=N(); h.flex=N(); h.mix=N()>0; h.fromU=N(); h.fromF=N(); }
         foreach(var f in g.feet){ f.dx=N(); f.dy=N(); f.tilt=N(); f.planted=N(); } }
       else b.Update(DT);
       sw.Start(); c.Step(g,DT); sw.Stop(); n++; Write(o,c,l); }
