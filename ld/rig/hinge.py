@@ -5,7 +5,7 @@ import numpy as np
 from .bones import ARC, HINGE, BendSetting, kind
 
 MIN_SQUEEZE, ROUND_IN, ARC_EPS, ARC_TIGHT, SHARE = .35, math.radians(20), 1e-4, 1.1, .95
-FULL_FROM, FULL_TO, FULL_LEN = math.radians(10), math.radians(130), 3.   # 深く曲げた時の肉: ふくらみ始める曲げ、全部ふくらむ曲げ、関節から片側へ消えるまでの長さ(太さの半分の倍)
+FULL_FROM, FULL_TO, FULL_LEN, FULL_IN = math.radians(10), math.radians(130), 3., .3   # 深く曲げた時の肉: ふくらみ始める曲げ、全部ふくらむ曲げ、関節から片側へ消えるまでの長さ(太さの半分の倍)、内側のふくらみは外側の何倍か
 ROOT_INWARD = math.radians(40)   # 腕・脚の付け根で体へつながる向き: 骨の反対の向きから体の中心の側へ
 
 
@@ -64,8 +64,8 @@ class Joint:
 
     def _butt(self, al, sd):
         r, d = sd / self.s0, al + sd * self.c0 / self.s0
-        if self.fat > 0:   # 深く曲げた時の肉: 外側へふくらませる(関節から離れるほど消える)
-            sd = np.where((sd > 0) == self.convex, sd * (1 + self.fat * (1 - smooth(np.clip(d / (FULL_LEN * self.half), 0, 1)))), sd)
+        if self.fat > 0:   # 深く曲げた時の肉: 外側へふくらませ、内側も少し押し出す(関節から離れるほど消える)
+            sd = sd * (1 + np.where((sd > 0) == self.convex, 1, FULL_IN) * self.fat * (1 - smooth(np.clip(d / (FULL_LEN * self.half), 0, 1))))
             r = sd / self.s0
         Dx, Dy = r * (-self.g * self.c1 + self.c0), r * (self.g * self.s1 - self.s0)
         cap = self.squeeze * np.abs(sd)
@@ -201,9 +201,9 @@ class Chain:
             D.append((((P - o) - t[:, None] * v) ** 2).sum(1))
         return np.argmin(np.array(D), 0)
 
-    def pose(self, rot):
-        """rot: 関節ごとの回転(親に比べた回転、ラジアン)。動かした頂点を返す"""
-        P = self.P0.copy()
+    def pose(self, rot, start=None):
+        """rot: 関節ごとの回転(親に比べた回転、ラジアン)。動かした頂点を返す。start: ほかの物が先に動かした後の頂点(その上に曲げを足す)"""
+        P = (self.P0 if start is None else np.asarray(start, float)).copy()
         for j, J in reversed(list(enumerate(self._joints(rot)))):
             if rot[j] == 0:
                 continue

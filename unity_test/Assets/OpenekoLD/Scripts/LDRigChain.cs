@@ -149,13 +149,14 @@ public sealed class LDRigChain
     }
 
     // rot: 関節ごとの回転(親に比べた回転、ラジアン、画面の時計回りが正)。ox,oy: 動かした頂点。先の関節から順に動かす
-    public void Pose(float[] rot, float[] ox, float[] oy)
+    // onTop: true なら、ox,oy に入っている今の点(ほかの物が先に動かした後の点)の上に、この曲げを足す
+    public void Pose(float[] rot, float[] ox, float[] oy, bool onTop = false)
     {
         if (x0 == null) throw new InvalidOperationException("先に Bind してください");
         MakeJoints(rot);
         for (int v = 0; v < n; v++)
         {
-            float rx = x0[v], ry = y0[v], x = rx, y = ry;
+            float rx = x0[v], ry = y0[v], x = onTop ? ox[v] : rx, y = onTop ? oy[v] : ry;
             for (int j = Count - 1; j >= 0; j--)
             {
                 if (rot[j] == 0f) continue;   // 曲げていない関節は何も変えない(基準姿勢は絵のまま)

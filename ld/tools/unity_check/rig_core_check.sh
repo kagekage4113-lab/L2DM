@@ -1,7 +1,7 @@
 #!/bin/sh
 # 関節で曲げる共通の部品(LDRigHinge・LDRigSeam・LDRigBones・LDRigChain・LDRigPartMesh)を Unity の無い所で確かめる。
 #   使い方: sh ld/tools/unity_check/rig_core_check.sh        (リポジトリのどこからでも。約1分)
-#   要る物: mono の mcs、python3(numpy・Pillow)、git(載せ替える前の腕のコードを取り出す)
+#   要る物: mono の mcs、python3(numpy・Pillow。5)は opencv・scipy も)、git(載せ替える前の腕のコードを取り出す)
 #   1) 骨の表が C# と Python で同じか
 #   2) 腕(妖夢の左右・妹紅)が、共通の部品へ載せ替える前(BASE のコミット)と1ビットも違わないか。計算(LDArmHinge)と Unity の部品(LDArmMesh)の両方
 #   3) 仮の脚・脚・首・頭・胴(妖夢の絵)を可動域の中で曲げて、C# と Python が同じか、裏返りが無いか、骨の先と付け根がずれないか、LDRigPartMesh が同じ答えになるか
@@ -48,5 +48,7 @@ for p in $P; do echo "  $p"; cat "$W/parts/$p.log"; [ "$(cat "$W/parts/$p/rc")" 
 echo "== 4) いろいろな体つき"
 for s in 1 2 3; do python3 "$HERE/rig_core_random.py" 80 $s > "$W/rand$s" 2>&1 || echo x >> "$W/randbad" & done; wait
 for s in 1 2 3; do echo "  乱数の組$s"; cat "$W/rand$s"; done; [ -e "$W/randbad" ] && bad=1
+echo "== 5) 本物の立ち絵の脚・首・背骨(legs_check.sh)"
+bash "$HERE/legs_check.sh" || bad=1
 rm -rf "$W"
 [ $bad = 0 ] && echo "すべて合格" || { echo "不合格あり"; exit 1; }

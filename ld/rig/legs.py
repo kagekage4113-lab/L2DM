@@ -1,6 +1,6 @@
 """脚を体の絵から分けて、1本ずつの部品にする(LD_claude/Rig/legs/README.md)。
 
-  python -m rig.legs <キャラのフォルダ> [--parts <Layout と Parts のあるフォルダ>] [--rig <rig フォルダ>] [--sleeve 色]      (ld/ の中で)
+  python -m rig.legs <キャラのフォルダ> [--parts <Layout と Parts のあるフォルダ>] [--rig <rig フォルダ>] [--sleeve 色] [--unity <Unityプロジェクト>]      (ld/ の中で)
 
 キャラ名で分ける処理は無い。どのキャラも、絵の形だけで次のどれかに分かれる:
   skirt  体とスカートが別の絵。脚は「左右が1つにつながる所」のすぐ下で切り、体とスカートの間に置く
@@ -16,6 +16,7 @@
 import json
 import math
 import os
+import shutil
 import sys
 
 import numpy as np
@@ -26,6 +27,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from rig import bones as B   # noqa: E402
 from rig import hinge as H   # noqa: E402
+from rig import neckspine as N   # noqa: E402
 
 VERSION = 1
 SLEEVE = '#2f3038'      # 内側の衣装の筒の標準の色(スパッツの濃い灰)
@@ -56,7 +58,7 @@ class Layers:
                 im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
             if it.get('flip'):
                 im = im.transpose(Image.FLIP_LEFT_RIGHT)
-            self.items.append(dict(name=it['name'], order=it['order'], parent=it.get('parent'), im=np.asarray(im), x=int(round(it['x'])), y=int(round(it['y']))))
+            self.items.append(dict(name=it['name'], order=it['order'], parent=it.get('parent'), im=np.asarray(im), x=int(round(it['x'])), y=int(round(it['y'])), flip=bool(it.get('flip'))))
 
     def get(self, name):
         return next((i for i in self.items if i['name'] == name), None)
@@ -600,18 +602,53 @@ def skeleton(rj):
     return B.Skeleton([B.Bone(b['name'], tuple(b['head']), tuple(b['tail']), b['width'], parent=b['parent'], flip=b.get('flip', False)) for b in rj['bones']])
 
 
+def save_json(J, p):
+    with open(p, 'w', encoding='utf-8') as f:
+        json.dump(J, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+
+
+HEAD = ('Head', 'LeftEye', 'RightEye', 'Neck')
+
+
+def neck_of(ls, sk, rj):
+    """首と襟の境目(首を傾けた時に、襟から離れないように留める所)"""
+    it = ls.get('neck')
+    if it is None or 'Neck' not in sk.index or 'Head' not in sk.index:
+        return None
+    bone = {p['id']: p['bone'] for p in rj['parts']}
+    a = np.zeros((ls.H, ls.W), np.uint8)
+    for q in ls.items:
+        if q['order'] > it['order'] and bone.get(q['name'], 'Head' if q['parent'] in ('head', 'face') else 'Chest') not in HEAD:
+            a = np.maximum(a, ls.canvas(q)[..., 3])
+    c = N.collar(it['im'][..., 3], (it['x'], it['y']), a, sk['Neck'].head, sk['Head'].head)
+    if c is None:
+        return None
+    return dict(part='neck', cx=round(c['cx'], 2), half=round(c['half'], 2), top=c['top'], edge=c['edge'])
+
+
 def write(parts, rig, out, sleeve=SLEEVE, log=print):
     """parts: Layout と Parts のあるフォルダ、rig: rig.json のあるフォルダ、out: 書き出すフォルダ"""
     rj = json.load(open(os.path.join(rig, 'rig.json'), encoding='utf-8-sig'))
     ls, sk = Layers(parts), skeleton(rj)
     o = make(ls, sk, sleeve)
+    os.makedirs(out, exist_ok=True)
+    J = dict(schema=VERSION, name=rj['name'], image=dict(w=ls.W, h=ls.H), body=None, neck=neck_of(ls, sk, rj), legs=[], notes=[])
     if o is None:
+        J['notes'].append('体の絵に脚が見えないので、脚は分けない')
+        save_json(J, os.path.join(out, 'legs.json'))
         log(f"{rj['name']}: 体の絵に脚が見えないので、脚は分けない")
         return None
-    os.makedirs(out, exist_ok=True)
-    rest, rb = crop(o['rest'])
+    J['notes'] += o['notes']
+    b = ls.get('body')                       # 元の体の絵と同じ大きさで書く(Unity では絵を差し替えるだけになる)
+    y0, x0 = max(b['y'], 0), max(b['x'], 0)
+    rest = np.zeros_like(b['im'])
+    q = o['rest'][y0:b['y'] + b['im'].shape[0], x0:b['x'] + b['im'].shape[1]]
+    rest[y0 - b['y']:y0 - b['y'] + q.shape[0], x0 - b['x']:x0 - b['x'] + q.shape[1]] = q
+    if b['flip']:                            # Unity では元の絵と同じく、反転して置かれる
+        rest = rest[:, ::-1]
     Image.fromarray(rest).save(os.path.join(out, 'body_rest.png'))
-    J = dict(schema=VERSION, name=rj['name'], image=dict(w=ls.W, h=ls.H), replaces='body', order=o['order'], rest=dict(image='body_rest.png', box=rb), legs=[], notes=o['notes'])
+    J['body'] = dict(part='body', image='body_rest.png', box=[b['x'], b['y'], b['im'].shape[1], b['im'].shape[0]], order=o['order'])
     for s in 'LR':
         g = o['legs'][s]
         if g['still']:
@@ -628,14 +665,27 @@ def write(parts, rig, out, sleeve=SLEEVE, log=print):
                               half=[round(float(v), 2) for v in g['half']],
                               limits=dict(hip=g['range'], knee=[-140., 140.] if ins[1] and ins[2] else [0., 0.], foot=[-20., 20.] if ins[2] else [0., 0.]), stop=g['why'],
                               sleeve=None if not g['sleeve'] else {k: v for k, v in g['sleeve'].items() if k != 'mask'}))
-    json.dump(J, open(os.path.join(out, 'legs.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    save_json(J, os.path.join(out, 'legs.json'))
     log(f"{rj['name']}: " + '・'.join(f"{'画面の左' if q['id'][-1] == 'L' else '画面の右'} {q['mode']} 股{q['limits']['hip']} 膝{'○' if q['limits']['knee'][1] else '×'}" + (f"({q['stop']})" if q['stop'] else '') for q in J['legs']))
     return o
 
 
+def install(out, project, name):
+    """Unity へ入れる: Assets/LD/<名前>/Rig/legs/ に legs.json、その Parts/ に絵(Parts の中の絵は、取り込みの設定が自動で付く)"""
+    if not os.path.isdir(os.path.join(project, 'Assets')):
+        raise SystemExit(f'{project}: Unity のプロジェクトではない(Assets が無い)')
+    d = os.path.join(project, 'Assets', 'LD', name, 'Rig', 'legs')
+    os.makedirs(os.path.join(d, 'Parts'), exist_ok=True)
+    shutil.copyfile(os.path.join(out, 'legs.json'), os.path.join(d, 'legs.json'))
+    for f in ('leg_L.png', 'leg_R.png', 'body_rest.png'):
+        if os.path.exists(os.path.join(out, f)):
+            shutil.copyfile(os.path.join(out, f), os.path.join(d, 'Parts', f))
+    print('コピーしました:', d)
+
+
 def main(argv):
     a, opt = list(argv), {}
-    for k in ('--parts', '--rig', '--out', '--sleeve'):
+    for k in ('--parts', '--rig', '--out', '--sleeve', '--unity'):
         if k in a:
             i = a.index(k)
             opt[k[2:]] = a[i + 1]
@@ -647,7 +697,10 @@ def main(argv):
     if parts is None:
         raise SystemExit(f'{d}: 組み立てた部品(out/unity)がまだ無い。先に python ld.py build')
     rig = opt.get('rig') or os.path.join(d, 'rig')
-    write(parts, rig, opt.get('out') or os.path.join(rig, 'generated', 'legs'), opt.get('sleeve', SLEEVE))
+    out = opt.get('out') or os.path.join(rig, 'generated', 'legs')
+    write(parts, rig, out, opt.get('sleeve', SLEEVE))
+    if 'unity' in opt:
+        install(out, opt['unity'], json.load(open(os.path.join(out, 'legs.json'), encoding='utf-8'))['name'])
 
 
 if __name__ == '__main__':

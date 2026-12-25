@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "Remilia",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   288,
+   325,
+   288,
+   806
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 431.5,
+  "half": 21.5,
+  "top": [
+   327.0,
+   327.0
+  ],
+  "edge": [
+   410.0,
+   453.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_L.png",
+   "box": [
+    340,
+    585,
+    86,
+    546
+   ],
+   "order": 101,
+   "joints": [
+    [
+     383.8,
+     622.9
+    ],
+    [
+     382.8,
+     833.2
+    ],
+    [
+     389.4,
+     1059.1
+    ]
+   ],
+   "tip": [
+    394.8,
+    1127.0
+   ],
+   "half": [
+    32.5,
+    29.5,
+    24.5
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     40.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "外へ: 脚が服の横から出る",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     383.8,
+     622.9
+    ],
+    "bottom": 731.98,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_R.png",
+   "box": [
+    438,
+    584,
+    87,
+    547
+   ],
+   "order": 101,
+   "joints": [
+    [
+     479.2,
+     622.9
+    ],
+    [
+     480.2,
+     833.2
+    ],
+    [
+     473.7,
+     1059.1
+    ]
+   ],
+   "tip": [
+    468.1,
+    1127.0
+   ],
+   "half": [
+    33.0,
+    30.0,
+    25.0
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     40.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "外へ: 脚が服の横から出る",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     479.2,
+     622.9
+    ],
+    "bottom": 732.2,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}

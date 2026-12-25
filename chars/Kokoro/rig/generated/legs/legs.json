@@ -1,0 +1,167 @@
+{
+ "schema": 1,
+ "name": "Kokoro",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "body": {
+  "part": "body",
+  "image": "body_rest.png",
+  "box": [
+   238,
+   257,
+   386,
+   868
+  ],
+  "order": 100
+ },
+ "neck": {
+  "part": "neck",
+  "cx": 432.5,
+  "half": 18.5,
+  "top": [
+   259.0,
+   259.0
+  ],
+  "edge": [
+   414.0,
+   451.0
+  ]
+ },
+ "legs": [
+  {
+   "id": "leg_L",
+   "bones": [
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_L.png",
+   "box": [
+    318,
+    547,
+    109,
+    578
+   ],
+   "order": 101,
+   "joints": [
+    [
+     371.4,
+     601.1
+    ],
+    [
+     379.9,
+     822.5
+    ],
+    [
+     366.1,
+     1040.9
+    ]
+   ],
+   "tip": [
+    384.2,
+    1121.0
+   ],
+   "half": [
+    44.0,
+    28.5,
+    34.0
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     40.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "外へ: 脚が服の横から出る",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     371.4,
+     601.1
+    ],
+    "bottom": 675.76,
+    "reach": 1.0,
+    "thin": false
+   }
+  },
+  {
+   "id": "leg_R",
+   "bones": [
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot"
+   ],
+   "mode": "skirt",
+   "image": "leg_R.png",
+   "box": [
+    438,
+    547,
+    108,
+    578
+   ],
+   "order": 101,
+   "joints": [
+    [
+     491.6,
+     601.1
+    ],
+    [
+     485.2,
+     822.5
+    ],
+    [
+     495.4,
+     1040.9
+    ]
+   ],
+   "tip": [
+    479.0,
+    1121.0
+   ],
+   "half": [
+    44.0,
+    28.5,
+    26.0
+   ],
+   "limits": {
+    "hip": [
+     -15.0,
+     40.0
+    ],
+    "knee": [
+     -140.0,
+     140.0
+    ],
+    "foot": [
+     -20.0,
+     20.0
+    ]
+   },
+   "stop": "外へ: 脚が服の横から出る",
+   "sleeve": {
+    "color": "#2f3038",
+    "cloth": false,
+    "top": [
+     491.6,
+     601.1
+    ],
+    "bottom": 677.54,
+    "reach": 1.0,
+    "thin": false
+   }
+  }
+ ],
+ "notes": []
+}
