@@ -267,6 +267,9 @@ def parts_from_arm(rig, lay_path, s, order=127, share=None):
 
 # ================================================================ 足りない素材
 # (番号, 部品, 満たすキーの形, 題, 何のため, 今どう止まるか, 使い回し, 急ぎ, いつ要るか)
+L11 = '脚1本(太ももの付け根のすぐ下から足先まで、いちばん上は丸い端、まっすぐ)'
+SHARE_LEG = '1組で全キャラに使い回せる(反対の脚は反転。肌の色は合わせる。靴・靴下はキャラごと)'
+# 頼む範囲の決まり(設計.md 7章): 腰・股・お尻・胸など、服の下になる体は描かせない。脚は太ももの付け根のすぐ下から、腕は袖の付け根から。付け根は丸い端
 def missing_of(rj, info):
     """骨・部品の一覧から、足りない素材と、それが無いために止めてある動きを出す。どのキャラにも同じ表を当てる。"""
     parts = {p['id']: p for p in rj['parts']}; B = {b['name']: b for b in rj['bones']}; out = []
@@ -280,18 +283,18 @@ def missing_of(rj, info):
     if not has(r'^face_base$', r'pitch='):
         need('V04', '顔を上・下へ15度向けた顔の土台と前髪', '見上げる・見下ろす(ParamAngleY)', '今の擬似のうなずきで止める', 'キャラごと', '中', ['ParamAngleY'])
     if not has(r'^arm_[LR]$', 'front'):
-        need('A01', '胴から切り離した腕と、腕の無い胴(手の形 HND01 も)', '腕を上げる・肘を曲げる(方法A)', '腕は体と1枚の絵なので、絵を網目で切り分けないと曲げられない。曲げると、腕の後ろの描かれていない胴が見える', '腕と胴はキャラごと。片腕だけ頼み、反対は反転で足りる。手の形は肌と絵柄が近ければ使い回せる', '高', [s + p for s in ('Left', 'Right') for p in ('ShoulderAbd', 'ElbowRot', 'WristRot')])
+        need('A01', '袖の付け根から先の腕1本(付け根は丸い端)と、腕を外した胴の服(手の形 HND01 も)', '腕を上げる・肘を曲げる(方法A)', '腕は体と1枚の絵なので、絵を網目で切り分けないと曲げられない。曲げると、腕に隠れていて描かれていない服の脇が見える', '腕と胴の服はキャラごと。胴は着ている服のまま頼み、服の下の体は描かせない。片腕だけ頼み、反対は反転で足りる。手の形は肌と絵柄が近ければ使い回せる', '高', [s + p for s in ('Left', 'Right') for p in ('ShoulderAbd', 'ElbowRot', 'WristRot')])
     elif not has(r'^arm_[LR]$', r'shoulderAbd='):
-        need('A02+A03', '腕の付け根(袖ぐりまで)と、腕を45度・水平に上げた腕', '脇の伸びを減らし、腕を高く上げる(方法C)', '肩は外へ100度まで。30度を超えると脇の絵が伸びる', 'キャラごと。片腕だけで足りる', '中', ['LeftShoulderLift', 'RightShoulderLift'])
+        need('A02+A03', '袖の付け根(袖の下側を袖ぐりまで)と、45度・水平に上げた腕(袖の付け根から手首まで)', '脇の伸びを減らし、腕を高く上げる(方法C)', '肩は外へ100度まで。30度を超えると脇の絵が伸びる', 'キャラごと。片腕だけで足りる', '中', ['LeftShoulderLift', 'RightShoulderLift'])
     legs = [B[s + n] for s in ('Left', 'Right') for n in ('LowerLeg', 'Foot') if s + n in B]
     cut = [b for b in legs if not b['inside']]
-    if info.get('legs') == 'hidden': need('L11', '太ももから足までの標準の脚(まっすぐ)', '股関節・膝を曲げる(方法A)', '脚の骨は比率で置いただけ', '1組で全キャラに使い回せる(肌の色は合わせる)', '高', ['LeftHipAbd', 'RightHipAbd', 'LeftKneeRot', 'RightKneeRot'])
+    if info.get('legs') == 'hidden': need('L11', L11, '股関節・膝を曲げる(方法A)', '脚の骨は比率で置いただけ', SHARE_LEG, '高', ['LeftHipAbd', 'RightHipAbd', 'LeftKneeRot', 'RightKneeRot'])
     elif cut or info.get('leg_top_cut'):
-        need('L11', '太ももから足までの標準の脚(まっすぐ)', '股関節・膝を曲げる(方法A)。' + ('膝か足が絵の外で切れている' if cut else 'スカートの下の太ももの付け根が描かれていない'), '絵の外の関節は動かさない' if cut else '脚を横へ開くと付け根のすき間が見えるかもしれない', '1組で全キャラに使い回せる(肌の色は合わせる。靴・靴下はキャラごと)', '高' if cut else '中', ['LeftHipAbd', 'RightHipAbd', 'LeftKneeRot', 'RightKneeRot'])
+        need('L11', L11, '股関節・膝を曲げる(方法A)。' + ('膝か足が絵の外で切れている' if cut else 'スカートに隠れた太ももが途中までしか描かれていない'), '絵の外の関節は動かさない' if cut else '脚を横へ開くと付け根のすき間が見えるかもしれない', SHARE_LEG, '高', ['LeftHipAbd', 'RightHipAbd', 'LeftKneeRot', 'RightKneeRot'])
     if not has(r'^(leg|thigh)', r'kneeFlex='):
-        need('L12', '膝を前へ曲げた脚(45度・90度)、腿を上げた脚', '座る・しゃがむ・歩く(方法B)', '正面では膝を前へ曲げない', '1組で全キャラに使い回せる(L11 と同じ絵柄で頼む)', '中', ['LeftHipFlex', 'RightHipFlex', 'LeftKneeFlex', 'RightKneeFlex'])
+        need('L12', '膝を前へ曲げた脚1本(L11 と同じ範囲。L12a 腿45度・膝60度前後、L12b 腿90度・膝90度前後)', '座る・しゃがむ・歩く(方法B)', '正面では膝を前へ曲げない', '1組で全キャラに使い回せる(L11 が届いてから、届いた L11 を添付して頼む)', '高', ['LeftHipFlex', 'RightHipFlex', 'LeftKneeFlex', 'RightKneeFlex'])
     if not has(r'^body$', r'bodyYaw='):
-        need('V05', '体(首から下)を左右15度ひねった絵', '体の向き(ParamBodyAngleX)', '体は正面のまま。画面の中で横へ曲げるだけ', 'キャラごと。左右がほぼ同じなら片側だけ', '中', ['ParamBodyAngleX'])
+        need('V05', '服を着たままの体(首から下)を左右15度ひねった絵', '体の向き(ParamBodyAngleX)', '体は正面のまま。画面の中で横へ曲げるだけ', 'キャラごと。左右がほぼ同じなら片側だけ', '中', ['ParamBodyAngleX'])
     return out
 
 
