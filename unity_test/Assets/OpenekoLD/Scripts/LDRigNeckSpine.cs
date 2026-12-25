@@ -18,8 +18,8 @@ public sealed class LDRigNeckSpine : MonoBehaviour
     [LDLabel("全身リグで曲げる")] public bool useRig = true;
 
     [Header("曲げる角度(度。画面の右へ傾くのが正)")]
-    [LDLabel("背骨(腰)", -10f, 10f)] public float spine;
-    [LDLabel("胸", -10f, 10f)] public float chest;
+    [LDLabel("背骨(腰)", -6f, 6f)] public float spine;
+    [LDLabel("胸", -6f, 6f)] public float chest;
     [LDLabel("首", -11f, 11f)] public float neck;
     [LDLabel("頭", -11f, 11f)] public float head;
     [Tooltip("首を傾けた時に頭が回る中心。0 はあごの所、1 は目の高さ。変えたら「網目を作り直す」を押します。")]

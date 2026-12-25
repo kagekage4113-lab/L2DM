@@ -26,7 +26,7 @@ public class LDRigSolverParams
     public double armFollow = .06, armSpeed = 600, restSnap = .03, armMinScale = .5, elbowExt = 5, handFollow = .08;
     public double bodyFollow = .12, bodySpeed = 240, hipsSpeed = 4;
     public double legSoft = .05, kneeSide = 0, kneeForward = 1, footTilt = 10, footFollow = .08, footSpeed = 6, legSpeed = 600, kneeExt = 5;
-    public double limNeck = 22, headUp = LDRigNeck.HeadUp, neckShare = .5, limSpine = 20, limHipsRoll = 12, limClavUp = 15, limClavDown = 5, limFace = 15;
+    public double limNeck = 22, headUp = LDRigNeck.HeadUp, neckShare = .5, limSpine = 12, limHipsRoll = 12, limClavUp = 15, limClavDown = 5, limFace = 15;
 }
 
 /// <summary>手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1)。
@@ -325,7 +325,9 @@ public class LDRigSolverCore
         lo[0] = -.6; hi[0] = .6; lo[1] = -.4; hi[1] = 1.2; Stiffness();
         var a = Lim(B["Hips"].rot, 0, 0); if (a[0] == a[1]) a = new[] { -P.limHipsRoll, P.limHipsRoll };   // 腰は親の無い骨なので、可動域が 0 と書いてあるのは「決めていない」と読む
         lo[2] = a[0] * DEG; hi[2] = a[1] * DEG;
-        for (int i = 0; i < ns; i++) { a = Lim(B[ch[i]].rot, -P.limSpine / ns, P.limSpine / ns); lo[3 + i] = a[0] * DEG; hi[3 + i] = a[1] * DEG; }
+        double s0 = 0, s1 = 0; for (int i = 0; i < ns; i++) { a = Lim(B[ch[i]].rot, -P.limSpine / ns, P.limSpine / ns); s0 += a[0]; s1 += a[1]; }
+        s0 = Math.Min(1, P.limSpine / Math.Max(Math.Abs(s0), 1e-9)); s1 = Math.Min(1, P.limSpine / Math.Max(Math.Abs(s1), 1e-9));   // 背骨を合わせた横曲げの上限
+        for (int i = 0; i < ns; i++) { a = Lim(B[ch[i]].rot, -P.limSpine / ns, P.limSpine / ns); lo[3 + i] = a[0] * s0 * DEG; hi[3 + i] = a[1] * s1 * DEG; }
         var nk = Lim(B["Neck"].rot, -P.limNeck, P.limNeck); double[] hd; double qn = P.neckShare;
         if (Has(B["Head"].rot)) hd = B["Head"].rot;
         else { hd = new[] { nk[0] * (1 - qn), nk[1] * (1 - qn) }; nk = new[] { nk[0] * qn, nk[1] * qn }; }   // 頭の範囲が無ければ、首の範囲を首と頭で分ける

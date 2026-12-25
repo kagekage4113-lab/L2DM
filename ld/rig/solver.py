@@ -46,7 +46,8 @@ def rot(x, y, a):
     return x * c - y * s, x * s + y * c
 
 
-KNEE_SIDE = 10.   # 正面の絵だけの脚で、膝が画面の横へずれてよい角度(度)。人の膝は前後にしか曲がらない。つま先を外へ向けて少ししゃがんだ時に、膝が横へ出る分だけ
+KNEE_SIDE = 4.   # 正面の絵だけの脚で、膝が画面の横へずれてよい角度(度)。人の膝は前後にしか曲がらない。ほんの少しだけ残すと、腰が下がった時に脚が棒に見えない。これより大きいとO脚に見える
+HIP_SIDE = (-10., 25.)   # 正面の1枚の絵で、脚を内へ・外へ動かしてよい角度(度)。人の股関節は内転20・外転45度までだが、それより手前で脚がスカートの横から出て、体から離れて見える
 HEAD_UP = .7      # 頭の回る中心の高さ(0 = あごの所、1 = 目の高さ)
 EYE_RATIO = .25   # 目の位置が分からない時の、あごから頭のてっぺんまでに対する目の高さ
 
@@ -73,7 +74,7 @@ DEFAULTS = dict(
     # 脚
     leg_soft=0.05, knee_side=0.0, knee_forward=1.0, foot_tilt=10.0, foot_follow=0.08, foot_speed=6.0, leg_speed=600.0, knee_ext=5.0,
     # 可動域(rig.json に無い骨に使う標準。度)
-    lim_neck=22.0, neck_share=0.5, head_up=HEAD_UP, lim_spine=20.0, lim_hips_roll=12.0, lim_clav_up=15.0, lim_clav_down=5.0,
+    lim_neck=22.0, neck_share=0.5, head_up=HEAD_UP, lim_spine=12.0, lim_hips_roll=12.0, lim_clav_up=15.0, lim_clav_down=5.0,
     lim_face=15.0,
 )
 LIMITS = dict(UpperArm=(-40.0, 100.0), LowerArm=(0.0, 135.0), Hand=(-35.0, 20.0), UpperLeg=(-15.0, 45.0), LowerLeg=(0.0, 140.0), Foot=(-20.0, 20.0))
@@ -411,8 +412,10 @@ class Solver:
         if a[0] == a[1]:                        # 腰は親の無い骨なので、可動域が 0 と書いてあるのは「決めていない」と読む
             a = (-P['lim_hips_roll'], P['lim_hips_roll'])
         lo[2], hi[2], st[2] = a[0] * DEG, a[1] * DEG, P['stiff_hips_roll']
+        sp = [_limit(B[n], 'rot', (-P['lim_spine'] / ns, P['lim_spine'] / ns)) for n in chain]
+        k = [min(1.0, P['lim_spine'] / max(abs(sum(v[j] for v in sp)), 1e-9)) for j in (0, 1)]    # 背骨を合わせた横曲げの上限
         for i, n in enumerate(chain):
-            a = _limit(B[n], 'rot', (-P['lim_spine'] / ns, P['lim_spine'] / ns))
+            a = (sp[i][0] * k[0], sp[i][1] * k[1])
             lo[3 + i], hi[3 + i], st[3 + i] = a[0] * DEG, a[1] * DEG, P['stiff_spine'] * math.sqrt(ns / 2.0)
         nk = _limit(B['Neck'], 'rot', (-P['lim_neck'], P['lim_neck']))
         q = P['neck_share']

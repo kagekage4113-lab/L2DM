@@ -28,7 +28,7 @@ def st():
 J, rj = json.load(open(d + '/legs.json')), json.load(open(d + '/rig.json'))
 sk = G.skeleton(rj); W, Hh = J['image']['w'], J['image']['h']; PPU = 100.
 hd = lambda n: np.array(sk[n].head, float)
-bp = None
+bp, pv = None, N.pivot_of(sk)
 
 
 def rot(p, deg):
@@ -73,13 +73,13 @@ while q < len(b):
                 e = [s * np.clip(s * w[0], *lim['hip']), np.clip(w[1], *lim['knee']), s * np.clip(s * w[2], *lim['foot'])]
                 cl = max(cl, np.abs(a - e).max())
             elif n == 'neck':
-                R = C[n].pose(np.radians(p[8:10]), S)
+                r = np.radians(p[8:10]); R = N.column(S, hd('Neck'), pv, N.place(hd('Neck'), pv, r[0]), r.sum()) if nk else S
                 if wt is not None: R = N.hold(F[n], R, wt)
                 R = ap(chest, R)
             else: R = C[n].pose(np.radians(p[6:8]), S)
             dm[n] = max(dm.get(n, 0), np.abs(P - R).max()); f, r = C[n].flips(P); flips += f; mr = min(mr, r)
         # 頭: 首・頭の関節で、胸と一緒に固く動く。元からの動き(p[13] の傾き)の上に足す
-        M = chest @ rot(hd('Neck'), p[8]) @ rot(hd('Head'), p[9]); a = math.radians(-p[13]); c, s = math.cos(a), math.sin(a)
+        M = chest @ rot(hd('Neck'), p[8]) @ rot(pv, p[9]); a = math.radians(-p[13]); c, s = math.cos(a), math.sin(a)
         e = np.array([[0, 0], [c - 2 * s, s + 2 * c]]) + head
         hm = max(hm, np.abs(ap(M, px(e)) - px(h)).max())
     ok = max(dm.values(), default=0) < .05 and flips == 0 and hm < .05 and cl < .02 and seen > 0

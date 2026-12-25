@@ -53,7 +53,7 @@ for f in sorted(glob.glob(W + '/collar.*.log')):
 print(f'   襟の高さと首の縁: {n} 体で Python との差 最大 {d:.2f}px  ' + ('合格' if n and d <= 1 else '不合格')); sys.exit(0 if n and d <= 1 else 1)
 PY
 if [ -n "$DRAW" ]; then
-  for c in Youmu04 Mokou_Arm Meiling Reimu; do (mono "$W/run.exe" draw "$W/$c" "$W/draw_$c" 28 腰を落とす,手を伸ばす,振り向く,悩む && python3 "$HERE/rig_player_draw.py" "$W/draw_$c" "$W/$c.jpg" 腰を落とす,手を伸ばす,振り向く,悩む) & done; wait
+  for c in ${DRAWS:-Youmu04 Mokou_Arm Meiling Reimu}; do (mono "$W/run.exe" draw "$W/$c" "$W/draw_$c" 28 腰を落とす,頭を引く,手を伸ばす,振り向く,悩む && python3 "$HERE/rig_player_draw.py" "$W/draw_$c" "$W/$c.jpg" 腰を落とす,頭を引く,手を伸ばす,振り向く,悩む) & done; wait
 fi
 [ $bad = 0 ] && echo "すべて合格" || echo "不合格あり"
 exit $bad

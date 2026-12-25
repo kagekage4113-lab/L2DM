@@ -24,8 +24,8 @@ public sealed class LDRigLegs : MonoBehaviour
         [Tooltip("この脚が付く骨(HumanBodyBones。キャラ本人の左右)")]
         [LDLabel("骨(股関節・膝・足首)")] public string[] bones = new string[0];
         [Tooltip("服から付け根が見えない範囲。外へ開くのが正。絵から自動で測った値です。")]
-        [LDLabel("股関節を動かしてよい範囲(度)")] public Vector2 hipLimit = new Vector2(-15f, 45f);
-        [LDLabel("膝を動かしてよい範囲(度)")] public Vector2 kneeLimit = new Vector2(-10f, 10f);
+        [LDLabel("股関節を動かしてよい範囲(度)")] public Vector2 hipLimit = new Vector2(-10f, 25f);
+        [LDLabel("膝を動かしてよい範囲(度)")] public Vector2 kneeLimit = new Vector2(-4f, 4f);
         [LDLabel("足首を動かしてよい範囲(度)")] public Vector2 footLimit = new Vector2(-20f, 20f);
         [LDLabel("範囲がここで止まった理由")] public string stop = "";
         internal Quaternion[] rest;

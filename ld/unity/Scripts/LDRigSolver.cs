@@ -29,6 +29,8 @@ public sealed class LDRigSolver : MonoBehaviour
     [LDLabel("頭の目標の強さ", 0f, 1f)] public float headWeight = 1f;
     [Tooltip("オン: 頭の目標の Transform の傾きに、頭の傾きも合わせます。")]
     [LDLabel("頭の傾きも合わせる")] public bool headRotation;
+    [Tooltip("頭を横へ引いた時に、頭も引いた方へ傾けます。0 にすると頭はまっすぐのままなので、首だけが横へずれて見えます。")]
+    [LDLabel("頭を引いた方へ傾ける割合", 0f, 1f)] public float headLean = .5f;
     [LDLabel("見る先")] public Transform lookTarget;
     [LDLabel("見る先を向く強さ", 0f, 1f)] public float lookWeight = 1f;
     [Tooltip("見る先までの奥行き(胴の長さが 1)。小さいほど大きく顔を向けます。")]
@@ -57,6 +59,8 @@ public sealed class LDRigSolver : MonoBehaviour
     [LDLabel("首の傾きの上限(度)", 0f, 45f)] public float neckMax = 22f;
     [Tooltip("首を傾けた時に頭が回る中心。0 はあごの所、1 は目の高さ。人の頭は耳の下(頭蓋骨の付け根)で回ります。小さくすると、あごが首の横へ飛び出して、首が折れて見えます。")]
     [LDLabel("頭の回る中心の高さ", 0f, 1f)] public float headUp = (float)LDRigNeck.HeadUp;
+    [Tooltip("腰から胸までを合わせて横へ曲げてよい角度。人は50度ほどまで曲げられますが、正面の絵は1枚なので、大きくすると上着とスカートの間が開いて見えます。")]
+    [LDLabel("背骨の横曲げの上限(度)", 0f, 30f)] public float spineMax = 12f;
     [LDLabel("背骨の硬さ", .02f, 1f)] public float stiffSpine = .15f;
     [LDLabel("腰の横の硬さ", .02f, 1f)] public float stiffHips = .15f;
     [Tooltip("小さいほど、頭や手を下げた時に腰が落ちて膝が曲がりやすくなります。")]
@@ -90,7 +94,7 @@ public sealed class LDRigSolver : MonoBehaviour
     readonly List<LDRigSolverPose> pose = new List<LDRigSolverPose>();
     /// <summary>今の答え(全部の骨)。LDRigSolver が動いた後(実行順 150 より後)に読む。</summary>
     public List<LDRigSolverPose> Pose() { return pose; }
-    float usedNeck = float.NaN, usedMax = float.NaN, usedUp = float.NaN, usedKnee = float.NaN, usedArm = float.NaN; List<LDRigSolverBone> source;
+    float usedNeck = float.NaN, usedMax = float.NaN, usedSpine = float.NaN, usedUp = float.NaN, usedKnee = float.NaN, usedArm = float.NaN; List<LDRigSolverBone> source;
 
     void OnEnable() { if (Core == null) Build(); }
     void OnDisable() { if (Core != null) { Core.Reset(); Core.Bones(pose); Apply(); } }
@@ -105,7 +109,11 @@ public sealed class LDRigSolver : MonoBehaviour
         if (f == null || f.schema != 1 || f.bones == null || f.image == null) { Debug.LogWarning("LD 全身の解き: rig.json の形が違います。", this); return false; }
         var bones = ToBones(f);
         // 正面の絵は、膝を横へは曲げられない(人の膝は前後にしか曲がらない)。前へ曲げた脚の絵を使う時は LDRigPlayer が範囲を決める
-        foreach (var o in bones) if (o.name.EndsWith("LowerLeg", StringComparison.Ordinal) && o.rot != null && o.rot[1] > KneeSideways) o.rot = new[] { o.rot[0], KneeSideways };
+        foreach (var o in bones) {
+            if (o.rot == null) continue; double lo = o.rot[0], hi = o.rot[1];
+            if (o.name.EndsWith("LowerLeg", StringComparison.Ordinal)) hi = Math.Min(hi, KneeSideways); else if (o.name.EndsWith("UpperLeg", StringComparison.Ordinal)) { lo = Math.Max(lo, HipIn); hi = Math.Min(hi, HipOut); } else continue;
+            o.rot = new[] { lo, hi };
+        }
         try { Setup(bones, f.image.w, f.image.h); }
         catch (ArgumentException e) { Debug.LogWarning(e.Message, this); return false; }
         return true;
@@ -123,15 +131,17 @@ public sealed class LDRigSolver : MonoBehaviour
         }
         return l;
     }
-    /// <summary>正面の絵だけの脚で、膝が画面の横へずれてよい角度。つま先を外へ向けて少ししゃがんだ時に、膝が横へ出る分だけ。</summary>
-    public const double KneeSideways = 10;
+    /// <summary>正面の絵だけの脚で、膝が画面の横へずれてよい角度。ほんの少しだけ残すと、腰が下がった時に脚が棒に見えない。これより大きいとO脚に見える。</summary>
+    public const double KneeSideways = 4;
+    /// <summary>正面の1枚の絵で、脚を外へ・内へ動かしてよい角度。人の股関節は外転45・内転20度までだが、それより手前で脚がスカートの横から出て、体から離れて見える。</summary>
+    public const double HipOut = 25, HipIn = -10;
     static double[] Dbl(float[] v) { return v != null && v.Length >= 2 ? new double[] { v[0], v[1] } : null; }
 
     /// <summary>骨を直接渡して用意する(rig.json を別の部品が読む時)。</summary>
     public void Setup(List<LDRigSolverBone> bones, float width, float height)
     {
         if (Params == null) Params = new LDRigSolverParams();
-        ReadParams(); usedNeck = neckShare; usedMax = neckMax; usedUp = headUp; usedKnee = kneeSide; usedArm = armMinScale; source = bones;
+        ReadParams(); usedNeck = neckShare; usedMax = neckMax; usedSpine = spineMax; usedUp = headUp; usedKnee = kneeSide; usedArm = armMinScale; source = bones;
         Core = new LDRigSolverCore(bones, Params); Goal = new LDRigSolverGoal(); ImageSize = new Vector2(width, height);
         foreach (var b in bindings) if (b != null && b.pivot != null && !b.ready) { b.rest = b.pivot.localRotation; b.pos = b.pivot.localPosition; b.ready = true; }
         Core.Bones(pose);
@@ -142,7 +152,7 @@ public sealed class LDRigSolver : MonoBehaviour
 
     void ReadParams()
     {
-        var p = Params; p.limNeck = neckMax; p.headUp = headUp;
+        var p = Params; p.limNeck = neckMax; p.limSpine = spineMax; p.headUp = headUp;
         p.reachPull = reachPull; p.reachStart = reachStart; p.balance = balance; p.neckShare = neckShare; p.stiffSpine = stiffSpine; p.stiffHips = stiffHips; p.stiffHipsY = stiffHipsY; p.stiffClav = stiffClav; p.bodyFollow = bodyFollow; p.bodySpeed = bodySpeed;
         p.armFollow = armFollow; p.armSpeed = armSpeed; p.armMinScale = armMinScale; p.legSoft = legSoft; p.kneeSide = kneeSide; p.kneeForward = kneeForward; p.footTilt = footTilt; p.footFollow = footFollow;
     }
@@ -156,7 +166,7 @@ public sealed class LDRigSolver : MonoBehaviour
         if (Core == null) return;
         ReadParams();
         // 起動時に決まる項目を触った時だけ、骨を組み直す
-        if (usedNeck != neckShare || usedMax != neckMax || usedUp != headUp || usedKnee != kneeSide) Setup(source, ImageSize.x, ImageSize.y);
+        if (usedNeck != neckShare || usedMax != neckMax || usedSpine != spineMax || usedUp != headUp || usedKnee != kneeSide) Setup(source, ImageSize.x, ImageSize.y);
         if (usedArm != armMinScale) { usedArm = armMinScale; SetArmMinScale(0, armMinScale); SetArmMinScale(1, armMinScale); }
         ReadTargets();
         Core.Step(Goal, Mathf.Min(Time.deltaTime, .1f));
@@ -173,6 +183,7 @@ public sealed class LDRigSolver : MonoBehaviour
         {
             var p = ToImage(headTarget.position); g.headX = p.x; g.headY = p.y; g.headPosW = headWeight;
             if (headRotation) { g.headRoll = Roll(headTarget); g.headRollW = headWeight; }
+            else if (headLean > 0f) { Core.RestPoint("Head", out double hx, out _); g.headRoll += headLean * headWeight * Math.Atan2(p.x - hx, Core.U) / LDRigSolverMath.DEG; }
         }
         if (lookTarget != null && lookWeight > 0f)
         {

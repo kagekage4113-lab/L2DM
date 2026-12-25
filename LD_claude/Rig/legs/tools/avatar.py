@@ -36,7 +36,8 @@ class Avatar:
         rj = json.load(open(os.path.join(rig, 'rig.json'), encoding='utf-8-sig'))
         self.sk, self.bone = G.skeleton(rj), {p['id']: p['bone'] for p in rj['parts']}
         self.J = json.load(open(os.path.join(self.dir, 'legs.json'), encoding='utf-8'))
-        self.legs, self.collar = {}, 1.
+        self.legs, self.collar, self.hang = {}, 1., .6      # hang: 首を傾けた時に、髪が重力で下へ垂れる割合(Unity では OpenekoHair が揺れながら行う。ここは止まった時の形の近似)
+        self.base, self.pivot = np.array(self.sk['Neck'].head, float), np.array(N.pivot_of(self.sk))
         for q in self.J['legs']:
             L = dict(side=q['id'][-1], hip=q['joints'][0], knee=q['joints'][1], foot=q['joints'][2], tip=q['tip'], half=q['half'])
             im = np.asarray(Image.open(os.path.join(self.dir, q['image'])))
@@ -58,14 +59,14 @@ class Avatar:
 
     def neck(self, b, start=None):
         c = self.bent['neck'].c
-        P = c.pose(b, start)
+        P = N.column(c.P0 if start is None else start, self.base, self.pivot, N.place(self.base, self.pivot, b[0]), b[0] + b[1])
         return N.hold(c.P0, P, self.w, self.collar) if self.w is not None and self.collar else P
 
     def motion(self, sp, nk):
         a, b = np.radians(sp), np.radians(nk)
         at = lambda n: self.sk[n].head
         chest = rot(at('Spine'), a[0]) @ rot(at('Chest'), a[1])
-        return chest, chest @ rot(at('Neck'), b[0]) @ rot(at('Head'), b[1])
+        return chest, chest @ rot(at('Neck'), b[0]) @ rot(self.pivot, b[1])
 
     def layers(self, legs=None, sp=(0, 0), nk=(0, 0), scale=.6, crop=None, force=False):
         """(描く順, 名前, 絵) を手前へ順に返す。legs: {'L':(股,膝,足首),…}(度、画面の時計回りが正)。force: 曲げていなくても脚を分けた絵で描く"""
@@ -100,8 +101,31 @@ class Avatar:
                 yield o, n, V.draw((W, Hh), p.tex, p.G, P, p.c.tris, p.key, scale, (x0, y0))
             elif n in self.bent and n != 'neck' and any(sp):
                 yield o, n, (self.cut if n == 'body' and on else self.bent[n]).draw((W, Hh), np.radians(sp), scale, (x0, y0))
+            elif n.startswith('hair') and 'front' not in n and self.hang and (any(nk) or any(sp)):
+                tex, G, P, tri = self.droop(im, v['x'], v['y'], head, math.radians(sum(nk) + sum(sp)))
+                yield o, n, V.draw((W, Hh), tex, G, P, tri, None, scale, (x0, y0))
             else:
                 yield o, n, flat(im, v['x'], v['y'], head if bn in ('Head', 'LeftEye', 'RightEye') else chest if bn in ('Chest', 'UpperChest', 'Neck', 'LeftShoulder', 'RightShoulder') else np.eye(3))
+
+    def droop(self, im, x, y, M, t, step=8):
+        """頭と一緒に t だけ傾いた髪を、目の高さから下ほど真下へ戻した網目"""
+        h, w = im.shape[:2]
+        gx, gy = np.linspace(0, w, w // step + 2), np.linspace(0, h, h // step + 2)
+        r = self.sk['Neck'].width
+        a = t * (1 - self.hang * N.smooth((gy + y - self.pivot[1] + .6 * r) / (3 * r)))
+        dy, m = np.diff(gy), (a[1:] + a[:-1]) / 2
+        cx, cy = np.concatenate([[0], np.cumsum(-np.sin(m) * dy)]), np.concatenate([[0], np.cumsum(np.cos(m) * dy)])
+        o = M[:2, :2] @ [x + w / 2, y] + M[:2, 2]
+        X = gx - w / 2
+        P = np.stack([o[0] + cx[:, None] + np.cos(a)[:, None] * X, o[1] + cy[:, None] + np.sin(a)[:, None] * X], -1).reshape(-1, 2)
+        i = np.arange(P.shape[0]).reshape(len(gy), len(gx))
+        tri = np.concatenate([np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:]], -1).reshape(-1, 3), np.stack([i[:-1, :-1], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 3)])
+        return im, np.stack(np.meshgrid(gx, gy), -1).reshape(-1, 2), P, tri
+
+    def tilt(self, deg, body=.2, neck=.5):
+        """頭の傾き(画面での合計)を、胸・首・頭に分ける"""
+        b, n = deg * body, deg * (1 - body)
+        return dict(sp=(b * .4, b * .6), nk=(n * neck, n * (1 - neck)))
 
     def draw(self, *a, **k):
         out = None

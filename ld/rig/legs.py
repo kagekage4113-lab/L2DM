@@ -28,7 +28,7 @@ if __package__ in (None, ''):
 from rig import bones as B   # noqa: E402
 from rig import hinge as H   # noqa: E402
 from rig import neckspine as N   # noqa: E402
-from rig.solver import KNEE_SIDE   # noqa: E402
+from rig.solver import HIP_SIDE, KNEE_SIDE   # noqa: E402
 
 VERSION = 1
 SLEEVE = '#2f3038'      # 内側の衣装の筒の標準の色(スパッツの濃い灰)
@@ -494,7 +494,7 @@ def turn(img, p, a):
     return cv2.warpAffine(img, M, (img.shape[1], img.shape[0]), flags=cv2.INTER_LINEAR)
 
 
-def hip_range(ls, o, s, lo=-15., hi=45., step=2.5):
+def hip_range(ls, o, s, lo=HIP_SIDE[0], hi=HIP_SIDE[1], step=2.5):
     """股関節を動かしてよい角度(度、外へが正)と、止まった理由。
     筒が服の外に見えない・脚が服の横を突き抜けて出ない・絵の下の切れ目が持ち上がって見えない所まで"""
     leg = o['legs'][s]

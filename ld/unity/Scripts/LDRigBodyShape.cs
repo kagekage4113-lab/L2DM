@@ -39,13 +39,13 @@ public sealed class LDRigBodyShape
     public readonly LDRigChain torso;                     // 背骨(無ければ null)
     public readonly LDRigChain[] legs = new LDRigChain[2];   // 0 = Left、1 = Right(無ければ null)
     public readonly int[][] legVerts = new int[2][];      // 脚の列で曲げる頂点の番号
-    /// <summary>頂点の持ち主: 0 = 胴・脚、1 = 体の絵に入っている腕(胸と一緒に固く動く)。</summary>
+    /// <summary>頂点の持ち主: 0 = 胴・脚、1 = 体の絵に入っている腕(胴のしなりだけを受け、脚の動きは受けない)。</summary>
     public readonly byte[] owner;
     /// <summary>重なりの順に並べた三角形。</summary>
     public readonly int[] tris;
     /// <summary>頂点の部分(裏返りを数える時に使う)。</summary>
     public readonly int[] pieces;
-    readonly int[] torsoIdx, chestPath; readonly int[][] legIdx = new int[2][];
+    readonly int[] torsoIdx; readonly int[][] legIdx = new int[2][];
     readonly float[] x0, y0, tx, ty, torsoRot; readonly float[][] lx = new float[2][], ly = new float[2][], legRot = new float[2][], t1 = new float[2][], t2 = new float[2][];
     readonly float[] len1 = new float[2], len2 = new float[2], dir1x = new float[2], dir1y = new float[2], dir2x = new float[2], dir2y = new float[2];
 
@@ -63,7 +63,6 @@ public sealed class LDRigBodyShape
             torso = LDRigChain.FromBones(sk, ch.ToArray(), false); torso.FitLengths(); torso.Bind(x, y, null);
             torsoIdx = new int[ch.Count - 1]; for (int i = 1; i < ch.Count; i++) torsoIdx[i - 1] = sk.Index(ch[i]); torsoRot = new float[torsoIdx.Length];
         }
-        chestPath = torsoIdx ?? new int[0];
         // ---- 頂点の持ち主: 腕が体の絵に入っている時は、腕の骨に一番近い所を腕とする(骨の太さの分だけ近いとみる)
         if (armsInBody != null && armsInBody.Count > 0)
         {
@@ -153,10 +152,7 @@ public sealed class LDRigBodyShape
     {
         if (torso != null) { for (int i = 0; i < torsoIdx.Length; i++) torsoRot[i] = rot[torsoIdx[i]]; torso.Pose(torsoRot, ox, oy); }
         else { Array.Copy(x0, ox, Count); Array.Copy(y0, oy, Count); }
-        // 体の絵に入っている腕は、背骨のしなりを受けずに胸と一緒に固く動く
-        var chest = LDRigPlane.Identity; bool moved = false;
-        foreach (int i in chestPath) { if (rot[i] != 0f) moved = true; var b = skeleton.bones[i]; chest = chest * LDRigPlane.Turn(b.headX, b.headY, b.headX, b.headY, rot[i]); }
-        if (moved) for (int v = 0; v < Count; v++) if (owner[v] == 1) { chest.Map(x0[v], y0[v], out double cx, out double cy); ox[v] = (float)cx; oy[v] = (float)cy; }
+        // 体の絵に入っている腕も、胴と同じしなりで動かす(固く動かすと、腕と服の境目が裂けて見える)。脚の動きは受けない
         for (int s = 0; s < 2; s++)
         {
             if (legs[s] == null) continue;
