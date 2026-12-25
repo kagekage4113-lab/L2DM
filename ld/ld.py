@@ -6,6 +6,7 @@
   python ld.py status <キャラのフォルダ>                 … 届いた画像 / 足りない画像
   python ld.py build  <キャラのフォルダ>                 … 全部作る → out/unity/ と out/report.md
   python ld.py install <キャラのフォルダ> <Unityプロジェクト>  … Assets/LD/<名前>/ にコピー
+  python ld.py rig    <キャラのフォルダ> [--unity <Unityプロジェクト>]  … 骨を測って rig/ (rig.json・素材・足りない素材の一覧)を作る。詳しくは rig/store.py
 フォルダ: <キャラ>/spec.json, source/立ち絵.png, gemini/(R01〜, A1〜 で始まる名前の画像), 依頼/, out/
 """
 import os, sys, json, shutil, time
@@ -1232,4 +1233,6 @@ if __name__ == '__main__':
     elif c == 'status': cmd_status(sys.argv[2])
     elif c == 'build': cmd_build(sys.argv[2])
     elif c == 'install': cmd_install(sys.argv[2], sys.argv[3])
+    elif c == 'rig':
+        from rig import store; store.main(sys.argv[2:])
     else: raise SystemExit(__doc__)
