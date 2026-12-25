@@ -32,11 +32,12 @@ SCHEMA = 1
 CFG = dict(
     cells=dict(eye=5, brow=4, mouth=3, default=12),   # 部品の長い辺を何升に割るか
     depth=dict(eye=.80, brow=.86, mouth=.88, face=.62, hair_front=.80, hair_side=.15, hair_back=-.45, other=-.55),   # 最初に当てる奥行き(R の割合)。絵に合わせた後は使わない
-    mix=(.40, .60), fade=.20,                          # 向き別の絵へ替える所(端までの割合)と、その後に正面の絵を消す幅
+    mix=(.40, .60), mix_same=(.12, .45), fade=.20,                          # 向き別の絵へ替える所(端までの割合。mix_same = 同じ絵を立ち絵で補っただけの時)と、その後に正面の絵を消す幅
     order_fade=.12,                                    # 描く順を替える時に、元の順の絵を消す幅(端までの割合)
     mesh_step=8.,                                      # 描く網目の大きさ(px)
     bend_whole=(20000, 10), bend_part=(3000, 1.5),                            # 立ち絵1枚から測る時の網目の固さ(固い→柔らかい)
     match_color=True,                                  # 向き別の絵の色を、正面の絵にそろえる
+    borrow=True,                                       # 端の向きの足りない所(髪の境目・すき間・隠れるはずの所)を、立ち絵から補う
     hit_ok=.45,                                        # 合った線の割合がこれより低い部品は、顔の動きに付いて行くだけにする
 )
 
@@ -384,13 +385,23 @@ def marks(ch, g, F, LF, LW, res, a, vertical):
     return (np.array([o[0] for o in out]), np.array([o[1] for o in out])) if out else None
 
 
+def palette(px):
+    """絵の集まり → 使っている色(Lab)の見本"""
+    lab = [cv2.cvtColor(i[..., :3], cv2.COLOR_BGR2LAB)[i[..., 3] >= 250] for i in px]; lab = np.concatenate(lab).astype(np.float32)
+    return lab[np.random.default_rng(0).choice(len(lab), min(3000, len(lab)), replace=False)] if len(lab) else np.full((1, 3), 999., np.float32)
+
+
+def near_palette(pal, im, far=60.):
+    """画素ごとの、色の見本までの近さ(Lab の距離)"""
+    L = cv2.cvtColor(im[..., :3], cv2.COLOR_BGR2LAB).astype(np.float32).reshape(-1, 3)
+    return np.minimum(kf.cKDTree(pal).query(L, distance_upper_bound=far, workers=-1)[0], far).reshape(im.shape[:2])
+
+
 def outline(ch, g, lat, whole):
     """後ろ髪の外側: 向いた先では頭の後ろの丸みが見えて、正面より広がる。立ち絵の髪の色の外側の縁まで、後ろ髪の縁を広げる(縮めはしない)"""
-    px = [ch.group_image(o) for o in ch.groups if o.startswith('hair_')]; lab = [cv2.cvtColor(i[..., :3], cv2.COLOR_BGR2LAB)[i[..., 3] >= 250] for i in px]
-    lab = np.concatenate(lab).astype(np.float32); lab = lab[np.random.default_rng(0).choice(len(lab), min(3000, len(lab)), replace=False)]
+    px = [ch.group_image(o) for o in ch.groups if o.startswith('hair_')]
     x, y, w, h = ch.box(g); X0, X1 = int(max(0, x - 1.2 * ch.R)), int(min(ch.w, x + w + 1.2 * ch.R)); Y0, Y1 = int(max(0, y)), int(min(ch.h, y + h))
-    im = whole[Y0:Y1, X0:X1]; L = cv2.cvtColor(im[..., :3], cv2.COLOR_BGR2LAB).astype(np.float32).reshape(-1, 3)
-    hair = (kf.cKDTree(lab).query(L, distance_upper_bound=9., workers=-1)[0] < 9.).reshape(im.shape[:2]) & (im[..., 3] >= 200)
+    im = whole[Y0:Y1, X0:X1]; hair = (near_palette(palette(px), im) < 9.) & (im[..., 3] >= 200)
     hair = cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))       # 黒い線だけの所は除く
     n, lb, st, _ = cv2.connectedComponentsWithStats(hair)
     if n < 2:
@@ -431,14 +442,47 @@ def follow(ch, res, p, a, g, vertical):
     return d + (np.mean(off, 0) * np.array([k, 1.]) if off else 0)
 
 
-def neck_lattice(ch, res):
-    """首: 上の端(あごの下)は顔に付いて動き、付け根は動かない"""
+def neck_lattice(ch, res, gain=.55):
+    """首: 上の端(あごの下)は顔に付いて動き、襟(首の縁を隠す服)から下は動かない。gain = あごの動きに付いて行く割合"""
     lat = lattice_for(ch, 'neck'); n = lat.nodes(); x, y, w, h = ch.box('neck')
     top = ch.chin - .15 * ch.R; bot = max(top + .3 * ch.R, min(y + h, (ch.pivots.get('neck') or [0, y + h])[1] + .4 * ch.R))
+    c = collar_top(ch)
+    if c is not None and c < bot:                                    # 襟に触れる高さで首が横へ動くと、襟との間にすき間が出る
+        bot = c; top = min(top, bot - .6 * ch.R)
     t = np.clip((bot - n[..., 1]) / (bot - top), 0, 1); t = t * t * (3 - 2 * t)
-    d = res['face']['lat'].sample(np.array([ch.ax, ch.chin - 2.])) * .55 if 'face' in res else np.zeros(2)
+    d = res['face']['lat'].sample(np.array([ch.ax, ch.chin - 2.])) * gain if 'face' in res else np.zeros(2)
     lat.d = t[..., None] * d
     return lat
+
+
+def collar_top(ch):
+    """首の左右の縁が、首より手前の服に初めて触れる高さ。触れなければ None"""
+    k = [i for i in ch.groups['neck'] if i['show'] and not i['shadow']]; o = min(i['order'] for i in k); a = ch.group_image('neck')[..., 3] >= 128
+    c = np.zeros((ch.h, ch.w, 4), np.float32)
+    for i in ch.items:
+        if i['show'] and not i['shadow'] and i['group'] is None and i['order'] > o:
+            paste(c, i['pm'], i['x'], i['y'])
+    m = cv2.dilate((c[..., 3] > .5).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    for yy in np.nonzero(a.any(1))[0]:
+        x = np.nonzero(a[yy])[0]
+        if m[yy, x[0]] or m[yy, x[-1]]:
+            return float(yy)
+    return None
+
+
+def fit_neck(rig, i, whole):
+    """首があごに付いて行く割合を、立ち絵に一番近くなるように選ぶ"""
+    ch, k = rig.ch, rig.keys['yaw'][i]
+    if whole is None or 'neck' not in k['groups'] or 'face' not in k['groups']:
+        return
+    x, y, w, h = ch.box('neck'); m = .5 * ch.R; c = [int(max(0, x - m)), int(max(0, ch.chin - .2 * ch.R)), int(min(ch.w, x + w + m)), int(min(ch.h, ch.chin + .9 * ch.R))]
+    W = kf.premul(whole)[c[1]:c[3], c[0]:c[2]]; best = None
+    for g in (0., .15, .3, .45, .6):
+        rig.keys['yaw'][i]['groups']['neck']['lat'] = lat = neck_lattice(ch, k['groups'], g)
+        e = np.minimum(np.abs(rig.render(k['angle'], crop=c)[..., :3] - W[..., :3]).max(-1), 60).mean()
+        if best is None or e < best[0] - .02:
+            best = (e, g, lat)
+    k['groups']['neck']['lat'] = best[2]; k['groups']['neck']['gain'] = best[1]
 
 
 def mirror_key(ch, key):
@@ -487,6 +531,257 @@ def bake(ch, key, parts):
     return out
 
 
+def borrow(rig, i, whole, only_seam=False):
+    """端の向きの絵を、立ち絵(1枚)から補う。正面の絵を曲げただけでは足りない所だけを直した「向き別の絵」を部品ごとに作る。
+
+    1. 髪どうしの境目: 前髪の太い輪郭が後ろ髪の上に弧で残るので、立ち絵の髪の筋で塗りつなぐ(後ろ髪は見える所全部、前髪・横髪は境目の近くだけ)
+    2. すき間: 立ち絵では絵があるのに透ける所を、色と場所が一番近い部品の続きとして足す
+    3. 出過ぎ: 立ち絵では隠れている所(奥の耳など)を、その奥に絵があって、その方が立ち絵に近い時だけ消す
+    どれも色と位置だけで決め、合わない所は正面の絵のまま残す。0度の見た目と、途中の動きの測り方は変えない。"""
+    ch, key = rig.ch, rig.keys['yaw'][i]; R = ch.R; y = key['angle']; hairy = lambda g: bool(g) and g.startswith('hair_')
+    b = np.array([ch.box(g) for g in ch.groups if g != 'neck']); X0, Y0 = np.maximum(b[:, :2].min(0) - .5 * R, 0).astype(int)
+    X1, Y1 = np.minimum((b[:, :2] + b[:, 2:]).max(0) + .5 * R, [ch.w, ch.h]).astype(int); H, Wd = Y1 - Y0, X1 - X0
+    lay = {}; order = []                                             # 部品ごとの、端の向きでの絵
+    for it, q, t, uv, pm, al in rig.layers(y, 0.):
+        c = np.zeros((H, Wd, 4), np.float32); g = it['group'] if it['group'] in ch.groups else None
+        kf.draw_mesh(c, q - [X0, Y0], t, uv, pm, al)
+        if it['name'] in lay:
+            kf.over(lay[it['name']][1], c); continue
+        lay[it['name']] = [it, c, g]; order.append(it['name'])
+
+    def stack(skip=None):
+        c = np.zeros((H, Wd, 4), np.float32)
+        for n in order:
+            if n != skip:
+                kf.over(c, lay[n][1])
+        return c
+    comp = stack(); top = np.full((H, Wd), -1)
+    for k, n in enumerate(order):
+        top[lay[n][1][..., 3] > .5] = k
+    grp = np.array([lay[n][2] or '' for n in order] + ['']); tg = grp[top]
+    W = whole[Y0:Y1, X0:X1].copy(); Wa = W[..., 3] >= 230
+    pals = {}                                                        # 色の見本: 髪(まとめて1つ)、ほかはまとまりごと
+    for g in ch.groups:
+        if kind_of(g) not in ('eye', 'brow', 'mouth') and not g.startswith('hair_'):
+            pals[g] = palette([ch.group_image(g)])
+    main = [g for g in ch.groups if kind_of(g) in ('hair_front', 'hair_back')] or [g for g in ch.groups if hairy(g)]      # 横髪には、結ぶ筒やリボンの色が入っていることがある
+    hp = palette([ch.group_image(g) for g in main]) if main else np.full((1, 3), 999., np.float32)
+    dh = near_palette(hp, W); do = {g: near_palette(p, W) for g, p in pals.items()}; other = np.min(list(do.values()), 0) if do else np.full((H, Wd), 60.)
+    hair = Wa & (dh < 12.) & (dh <= other + 3.); core = cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    hair &= cv2.dilate(core, np.ones((7, 7), np.uint8)) > 0
+    hair = cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0; hair &= Wa & (dh < 16.)
+    ishair = np.isin(tg, [g for g in ch.groups if hairy(g)]); both = ishair & hair
+    if both.sum() > 200:                                             # 髪の色を、正面の絵の髪にそろえる
+        L = cv2.cvtColor(W[..., :3], cv2.COLOR_BGR2LAB).astype(np.float32); C = cv2.cvtColor(to_straight(comp)[..., :3], cv2.COLOR_BGR2LAB).astype(np.float32)
+        Lh = np.clip(L + (C[both].mean(0) - L[both].mean(0)), 0, 255).astype(np.uint8); Wh = cv2.cvtColor(Lh, cv2.COLOR_LAB2BGR).astype(np.float32)
+    else:
+        Wh = W[..., :3].astype(np.float32)
+    dist = lambda m: cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
+    ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
+    new = {n: lay[n][1].copy() for n in order if lay[n][2]}; touched = dict.fromkeys(new, 0)
+    # 1. 髪どうしの境目
+    back = np.isin(tg, [g for g in ch.groups if kind_of(g) == 'hair_back']); fore = ishair & ~back; k3 = np.ones((3, 3), np.uint8)
+    seam = (cv2.dilate(back.astype(np.uint8), k3) > 0) & (cv2.dilate(fore.astype(np.uint8), k3) > 0) & both
+    if seam.sum() > .3 * R:
+        w0 = ss((dist(both) - 1.) / 3.); near = 1 - ss((dist(~seam) - .10 * R) / (.28 * R))
+        for n in new:
+            g = lay[n][2]
+            if not hairy(g):
+                continue
+            mine = cv2.dilate((tg == g).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0      # 境目の下に少し潜る所まで同じ絵にして、輪郭が残らないように
+            w = w0 * (1. if kind_of(g) == 'hair_back' else near) * mine; a = new[n][..., 3]
+            touched[n] += int(((w > .1) & (a > .5)).sum()); new[n][..., :3] = new[n][..., :3] * (1 - w[..., None]) + Wh * (a * w)[..., None]
+    # 1b. 正面では髪に隠れていた頭の肌(額の生え際より上)が、髪のずれで見える所: 髪の色で塗る
+    if 'face' in ch.groups and any(map(hairy, ch.groups)):
+        eyes = [ch.center(g) for g in ('eye_L', 'eye_R') if g in ch.groups]; line = (np.mean([e[1] for e in eyes]) if eyes else ch.chin - 1.1 * R) - 1.15 * R
+        ys, xs = np.nonzero(tg == 'face'); p = inverse(rig, 'face', np.stack([xs + X0 + .5, ys + Y0 + .5], 1), y); hid = kf.grab((ch.visible('face') == 0).astype(np.float32), p) > .5
+        k = hid & (p[:, 1] < line); m = np.zeros((H, Wd), np.uint8); m[ys[k], xs[k]] = 1; m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); see = cv2.erode(ishair.astype(np.uint8), np.ones((7, 7), np.uint8))
+        if m.sum() >= 30 and see.sum() > 200:
+            C = to_straight(comp); col = cv2.GaussianBlur(kf._bleed(C[..., :3].astype(np.float32), see * 255), (0, 0), 2.); col = np.where((hair & (m > 0))[..., None], Wh, col)
+            w = np.clip(cv2.GaussianBlur(cv2.dilate(m, np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.), 0, 1)[..., None]
+            for n in [n for n in new if lay[n][2] == 'face']:
+                new[n][..., :3] = new[n][..., :3] * (1 - w) + col * w * new[n][..., 3:]; touched[n] += int(m.sum())
+    el = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); thick = max(2, int(round(.035 * R)))
+    # 2. すき間
+    gap = Wa & (comp[..., 3] < .5); shut = cv2.morphologyEx((comp[..., 3] >= .5).astype(np.uint8), cv2.MORPH_CLOSE, el(int(.12 * R))) > 0
+    gap &= shut | (cv2.dilate(cv2.morphologyEx(gap.astype(np.uint8), cv2.MORPH_OPEN, el(thick)), el(2)) > 0)      # 囲まれた所と、太い所だけ(外の縁の細いずれは直さない)
+    lab = {g: (hair if hairy(g) else (do[g] < 12.) & (do[g] <= dh + 3.)) for g in ch.groups if hairy(g) or (g in do and g not in ('neck', 'face'))}
+    if gap.any() and not only_seam:
+        ds = {g: dist(tg != g) for g in lab if (tg == g).any()}; big = 1e6
+        cost = np.stack([np.where(lab[g], ds[g], ds[g] * 2 + 12.) for g in ds], -1) if ds else np.full((H, Wd, 1), big); who = cost.argmin(-1); gs = list(ds)
+        gap &= (cost.min(-1) < .45 * R) & (dist(~(comp[..., 3] >= .5)) < .4 * R)
+        for k, g in enumerate(gs):
+            m = (gap & (who == k)).astype(np.uint8); nc, lb, st, _ = cv2.connectedComponentsWithStats(m); m[:] = 0
+            touch = cv2.dilate((tg == g).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            for c in range(1, nc):
+                if st[c, 4] >= 6 and touch[lb == c].any():
+                    m[lb == c] = 1
+            m = (cv2.morphologyEx(m, cv2.MORPH_CLOSE, el(2)) * (comp[..., 3] < .98)).astype(np.uint8); m = np.where(shut, m, cv2.morphologyEx(m, cv2.MORPH_OPEN, el(1)))      # 囲まれた細いすき間は残らず埋める
+            if not m.any():
+                continue
+            names = [n for n in new if lay[n][2] == g]; d = [dist(new[n][..., 3] <= .5)[m > 0].mean() if (new[n][..., 3] > .5).any() else big for n in names]; n = names[int(np.argmin(d))]
+            _, ix = cv2.distanceTransformWithLabels((m == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); ys, xs = np.nonzero(m)
+            tb = np.zeros((ix.max() + 1, 3), np.float32); tb[ix[ys, xs]] = (Wh if hairy(g) else W[..., :3].astype(np.float32))[ys, xs]
+            grow = cv2.dilate(m, np.ones((5, 5), np.uint8)) * (comp[..., 3] > .02) | m; al = np.clip(cv2.GaussianBlur(((grow > 0) & Wa).astype(np.float32), (0, 0), 1.) * 2 - .5, 0, 1)
+            e = np.dstack([tb[ix] * al[..., None], al]); kf.over(e, new[n]); new[n] = e; touched[n] += int(m.sum())
+    # 3. 出過ぎ
+    Wp = kf.premul(W) * np.array([1, 1, 1, 255.], np.float32); f4 = lambda c: cv2.GaussianBlur(c * np.array([1, 1, 1, 255.], np.float32), (0, 0), 1.)
+    Wb = cv2.GaussianBlur(Wp.astype(np.float32), (0, 0), 1.); e0 = np.abs(f4(comp) - Wb).max(-1)
+    for n in new:
+        g = lay[n][2]; me = top == order.index(n)
+        if only_seam or kind_of(g) not in ('face', 'hair_back') or me.sum() < 50:
+            continue
+        own = hair if hairy(g) else do[g] < 9.
+        rest = stack(n); m = (me & ~own & (e0 > 45) & (rest[..., 3] > .9) & (np.abs(f4(rest) - Wb).max(-1) < .5 * e0)).astype(np.uint8)      # 背景が見えてしまう所は消さない
+        m = cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_CLOSE, el(2)), cv2.MORPH_OPEN, el(thick)); nc, lb, st, _ = cv2.connectedComponentsWithStats(m)
+        rim = cv2.dilate((~me).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0; keep = np.zeros_like(m)
+        for c in range(1, nc):
+            if st[c, 4] >= max(30, .004 * R * R) and rim[lb == c].any():
+                keep[lb == c] = 1
+        if keep.any():                                               # 途中の向きでも、奥に同じ物が見える所だけ(ほかの物が透けて見えないように)
+            keep &= steady(rig, i, n, g, [X0, Y0, X1, Y1], stack(n)); keep = cv2.morphologyEx(keep, cv2.MORPH_OPEN, el(max(1, thick - 1)))
+        if keep.any():
+            reach = cv2.dilate(keep, el(thick + 1)); keep = np.where((reach > 0) & (~me | (e0 > 30)), 1, keep); touched[n] += int(keep.sum())      # 縁まで
+            sm = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 2.); new[n] *= 1 - np.clip((sm - .35) / .3, 0, 1)[..., None]
+    out = {}
+    for n, c in new.items():
+        if touched[n] < 30:
+            continue
+        im = to_straight(c); im[im[..., 3] < 2] = 0
+        if (im[..., 3] > 0).any():
+            bx, by, bw, bh = kf.alpha_box(im, thr=1); out[n] = dict(x=int(bx + X0), y=int(by + Y0), img=im[by:by + bh, bx:bx + bw], **({} if n in rig.baked.get(('yaw', i), {}) else dict(mix=CFG['mix_same'])))
+    return out
+
+
+def inverse(rig, g, q, y, pitch=0.):
+    """動いた後の位置 q → 正面での位置"""
+    q = np.asarray(q, float); p = q.copy()
+    for _ in range(24 if g else 0):
+        p += (q - rig.move(g, p, y, pitch)) * .9
+    return p
+
+
+def uncovered(rig, y, cov=None, pitch=0., W=None):
+    """この向きで「正面では絵に覆われていたのに、背景が見えている」画素。返り値: 印(H,W)と、足す時に続きを描くまとまり・その正面での位置
+
+    背景が見えている画素ごとに、近くのまとまりを2つ選び、それぞれの動きを逆にたどって正面での位置を出す。どちらも正面では絵の中なら、
+    重なっていた物が離れて開いたすき間。片方でも正面で背景なら、元からの背景(髪の束の間など)。
+    見るのは肩の上(あごの下 0.6R)まで。羽や長い髪の先は、離れて背景が見えてよい。
+    W = 端の向きの立ち絵の濃さ。端で立ち絵も背景の所は、本当に背景が見える所(リボンの羽の間など)なので数えない。"""
+    ch = rig.ch; H, Wd = ch.h, ch.w; cov = covered(ch) if cov is None else cov; m = np.zeros((H, Wd), bool)
+    b = np.array([ch.box(g) for g in ch.groups if g != 'neck']); X0, Y0 = np.maximum(b[:, :2].min(0) - .6 * ch.R, 0).astype(int)
+    X1, Y1 = np.minimum((b[:, :2] + b[:, 2:]).max(0) + .6 * ch.R, [Wd, min(H, ch.chin + .6 * ch.R)]).astype(int); h, w = Y1 - Y0, X1 - X0; O = np.array([X0, Y0]); lab = {}; tot = np.zeros((h, w), np.float32)
+    for it, q, t, uv, pm, al in rig.layers(y, pitch):
+        if al <= 0:
+            continue
+        c = np.zeros((h, w, 4), np.float32); kf.draw_mesh(c, q - O, t, uv, pm, al); tot = 1 - (1 - tot) * (1 - c[..., 3])
+        if al >= .5 and not it['name'].startswith('fill_'):
+            g = it['group'] if it['group'] in ch.groups else ''; lab[g] = np.maximum(lab.get(g, 0), c[..., 3] / al)
+    gs = [g for g in lab if (lab[g] > .5).any()]; far = .5 * ch.R; bg = tot < .5
+    ds = np.stack([cv2.distanceTransform((lab[g] <= .5).astype(np.uint8), cv2.DIST_L2, 5) for g in gs], -1)
+    ii = np.argsort(ds, -1)[..., :2]; cand = bg & (np.take_along_axis(ds, ii, -1)[..., 1] < far); ys, xs = np.nonzero(cand); n = len(ys)
+    here = np.stack([xs + X0 + .5, ys + Y0 + .5], 1).astype(float); P = np.full((n, len(gs), 2), np.nan); two = ii[ys, xs]; near = ds[ys, xs] < .25 * ch.R; ok = np.ones(n, bool)
+
+    def on(p):
+        q = np.floor(np.where(np.isfinite(p), p, -9)).astype(int); z = (q >= 0).all(1) & (q[:, 0] < Wd) & (q[:, 1] < H)
+        return z & cov[np.clip(q[:, 1], 0, H - 1), np.clip(q[:, 0], 0, Wd - 1)]
+    for k, g in enumerate(gs):
+        z = np.nonzero(((two == k).any(1) | (near[:, k] & bool(g) & (kind_of(g) not in ('eye', 'brow', 'mouth')))) & ok)[0]
+        if not len(z):
+            continue
+        p = inverse(rig, g, here[z], y, pitch)
+        P[z, k] = p; ok[z] &= on(p)
+    pp = [P[np.arange(n), two[:, j]] for j in (0, 1)]; ok &= np.isfinite(pp[0]).all(1) & np.isfinite(pp[1]).all(1)
+    can = np.array([bool(g) and kind_of(g) not in ('eye', 'brow', 'mouth', 'face') for g in gs]); hr = np.array([g.startswith('hair_') for g in gs]); first = np.where(hr[two].any(1) & (W is not None), hr[two[:, 0]], can[two[:, 0]] | ~can[two[:, 1]])      # 髪・飾りの続きにする(肌の続きにはしない)
+    who = np.where(first, two[:, 0], two[:, 1]); pos = np.where(first[:, None], pp[0], pp[1])
+    if W is not None and y:
+        W = cv2.erode(W, np.ones((3, 3), np.uint8)); ky = rig.pick('yaw', y)[0]
+        for k, g in enumerate(gs):
+            z = np.nonzero(ok & (who == k))[0]
+            if len(z):
+                ok[z] &= kf.grab(W, rig.move(g, pos[z].astype(float), rig.keys['yaw'][ky]['angle'], 0.) if g else pos[z]) > .5
+    m[ys[ok] + Y0, xs[ok] + X0] = True
+    return m, (np.array(gs, object)[who[ok]], pos[ok], ys[ok] + Y0, xs[ok] + X0)
+
+
+def covered(ch):
+    """正面で絵に覆われている所(縁の半透明は除く)"""
+    c = np.zeros((ch.h, ch.w, 4), np.float32)
+    for i in ch.items:
+        if i['show']:
+            paste(c, i['pm'], i['x'], i['y'])
+    return c[..., 3] > .995
+
+
+def fill(rig, i, whole, steps=10):
+    """重なっていた物(帽子と頭・リボンと頭・髪と首など)が離れて開くすき間を、一番奥に敷く「続きの絵」で埋める。
+
+    正面で隠れている所にだけ描き、全部の部品の奥に置くので、0度の見た目は変わらない。色は、立ち絵にあればそこから、無ければその部品の内側の色。"""
+    ch, key = rig.ch, rig.keys['yaw'][i]; cov = covered(ch); need = {}; rig.fills[i] = []; W = None if whole is None else kf.premul(whole)
+    at = [key['angle'] * t for t in np.linspace(1. / steps, 1., steps)]; gap = [uncovered(rig, a, cov, W=None if W is None else W[..., 3])[1] for a in at]; bgs = [rig.render(a)[..., 3] < .5 for a in at]
+    for r in range(3):                                               # 埋めた後にもう一度測り、残りを足す
+        got = 0
+        for a, (gs, pos, ys, xs) in zip(at, gap):
+            al = np.zeros((ch.h, ch.w), np.float32)
+            for f in rig.fills[i]:
+                c = np.zeros((ch.h, ch.w, 4), np.float32); v, t = rig.mesh(f); kf.draw_mesh(c, rig.move(f['group'], v, a, 0.), t, v - np.array([f['x'], f['y']]), f['pm']); al = np.maximum(al, c[..., 3])
+            left = al[ys, xs] < .9
+            for g in set(gs[left]):
+                if not g or kind_of(g) in ('eye', 'brow', 'mouth'):
+                    continue
+                q = pos[left & (gs == g)].astype(int); need.setdefault(g, np.zeros((ch.h, ch.w), np.uint8))[np.clip(q[:, 1], 0, ch.h - 1), np.clip(q[:, 0], 0, ch.w - 1)] = 1; got += len(q)
+        if not got:
+            break
+        rig.fills[i] = [f for f in (_fill_image(rig, i, g, m, cov, W) for g, m in sorted(need.items())) if f]
+    drop = 0                                                         # すき間の外へはみ出して見える方が多いかたまりは、敷かない(離れた所に色の点が浮かないように)
+    for g, m in (need.items() if W is None else ()):
+        n, lb = cv2.connectedComponents(cv2.dilate(m, np.ones((7, 7), np.uint8))); good, bad = np.zeros(n), np.zeros(n); y, x = np.nonzero(cv2.dilate(m, np.ones((5, 5), np.uint8)) * cov); p = np.stack([x + .5, y + .5], 1)
+        for a, bg, (gs, pos, ys, xs) in zip(at, bgs, gap):
+            q = rig.move(g, p, a, 0.); gm = np.zeros((ch.h, ch.w), np.uint8); gm[ys, xs] = 1; k = kf.grab(bg.astype(np.float32), q) > .5; z = kf.grab(cv2.dilate(gm, np.ones((5, 5), np.uint8)).astype(np.float32), q) > .5
+            good += np.bincount(lb[y[k & z], x[k & z]], minlength=n); bad += np.bincount(lb[y[k & ~z], x[k & ~z]], minlength=n)
+        off = np.nonzero(bad > 3 * good)[0]; m[np.isin(lb, off[off > 0])] = 0; drop += len(off)
+    if drop and W is None:
+        rig.fills[i] = [f for f in (_fill_image(rig, i, g, m, cov, W) for g, m in sorted(need.items()) if m.any()) if f]
+    return rig.fills[i]
+
+
+def open_gaps(rig, i, steps=10):
+    """端まで steps 段の、開いたすき間の画素数(uncovered の数え方)"""
+    cov = covered(rig.ch); w = rig.whole.get(i); w = None if w is None else w[..., 3].astype(np.float32) / 255
+    return [int(uncovered(rig, rig.keys['yaw'][i]['angle'] * t, cov, W=w)[0].sum()) for t in np.linspace(1. / steps, 1., steps)]
+
+
+def _fill_image(rig, i, g, m, cov, W):
+    ch, key = rig.ch, rig.keys['yaw'][i]; r = max(2, int(round(.05 * ch.R)))
+    m = cv2.morphologyEx(cv2.dilate(m, np.ones((3, 3), np.uint8)), cv2.MORPH_CLOSE, np.ones((2 * r + 1, 2 * r + 1), np.uint8)) * cov
+    if m.sum() < 4:
+        return None
+    im = ch.group_image(g); inner = cv2.erode((im[..., 3] >= 230).astype(np.uint8), np.ones((7, 7), np.uint8))      # 輪郭の線の色ではなく、内側の色を広げる
+    inner = inner if inner.sum() > 50 else (im[..., 3] >= 200).astype(np.uint8); src = im.copy(); src[..., 3] = inner * 255; col = cv2.GaussianBlur(kf._bleed(src[..., :3].astype(np.float32), src[..., 3]), (0, 0), 3.)
+    if W is not None:                                                # 端の向きの立ち絵で、ここに見えている色
+        v, t = kf.grid_mesh(_pad(ch.box(g), 1.2, ch), CFG['mesh_step']); y, x = np.nonzero(m); p = np.stack([x + .5, y + .5], 1); q = rig.move(g, p, key['angle'], 0.)
+        a = rig.render(key['angle'])[..., 3]; s = kf.grab(W, q); e = kf.grab(a, q)
+        k = (s[:, 3] > .95) & (e < .9); c2 = col.copy(); c2[y[k], x[k]] = s[k, :3]; w = np.zeros(m.shape, np.float32); w[y[k], x[k]] = 1.; w = cv2.erode(w, np.ones((2, 2), np.uint8)); w = cv2.GaussianBlur(w, (0, 0), .8)[..., None]; col = col * (1 - w) + c2 * w
+    x, y, w, h = cv2.boundingRect(m); al = np.clip(cv2.GaussianBlur(m.astype(np.float32), (0, 0), .6) * 2, 0, 1) * cov
+    img = np.dstack([np.clip(col, 0, 255), al * 255])[y:y + h, x:x + w].astype(np.uint8)
+    return dict(name='fill_' + g, group=g, x=float(x), y=float(y), order=min(k['order'] for k in ch.items) - 10, n=-1, img=img, pm=kf.premul(img), show=True, shadow=False)
+
+
+def steady(rig, i, name, g, roi, back, ts=(.6, .72, .86)):
+    """端の向きの画素ごとに、途中の向きでも、部品 name の奥に見える色が変わらない所(0/1)"""
+    ch, key = rig.ch, rig.keys['yaw'][i]; X0, Y0, X1, Y1 = roi; H, Wd = Y1 - Y0, X1 - X0; y = key['angle']; ok = np.ones((H, Wd), np.uint8)
+    v, t = kf.grid_mesh(_pad(ch.box(g), .6, ch), CFG['mesh_step']); U = kf.raster(rig.move(g, v, y, 0.) - [X0, Y0], t, v, Wd, H); on = np.isfinite(U[..., 0]); p = U[on]
+    B = cv2.GaussianBlur(back[..., :3], (0, 0), 1.5)[on]
+    for r in ts:
+        c = np.zeros((H, Wd, 4), np.float32)
+        for it, q, t2, uv, pm, al in rig.layers(y * r, 0.):
+            if it['name'] != name:
+                kf.draw_mesh(c, q - [X0, Y0], t2, uv, pm, al)
+        q = (rig.move(g, p, y * r, 0.) - [X0, Y0])
+        s = kf.grab(cv2.GaussianBlur(c[..., :3], (0, 0), 1.5), q); ok[on] &= (np.abs(s - B).max(-1) < 60).astype(np.uint8)
+    return ok
+
+
 def _pad(b, r, ch):
     x, y, w, h = b; m = r * max(w, h) * .5
     return x - m, y - m, w + 2 * m, h + 2 * m
@@ -498,6 +793,8 @@ class Rig:
 
     def __init__(self, ch, keys, baked=None, orders=None):
         self.ch, self.keys, self.baked, self.orders = ch, keys, baked or {}, orders or {}
+        self.whole = {}                                              # {キーの番号: 端の向きの立ち絵}
+        self.fills = {}                                              # {キーの番号: [一番奥に敷く続きの絵]}
         self.cache = {}
 
     def pick(self, ax, angle):
@@ -528,11 +825,13 @@ class Rig:
         return p + d
 
     def mesh(self, it):
-        if it['name'] not in self.cache:
+        nm = it['name'] if it['name'][:5] != 'fill_' else id(it)
+        if nm not in self.cache:
             h, w = it['img'].shape[:2]
             v, t = kf.grid_mesh((it['x'], it['y'], w, h), CFG['mesh_step'])
-            self.cache[it['name']] = (v, cull(v, t, it['pm'][..., 3], it['x'], it['y']))
-        return self.cache[it['name']]
+            self.cache[nm] = (v, cull(v, t, it['pm'][..., 3], it['x'], it['y']))
+            self.keep = getattr(self, 'keep', []) + [it]             # id を使い回されないように
+        return self.cache[nm]
 
     def mesh_b(self, it, b, key):
         k = ('b', it['name'], id(b))
@@ -546,7 +845,7 @@ class Rig:
         """描く順に (部品, 頂点, 三角形, 絵の中の位置, 絵, 濃さ)"""
         ky, ay, ty = self.pick('yaw', yaw); out = []
         sw = self.orders.get(ky, {}) if ky is not None else {}
-        its = []
+        its = [(f['order'], -1, f, 1.) for f in self.fills.get(ky, [])] if ay else []
         for i in self.ch.items:                                     # 順が替わる物は、奥に描き始めてから、手前の絵を薄くして消す
             if not i['show']:
                 continue
@@ -563,7 +862,7 @@ class Rig:
             b = self.baked.get(('yaw', ky), {}).get(it['name']) if ky is not None else None
             if b is None:
                 out.append((it, q, t, v - o, it['pm'], fade)); continue
-            m0, m1 = CFG['mix']; s = np.clip((ty - m0) / (m1 - m0), 0, 1); s = float(s * s * (3 - 2 * s)); f = float(1 - np.clip((ty - m1) / CFG['fade'], 0, 1))
+            m0, m1 = b.get('mix') or CFG['mix']; s = np.clip((ty - m0) / (m1 - m0), 0, 1); s = float(s * s * (3 - 2 * s)); f = float(1 - np.clip((ty - m1) / CFG['fade'], 0, 1))
             if f > 0:
                 out.append((it, q, t, v - o, it['pm'], fade * (f if s >= 1 else 1.)))
             if s > 0:
@@ -658,6 +957,9 @@ def holes(rig, yaw, pitch=0.):
 def export(rig, out):
     """rig/generated/ へ書く。<まとまり>.<キー>.mesh.json と、Unity が読む faceturn.json、分けた絵"""
     out = Path(out); out.mkdir(parents=True, exist_ok=True); ch = rig.ch
+    for p in out.glob('*.png'):                                      # 前に作った向き別の絵は作り直す
+        if re.search(r'\.(yaw|pitch)[+-]\d+$', p.stem):
+            p.unlink()
     doc = dict(schema=SCHEMA, canvas=[ch.w, ch.h], axisX=round(ch.ax, 3), axisY=round(ch.ay, 3), radius=round(float(ch.R), 3),
                mix=list(CFG['mix']), fade=CFG['fade'], orderFade=CFG['order_fade'], keys=[], parts=[dict(name=i['name'], group=i['group'], order=i['order'], x=i['x'], y=i['y'], w=i['img'].shape[1], h=i['img'].shape[0])
                                                                             for i in ch.items if i['group'] in ch.groups])
@@ -672,10 +974,28 @@ def export(rig, out):
                 (out / f'{g}.{name}.mesh.json').write_text(json.dumps(dict(schema=SCHEMA, key=name, at=round(k['angle'], 2), axis=ax, **d), ensure_ascii=False), 'utf-8')
             imgs = []
             for p, b in rig.baked.get((ax, n), {}).items():
-                kf.imwrite(out / f'{p}.{name}.png', b['img']); imgs.append(dict(name=p, png=f'{p}.{name}', x=b['x'], y=b['y'], w=b['img'].shape[1], h=b['img'].shape[0]))
-            doc['keys'].append(dict(name=name, axis=ax, at=round(k['angle'], 3), mirrored=k.get('mirrored', False), groups=gs, images=imgs, orders=[dict(name=g, **o) for g, o in rig.orders.get(n, {}).items()] if ax == 'yaw' else []))
+                kf.imwrite(out / f'{p}.{name}.png', b['img']); imgs.append(dict(name=p, png=f'{p}.{name}', x=b['x'], y=b['y'], w=b['img'].shape[1], h=b['img'].shape[0], **(dict(mixFrom=b['mix'][0], mixTo=b['mix'][1]) if b.get('mix') else {})))
+            fl = []
+            for f in rig.fills.get(n, []) if ax == 'yaw' else []:
+                kf.imwrite(out / f'{f["name"]}.{name}.png', f['img']); fl.append(dict(name=f['name'], group=f['group'], png=f'{f["name"]}.{name}', order=f['order'], x=f['x'], y=f['y'], w=f['img'].shape[1], h=f['img'].shape[0]))
+            doc['keys'].append(dict(name=name, axis=ax, at=round(k['angle'], 3), mirrored=k.get('mirrored', False), groups=gs, images=imgs, fills=fl, orders=[dict(name=g, **o) for g, o in rig.orders.get(n, {}).items()] if ax == 'yaw' else []))
     (out / 'faceturn.json').write_text(json.dumps(doc, ensure_ascii=False), 'utf-8')
     return doc
+
+
+def symmetric(ch):
+    """頭の絵が左右でどれだけ同じか(0〜1)。片側だけの飾りがあるキャラでは、左右を入れ替えた立ち絵を、飾りの直しには使わない"""
+    c = Rig(ch, {}).render(0.); b = np.array([ch.box(g) for g in ch.groups if g != 'neck']); y0, y1 = int(max(0, b[:, 1].min())), int(ch.chin); r = int(min(ch.ax, ch.w - ch.ax, 2.5 * ch.R)); x = int(round(ch.ax))
+    a = cv2.GaussianBlur(c[y0:y1, x - r:x + r] * np.array([1, 1, 1, 255.], np.float32), (0, 0), 3.); k = np.maximum(a[..., 3], a[:, ::-1, 3]) > 128
+    return float((np.abs(a - a[:, ::-1]).max(-1) < 60)[k].mean())
+
+
+def fix(rig, i, whole, log=print):
+    """borrow の結果を、向き別の絵として加える"""
+    odd = rig.keys['yaw'][i].get('mirrored') and symmetric(rig.ch) < .8; rig.whole[i] = None if odd else whole
+    if CFG['borrow']:
+        b = borrow(rig, i, whole, odd); rig.baked[('yaw', i)] = {**rig.baked.get(('yaw', i), {}), **b}; rig.cache.clear(); f = fill(rig, i, rig.whole[i])
+        log(f'  {rig.keys["yaw"][i]["angle"]:+.1f}度: 立ち絵から補った部品 {" ".join(sorted(b)) or "なし"}  奥に敷く絵 {" ".join(z["name"] for z in f) or "なし"}')
 
 
 def make(ch, src, log=print, mirror=True):
@@ -693,10 +1013,18 @@ def make(ch, src, log=print, mirror=True):
             rig.baked[(ax, i)] = bake(ch, keys[ax][i], p) if ax == 'yaw' else {}
             if ax == 'yaw':
                 rig.orders[i] = find_orders(rig, w, i)
+                if w is not None:
+                    fit_neck(rig, i, w); fix(rig, i, w, log)
     if mirror and len(keys['yaw']) == 1:
         k = mirror_key(ch, keys['yaw'][0]); k['mirrored'] = True; keys['yaw'].append(k)
         rig.orders[1] = {swap_side(g): v for g, v in rig.orders[0].items() if swap_side(g) in {i['name'] for i in ch.items}}
         log(f'  反対向き {k["angle"]:+.1f}度: 絵が無いので、左右を入れ替えた動きを使う')
+        w = inp['yaw'][0][0]
+        if 'neck' in k['groups']:
+            k['groups']['neck']['lat'] = neck_lattice(ch, k['groups'], keys['yaw'][0]['groups']['neck'].get('gain', .55))
+        if w is not None:                                            # 立ち絵も左右を入れ替えて、同じ直しをする
+            x = 2 * ch.ax - np.arange(ch.w, dtype=np.float32) - 1; mx, my = np.meshgrid(x.astype(np.float32), np.arange(ch.h, dtype=np.float32))
+            fix(rig, 1, cv2.remap(w, mx, my, cv2.INTER_LINEAR, borderValue=(0, 0, 0, 0)), log)
     return rig
 
 
@@ -707,7 +1035,7 @@ def install(ch, gen, unity):
         raise SystemExit(f'先に ld.py install で {ch.dir.name} を入れてください: {dst}')
     (dst / 'Layout/ld_faceturn.json').write_text((Path(gen) / 'faceturn.json').read_text('utf-8'), 'utf-8')
     for k in json.loads((Path(gen) / 'faceturn.json').read_text('utf-8'))['keys']:
-        for i in k['images']:
+        for i in k['images'] + k.get('fills', []):
             (dst / 'Parts' / (i['png'] + '.png')).write_bytes((Path(gen) / (i['png'] + '.png')).read_bytes())
 
 

@@ -14,7 +14,7 @@ namespace OpenekoLD
     public sealed class LDFaceTurn : MonoBehaviour
     {
         [System.Serializable] class Part { public string name = null, group = null; public int order = 0; public float x = 0, y = 0, w = 0, h = 0; }
-        [System.Serializable] public class Key { public string name, axis; public float at; public bool mirrored; public LDKeyformGrid[] groups; public LDKeyformImage[] images; public LDKeyformOrder[] orders; }
+        [System.Serializable] public class Key { public string name, axis; public float at; public bool mirrored; public LDKeyformGrid[] groups; public LDKeyformImage[] images; public LDKeyformImage[] fills; public LDKeyformOrder[] orders; }
         [System.Serializable] class Doc { public int schema = 0; public float[] canvas = null; public float axisX = 0, axisY = 0, radius = 0; public float[] mix = null; public float fade = .2f, orderFade = .12f; public Key[] keys = null; public Part[] parts = null; }
 
         [Header("向き(度)")]
@@ -42,6 +42,8 @@ namespace OpenekoLD
         [LDLabel("替わり始め", 0f, 1f)] public float mixFrom = .4f;
         [LDLabel("替わり終わり", 0f, 1f)] public float mixTo = .6f;
         [LDLabel("その後、正面の絵を消す幅", .01f, .5f)] public float mixFade = .2f;
+        [Tooltip("帽子と頭、リボンと頭のように重なっていた物が離れて、背景が見えるのを防ぎます。正面では見えません。")]
+        [LDLabel("離れて開くすき間を、奥の絵で埋める")] public bool useFills = true;
         [LDLabel("描く順を替える時の、溶かす幅", .01f, .5f)] public float orderFade = .12f;
 
         [Header("データ(メニュー LD > 17 で自動設定)")]
@@ -56,7 +58,7 @@ namespace OpenekoLD
         Doc doc; readonly List<Item> items = new List<Item>(); readonly Dictionary<string, LDKeyformPose> poses = new Dictionary<string, LDKeyformPose>();
         readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>(); readonly Dictionary<string, Item> byName = new Dictionary<string, Item>();
        
-        Material plain; float curX, curY, velX, velY, keyX; bool turned; OpenekoGaze gaze;
+        readonly List<LDKeyformFill> fills = new List<LDKeyformFill>(); Material plain; float curX, curY, velX, velY, keyX; bool turned; OpenekoGaze gaze;
 
         /// <summary>いま実際に向いている角度(度)</summary>
         public Vector2 Current { get { return new Vector2(curX, curY); } }
@@ -90,6 +92,12 @@ namespace OpenekoLD
             foreach (var it in items) if (it.receiver != null) { Item q; it.receiverGroup = byName.TryGetValue(it.receiver.name, out q) ? q.group : null; }
             foreach (var it in items) if (!poses.ContainsKey(it.group)) poses[it.group] = new LDKeyformPose { axisX = doc.axisX, axisY = doc.axisY, neck = it.group == "neck" };
             gaze = FindObjectOfType<OpenekoGaze>(); var spr = Shader.Find("Sprites/Default"); if (spr != null) plain = new Material(spr) { hideFlags = HideFlags.DontSave };
+            foreach (var k in doc.keys) if (k.fills != null) foreach (var q in k.fills)
+            {
+                Sprite sp; LDKeyformPose ps; if (!sprites.TryGetValue(q.png, out sp) || !poses.TryGetValue(q.group, out ps)) continue;
+                Item host = null; foreach (var it in items) if (it.group == q.group && it.receiver == null && it.tr.GetComponent<SpriteRenderer>() != null) { host = it; break; }
+                if (host != null) fills.Add(new LDKeyformFill(k, q, sp, ps, host.frame, host.fx, host.fy, host.tr.GetComponent<SpriteRenderer>(), host.order));
+            }
         }
 
         // 動きを測る枠: 頭と一緒に動く物は HeadPivot、首は NeckPivot
@@ -125,8 +133,8 @@ namespace OpenekoLD
             Apply(curX, curY);
         }
 
-        void OnDisable() { foreach (var it in items) foreach (var m in it.meshes) m.Rest(); turned = false; }
-        void OnDestroy() { foreach (var it in items) foreach (var m in it.meshes) m.Release(); if (plain != null) Destroy(plain); }
+        void OnDisable() { foreach (var it in items) foreach (var m in it.meshes) m.Rest(); foreach (var q in fills) q.Hide(); turned = false; }
+        void OnDestroy() { foreach (var it in items) foreach (var m in it.meshes) m.Release(); foreach (var q in fills) q.Release(); if (plain != null) Destroy(plain); }
 
         /// <summary>使うキー(同じ側で一番遠い角度の物)</summary>
         Key Pick(string axis, float angle, float limit)
@@ -140,19 +148,20 @@ namespace OpenekoLD
         public void Apply(float x, float y)
         {
             Key kx = Pick("yaw", x, limitX), ky = Pick("pitch", y, limitY);
-            if (kx == null && ky == null) { if (turned) foreach (var it in items) foreach (var m in it.meshes) m.Rest(); turned = false; return; }
+            if (kx == null && ky == null) { if (turned) foreach (var it in items) foreach (var m in it.meshes) m.Rest(); foreach (var q in fills) q.Hide(); turned = false; return; }
             turned = true;
             float wx = 0, cx = 0, wy = 0, cy = 0, tx = 0;
             if (kx != null) { float l = Mathf.Abs(kx.at); x = Mathf.Clamp(x, -l, l); LDKeyformMath.TurnWeights(x, kx.at, out wx, out cx); tx = Mathf.Abs(x) / l; }
             if (ky != null) { float l = Mathf.Abs(ky.at); y = Mathf.Clamp(y, -l, l); LDKeyformMath.TurnWeights(y, ky.at, out wy, out cy); }
             foreach (var kv in poses) { var p = kv.Value; p.yaw = Find(kx, kv.Key); p.pitch = Find(ky, kv.Key); p.wx = wx; p.cx = cx; p.wy = wy; p.cy = cy; }
+            foreach (var q in fills) if (useFills && q.key == kx) q.Draw(pixelsPerUnit, Mathf.Max(3, step), plain); else q.Hide();
             foreach (var it in items)
             {
                 Collect(it);
                 var pose = poses[it.group]; LDKeyformPose rp = null; if (it.receiverGroup != null) poses.TryGetValue(it.receiverGroup, out rp);
                 LDKeyformImage im = null; Sprite sp = null;
                 if (useImages && kx != null && kx.images != null) foreach (var q in kx.images) if (q.name == it.name) { im = q; sprites.TryGetValue(q.png, out sp); break; }
-                float s = 0f, f = 1f; if (sp != null) LDKeyformMath.Mix(tx, mixFrom, mixTo, mixFade, out s, out f);
+                float s = 0f, f = 1f; if (sp != null) LDKeyformMath.Mix(tx, im.mixTo > 0f ? im.mixFrom : mixFrom, im.mixTo > 0f ? im.mixTo : mixTo, mixFade, out s, out f);
                 var g = pose.yaw; LDKeyformOrder od = null;
                 if (kx != null && kx.orders != null && it.receiver == null) foreach (var q in kx.orders) if (q.name == it.name) { od = q; break; }
                 foreach (var m in it.meshes)
