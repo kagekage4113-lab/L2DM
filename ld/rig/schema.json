@@ -1,0 +1,51 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "LD rig.json (schema 1)",
+ "description": "骨・パラメータ・部品と骨の結び付き・素材の一覧。座標は元絵の画素(左上が原点、y は下向き)、角度は度。",
+ "type": "object",
+ "required": ["schema", "name", "left", "image", "measured", "bones", "params", "parts", "missing"],
+ "additionalProperties": false,
+ "$defs": {
+  "pt": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+  "box": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "x, y, 幅, 高さ"},
+  "ranges": {"type": "object", "additionalProperties": {"$ref": "#/$defs/pt"}},
+  "bone": {"enum": ["Hips", "Spine", "Chest", "Neck", "Head", "LeftEye", "RightEye", "LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot"]}
+ },
+ "properties": {
+  "schema": {"const": 1},
+  "name": {"type": "string", "minLength": 1},
+  "left": {"enum": ["character", "screen"], "description": "骨の Left がどちらか。character = キャラ本人の左(VRM と同じ、正面の絵では画面の右)"},
+  "image": {"type": "object", "required": ["w", "h"], "properties": {"w": {"type": "integer"}, "h": {"type": "integer"}}, "additionalProperties": false},
+  "measured": {"type": "object", "required": ["body", "fit", "notes"], "properties": {"body": {"type": ["string", "null"]}, "fit": {"type": ["number", "null"]}, "armLength": {"type": "number"}, "notes": {"type": "array", "items": {"type": "string"}}, "armLayoutDiff": {"$ref": "#/$defs/ranges"}}, "additionalProperties": false},
+  "bones": {"type": "array", "items": {
+   "type": "object", "additionalProperties": false,
+   "required": ["name", "parent", "head", "tail", "width", "estimated", "confidence", "inside", "limits", "human", "params"],
+   "properties": {
+    "name": {"$ref": "#/$defs/bone"}, "parent": {"anyOf": [{"$ref": "#/$defs/bone"}, {"type": "null"}]},
+    "head": {"$ref": "#/$defs/pt"}, "tail": {"$ref": "#/$defs/pt"}, "width": {"type": "number", "exclusiveMinimum": 0},
+    "estimated": {"type": "boolean", "description": "絵から直接測れず、比率で置いた"}, "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "inside": {"type": "boolean", "description": "関節が絵の中にある"}, "how": {"type": "string"},
+    "flip": {"type": "boolean", "description": "任意。正の向きを逆にする(横から見た絵で膝の向きが逆の時など)。fix.json の flip で付ける"},
+    "limits": {"$ref": "#/$defs/ranges", "description": "今の素材で動かしてよい範囲(rot 画面の中、yaw・pitch・flex・lift は向きと奥行き)"},
+    "human": {"$ref": "#/$defs/ranges", "description": "人の範囲"},
+    "params": {"type": "array", "items": {"type": "string"}}}}},
+  "params": {"type": "array", "items": {
+   "type": "object", "additionalProperties": false, "required": ["id", "bone", "kind", "min", "max", "default", "human"],
+   "properties": {"id": {"type": "string"}, "bone": {"$ref": "#/$defs/bone"}, "kind": {"enum": ["inplane", "keyform"]}, "min": {"type": "number"}, "max": {"type": "number"}, "default": {"type": "number"}, "human": {"$ref": "#/$defs/pt"}, "note": {"type": "string"}}}},
+  "parts": {"type": "array", "items": {
+   "type": "object", "additionalProperties": false, "required": ["id", "bone", "bones", "order", "active", "method", "variants"],
+   "properties": {
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"}, "bone": {"$ref": "#/$defs/bone"}, "bones": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/bone"}},
+    "order": {"type": "integer"}, "active": {"type": "boolean"}, "method": {"enum": ["hinge", "keyform", "swap", "static"]},
+    "variants": {"type": "array", "minItems": 1, "items": {
+     "type": "object", "additionalProperties": false, "required": ["key", "image", "at", "box", "anchors", "source", "fit"],
+     "properties": {
+      "key": {"type": "string"}, "image": {"type": "string"}, "at": {"type": "object", "additionalProperties": {"type": "number"}}, "box": {"$ref": "#/$defs/box"}, "flip": {"type": "boolean"},
+      "anchors": {"$ref": "#/$defs/ranges"}, "fit": {"type": ["number", "null"], "description": "基準の絵との一致率。測っていなければ null"},
+      "swap": {"type": "object", "properties": {"name": {"type": "string"}, "when": {"type": "string"}, "from": {"type": "number"}, "fade": {"type": "number"}, "auto": {"type": "boolean", "description": "from を機械が決めた(手で決めたら消す)"}}, "additionalProperties": false},
+      "source": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["build", "unity", "arm_layout", "added"]}, "file": {"type": "string"}, "request": {"type": "string"}, "date": {"type": "string"}}, "additionalProperties": false}}}}}}},
+  "missing": {"type": "array", "items": {
+   "type": "object", "additionalProperties": false, "required": ["id", "title", "why", "now", "share", "priority", "params"],
+   "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "why": {"type": "string"}, "now": {"type": "string"}, "share": {"type": "string"}, "priority": {"enum": ["高", "中", "低"]}, "params": {"type": "array", "items": {"type": "string"}}}}}
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "schema": 1,
+ "name": "Reimu_30deg",
+ "left": "character",
+ "image": {
+  "w": 0,
+  "h": 0
+ },
+ "bones": [],
+ "params": [],
+ "parts": [],
+ "missing": [
+  {
+   "id": "R00",
+   "title": "立ち絵と部品",
+   "why": "まだ絵が無い",
+   "now": "何も動かせない",
+   "share": "キャラごと",
+   "priority": "高",
+   "params": []
+  }
+ ],
+ "measured": {
+  "body": null,
+  "fit": null,
+  "notes": [
+   "立ち絵がまだ無い"
+  ]
+ }
+}

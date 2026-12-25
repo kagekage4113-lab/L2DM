@@ -1,0 +1,33 @@
+// rig.json を LDRigAsset で読んで、全部の値と、絵の選び方の答えを書き出す(rig_compare.py が Python と比べる)
+using System; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Text; using Openeko; using UnityEngine;
+public static class RigRun {
+  static readonly CultureInfo C = CultureInfo.InvariantCulture;
+  static string F(float v) { return v.ToString("R", C); }
+  static string E(string s) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(s ?? "")) + "."; }
+  static string J(string[] a) { return E(string.Join("|", a)); }
+  public static int Main(string[] a) {
+    var o = new StringBuilder(); string[] lines = File.ReadAllLines(a[0]);       // 1行目から: 「rig パス」「pick 部品 名前=値,... hand:名前」「clamp パラメータ 値」
+    LDRigAsset r = null;
+    foreach (var l in lines) {
+      var t = l.Split('\t');
+      if (t[0] == "rig") {
+        r = ScriptableObject.CreateInstance<LDRigAsset>(); r.Read(File.ReadAllText(t[1]));
+        o.AppendLine("rig " + E(r.characterName) + " " + E(r.leftIs) + " " + r.width + " " + r.height + " " + F(r.armLength) + " " + J(r.notes));
+        foreach (var b in r.bones) { o.Append("bone " + E(b.name) + " " + E(b.parent) + " " + F(b.head.x) + " " + F(b.head.y) + " " + F(b.tail.x) + " " + F(b.tail.y) + " " + F(b.width) + " " + (b.estimated ? 1 : 0) + " " + F(b.confidence) + " " + (b.inside ? 1 : 0) + " " + (b.flip ? 1 : 0) + " " + E(b.how) + " " + J(b.parameters));
+          foreach (var g in b.ranges) o.Append(" " + E(g.channel) + " " + F(g.min) + " " + F(g.max) + " " + F(g.humanMin) + " " + F(g.humanMax)); o.AppendLine(); }
+        foreach (var p in r.parameters) o.AppendLine("param " + E(p.id) + " " + E(p.bone) + " " + E(p.kind) + " " + F(p.min) + " " + F(p.max) + " " + F(p.defaultValue) + " " + F(p.humanMin) + " " + F(p.humanMax) + " " + E(p.note));
+        foreach (var p in r.parts) { o.AppendLine("part " + E(p.id) + " " + E(p.bone) + " " + J(p.bones) + " " + p.order + " " + (p.active ? 1 : 0) + " " + E(p.method));
+          foreach (var v in p.variants) { o.Append("variant " + E(v.key) + " " + E(v.image) + " " + F(v.position.x) + " " + F(v.position.y) + " " + F(v.size.x) + " " + F(v.size.y) + " " + (v.flip ? 1 : 0) + " " + E(v.swapName) + " " + E(v.swapWhen) + " " + (v.hasFrom ? 1 : 0) + " " + F(v.from) + " " + F(v.fade) + " " + F(v.fit));
+            foreach (var q in v.at) o.Append(" " + E(q.param) + " " + F(q.value)); foreach (var q in v.anchors) o.Append(" " + E(q.bone) + " " + F(q.point.x) + " " + F(q.point.y)); o.AppendLine(); } }
+        foreach (var m in r.missing) o.AppendLine("missing " + E(m.id) + " " + E(m.title) + " " + E(m.why) + " " + E(m.now) + " " + E(m.share) + " " + E(m.priority) + " " + J(m.parameters));
+      } else if (t[0] == "pick") {
+        var v = new Dictionary<string, float>(); var s = new Dictionary<string, string>();
+        foreach (var kv in t[2].Split(',')) { if (kv == "") continue; int i = kv.IndexOf('='); if (i > 0) v[kv.Substring(0, i)] = float.Parse(kv.Substring(i + 1), C); else { i = kv.IndexOf(':'); s[kv.Substring(0, i)] = kv.Substring(i + 1); } }
+        o.Append("pick"); foreach (var p in LDRigAsset.Pick(r.Part(t[1]), v, s)) o.Append(" " + E(p.variant.key) + " " + F(p.weight)); o.AppendLine();
+      } else if (t[0] == "bad") {
+        string m = "通った"; try { ScriptableObject.CreateInstance<LDRigAsset>().Read(File.ReadAllText(t[1])); } catch (FormatException) { m = "止まった"; } o.AppendLine("bad " + E(m));
+      } else o.AppendLine("clamp " + F(r.Clamp(t[1], float.Parse(t[2], C))));
+    }
+    File.WriteAllText(a[1], o.ToString()); return 0;
+  }
+}

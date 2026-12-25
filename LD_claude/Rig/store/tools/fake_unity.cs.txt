@@ -1,0 +1,26 @@
+// 仮の Unity の型(LDRigAsset と LDRigImport が使う物だけ)。本物の Unity で組み立てた確認ではない
+using System;
+namespace UnityEngine {
+  public class Object { public static implicit operator bool(Object o){return !ReferenceEquals(o,null);} public string name; public static void DestroyImmediate(Object o){} }
+  public class ScriptableObject : Object { public static T CreateInstance<T>() where T:ScriptableObject { return Activator.CreateInstance<T>(); } }
+  public class PropertyAttribute : Attribute {}
+  public class Sprite : Object {}
+  public struct Vector2 { public float x,y; public Vector2(float x,float y){this.x=x;this.y=y;} }
+  public static class Mathf { public static float Abs(float a){return Math.Abs(a);} }
+  public static class Debug { public static void Log(object o){} public static void LogError(object o){} }
+  public enum FilterMode { Point, Bilinear, Trilinear } public enum TextureWrapMode { Repeat, Clamp } public enum SpriteMeshType { FullRect, Tight } public enum SpriteAlignment { Center }
+}
+namespace UnityEditor {
+  using UnityEngine;
+  public class MenuItem : Attribute { public MenuItem(string s,bool b,int p){} }
+  public static class EditorUtility { public static bool DisplayDialog(string a,string b,string c){return true;} public static void SetDirty(UnityEngine.Object o){} public static void CopySerialized(UnityEngine.Object a,UnityEngine.Object b){} }
+  public static class Selection { public static UnityEngine.Object[] objects; public static UnityEngine.Object activeObject { get; set; } }
+  public static class AssetDatabase { public static void Refresh(){} public static void SaveAssets(){} public static void StartAssetEditing(){} public static void StopAssetEditing(){} public static string GetAssetPath(UnityEngine.Object o){return "";} public static bool IsValidFolder(string s){return true;}
+    public static T LoadAssetAtPath<T>(string p) where T:UnityEngine.Object {return default(T);} public static void CreateAsset(UnityEngine.Object o,string p){} }
+  public class AssetImporter : UnityEngine.Object { public static AssetImporter GetAtPath(string p){return null;} public void SaveAndReimport(){} }
+  public enum TextureImporterType { Default, Sprite } public enum SpriteImportMode { None, Single } public enum TextureImporterCompression { Uncompressed, CompressedHQ } public enum TextureImporterMipFilter { BoxFilter }
+  public class TextureImporterSettings { public SpriteMeshType spriteMeshType { get; set; } public int spriteAlignment { get; set; } }
+  public class TextureImporter : AssetImporter { public bool isReadable { get; set; } public bool alphaIsTransparency { get; set; } public bool mipmapEnabled { get; set; } public TextureImporterType textureType { get; set; } public SpriteImportMode spriteImportMode { get; set; }
+    public float spritePixelsPerUnit { get; set; } public TextureWrapMode wrapMode { get; set; } public FilterMode filterMode { get; set; } public TextureImporterMipFilter mipmapFilter { get; set; } public int maxTextureSize { get; set; } public TextureImporterCompression textureCompression { get; set; }
+    public void ReadTextureSettings(TextureImporterSettings s){} public void SetTextureSettings(TextureImporterSettings s){} }
+}

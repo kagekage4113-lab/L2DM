@@ -1,0 +1,2214 @@
+{
+ "schema": 1,
+ "name": "Remilia",
+ "left": "character",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "measured": {
+  "body": "体の依頼 C1",
+  "fit": 0.999,
+  "armLength": 242.3,
+  "notes": []
+ },
+ "bones": [
+  {
+   "name": "Hips",
+   "parent": null,
+   "head": [431.5, 603.5],
+   "tail": [431.5, 525.9],
+   "width": 150.3,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "腕の長さから推定(股がスカート・服で見えない)",
+   "limits": {},
+   "human": {},
+   "params": []
+  },
+  {
+   "name": "Spine",
+   "parent": "Hips",
+   "head": [431.5, 525.9],
+   "tail": [431.5, 454.6],
+   "width": 205.0,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "比率",
+   "limits": {
+    "rot": [-10, 10],
+    "yaw": [0.0, 0.0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-10, 10],
+    "yaw": [-30, 30],
+    "flex": [0, 30]
+   },
+   "params": [
+    "SpineRot",
+    "ParamBodyAngleX",
+    "SpineFlex"
+   ]
+  },
+  {
+   "name": "Chest",
+   "parent": "Spine",
+   "head": [431.5, 454.6],
+   "tail": [431.5, 356.1],
+   "width": 158.7,
+   "estimated": true,
+   "confidence": 0.48,
+   "inside": true,
+   "how": "腰と首の付け根の間",
+   "limits": {
+    "rot": [-10, 10]
+   },
+   "human": {
+    "rot": [-10, 10]
+   },
+   "params": [
+    "SpineRot"
+   ]
+  },
+  {
+   "name": "Neck",
+   "parent": "Chest",
+   "head": [431.5, 356.1],
+   "tail": [432.5, 320.4],
+   "width": 43.0,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "襟の間",
+   "limits": {
+    "rot": [-15, 15]
+   },
+   "human": {
+    "rot": [-15, 15]
+   },
+   "params": [
+    "NeckRot"
+   ]
+  },
+  {
+   "name": "Head",
+   "parent": "Neck",
+   "head": [432.5, 320.4],
+   "tail": [432.5, 72.2],
+   "width": 178.6,
+   "estimated": false,
+   "confidence": 0.9,
+   "inside": true,
+   "how": "組み立てた顔",
+   "limits": {
+    "rot": [-15, 15],
+    "yaw": [0.0, 0.0],
+    "pitch": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-15, 15],
+    "yaw": [-60, 60],
+    "pitch": [-25, 35]
+   },
+   "params": [
+    "NeckRot",
+    "ParamAngleX",
+    "ParamAngleY"
+   ]
+  },
+  {
+   "name": "LeftEye",
+   "parent": "Head",
+   "head": [464.0, 257.6],
+   "tail": [464.0, 238.8],
+   "width": 30.1,
+   "estimated": false,
+   "confidence": 0.95,
+   "inside": true,
+   "how": "黒目の中心",
+   "limits": {},
+   "human": {},
+   "params": []
+  },
+  {
+   "name": "LeftShoulder",
+   "parent": "Chest",
+   "head": [450.4, 363.6],
+   "tail": [517.2, 379.6],
+   "width": 38.8,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "首と肩の間",
+   "limits": {
+    "rot": [-5, 15]
+   },
+   "human": {
+    "rot": [-5, 15]
+   },
+   "params": [
+    "LeftClavicleRot"
+   ]
+  },
+  {
+   "name": "LeftUpperArm",
+   "parent": "LeftShoulder",
+   "head": [517.2, 379.6],
+   "tail": [540.1, 505.8],
+   "width": 41.7,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "肩の外形の角から",
+   "limits": {
+    "rot": [-40, 100],
+    "lift": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-40, 100],
+    "lift": [0, 180]
+   },
+   "params": [
+    "LeftShoulderAbd",
+    "LeftShoulderLift"
+   ]
+  },
+  {
+   "name": "LeftLowerArm",
+   "parent": "LeftUpperArm",
+   "head": [540.1, 505.8],
+   "tail": [594.5, 606.0],
+   "width": 41.7,
+   "estimated": false,
+   "confidence": 0.66,
+   "inside": true,
+   "how": "腕の芯の折れ目",
+   "limits": {
+    "rot": [-5, 135]
+   },
+   "human": {
+    "rot": [-5, 135]
+   },
+   "params": [
+    "LeftElbowRot"
+   ]
+  },
+  {
+   "name": "LeftHand",
+   "parent": "LeftLowerArm",
+   "head": [594.5, 606.0],
+   "tail": [620.0, 684.0],
+   "width": 23.0,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "一番細い所",
+   "limits": {
+    "rot": [-35, 20]
+   },
+   "human": {
+    "rot": [-35, 20]
+   },
+   "params": [
+    "LeftWristRot"
+   ]
+  },
+  {
+   "name": "LeftUpperLeg",
+   "parent": "Hips",
+   "head": [479.2, 622.9],
+   "tail": [480.2, 833.2],
+   "width": 54.6,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "腕の長さから推定(股がスカート・服で見えない)",
+   "limits": {
+    "rot": [-15, 45],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-15, 45],
+    "flex": [0, 90]
+   },
+   "params": [
+    "LeftHipAbd",
+    "LeftHipFlex"
+   ]
+  },
+  {
+   "name": "LeftLowerLeg",
+   "parent": "LeftUpperLeg",
+   "head": [480.2, 833.2],
+   "tail": [473.7, 1059.1],
+   "width": 54.6,
+   "estimated": true,
+   "confidence": 0.4,
+   "inside": true,
+   "how": "比率",
+   "limits": {
+    "rot": [0, 140],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [0, 140],
+    "flex": [0, 130]
+   },
+   "params": [
+    "LeftKneeRot",
+    "LeftKneeFlex"
+   ]
+  },
+  {
+   "name": "LeftFoot",
+   "parent": "LeftLowerLeg",
+   "head": [473.7, 1059.1],
+   "tail": [468.1, 1127.0],
+   "width": 52.6,
+   "estimated": false,
+   "confidence": 0.6,
+   "inside": true,
+   "how": "靴の底からの比率",
+   "limits": {
+    "rot": [-20, 20],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-20, 20],
+    "flex": [-30, 30]
+   },
+   "params": [
+    "LeftAnkleRot",
+    "LeftAnkleFlex"
+   ]
+  },
+  {
+   "name": "RightEye",
+   "parent": "Head",
+   "head": [398.6, 258.6],
+   "tail": [398.6, 239.8],
+   "width": 30.1,
+   "estimated": false,
+   "confidence": 0.95,
+   "inside": true,
+   "how": "黒目の中心",
+   "limits": {},
+   "human": {},
+   "params": []
+  },
+  {
+   "name": "RightShoulder",
+   "parent": "Chest",
+   "head": [412.4, 364.2],
+   "tail": [344.7, 381.5],
+   "width": 38.8,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "首と肩の間",
+   "limits": {
+    "rot": [-5, 15]
+   },
+   "human": {
+    "rot": [-5, 15]
+   },
+   "params": [
+    "RightClavicleRot"
+   ]
+  },
+  {
+   "name": "RightUpperArm",
+   "parent": "RightShoulder",
+   "head": [344.7, 381.5],
+   "tail": [321.9, 507.7],
+   "width": 42.8,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "肩の外形の角から",
+   "limits": {
+    "rot": [-40, 100],
+    "lift": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-40, 100],
+    "lift": [0, 180]
+   },
+   "params": [
+    "RightShoulderAbd",
+    "RightShoulderLift"
+   ]
+  },
+  {
+   "name": "RightLowerArm",
+   "parent": "RightUpperArm",
+   "head": [321.9, 507.7],
+   "tail": [267.4, 608.0],
+   "width": 42.6,
+   "estimated": false,
+   "confidence": 0.68,
+   "inside": true,
+   "how": "腕の芯の折れ目",
+   "limits": {
+    "rot": [-5, 135]
+   },
+   "human": {
+    "rot": [-5, 135]
+   },
+   "params": [
+    "RightElbowRot"
+   ]
+  },
+  {
+   "name": "RightHand",
+   "parent": "RightLowerArm",
+   "head": [267.4, 608.0],
+   "tail": [242.8, 684.0],
+   "width": 22.0,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "一番細い所",
+   "limits": {
+    "rot": [-35, 20]
+   },
+   "human": {
+    "rot": [-35, 20]
+   },
+   "params": [
+    "RightWristRot"
+   ]
+  },
+  {
+   "name": "RightUpperLeg",
+   "parent": "Hips",
+   "head": [383.8, 622.9],
+   "tail": [382.8, 833.2],
+   "width": 54.6,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "腕の長さから推定(股がスカート・服で見えない)",
+   "limits": {
+    "rot": [-15, 45],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-15, 45],
+    "flex": [0, 90]
+   },
+   "params": [
+    "RightHipAbd",
+    "RightHipFlex"
+   ]
+  },
+  {
+   "name": "RightLowerLeg",
+   "parent": "RightUpperLeg",
+   "head": [382.8, 833.2],
+   "tail": [389.4, 1059.1],
+   "width": 54.6,
+   "estimated": true,
+   "confidence": 0.4,
+   "inside": true,
+   "how": "比率",
+   "limits": {
+    "rot": [0, 140],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [0, 140],
+    "flex": [0, 130]
+   },
+   "params": [
+    "RightKneeRot",
+    "RightKneeFlex"
+   ]
+  },
+  {
+   "name": "RightFoot",
+   "parent": "RightLowerLeg",
+   "head": [389.4, 1059.1],
+   "tail": [394.8, 1127.0],
+   "width": 52.4,
+   "estimated": false,
+   "confidence": 0.6,
+   "inside": true,
+   "how": "靴の底からの比率",
+   "limits": {
+    "rot": [-20, 20],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-20, 20],
+    "flex": [-30, 30]
+   },
+   "params": [
+    "RightAnkleRot",
+    "RightAnkleFlex"
+   ]
+  }
+ ],
+ "params": [
+  {
+   "id": "SpineRot",
+   "bone": "Spine",
+   "kind": "inplane",
+   "min": -20,
+   "max": 20,
+   "default": 0,
+   "human": [-20, 20]
+  },
+  {
+   "id": "ParamBodyAngleX",
+   "bone": "Spine",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-30, 30]
+  },
+  {
+   "id": "SpineFlex",
+   "bone": "Spine",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 30]
+  },
+  {
+   "id": "NeckRot",
+   "bone": "Neck",
+   "kind": "inplane",
+   "min": -30,
+   "max": 30,
+   "default": 0,
+   "human": [-30, 30]
+  },
+  {
+   "id": "ParamAngleX",
+   "bone": "Head",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-60, 60]
+  },
+  {
+   "id": "ParamAngleY",
+   "bone": "Head",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-25, 35]
+  },
+  {
+   "id": "LeftClavicleRot",
+   "bone": "LeftShoulder",
+   "kind": "inplane",
+   "min": -5,
+   "max": 15,
+   "default": 0,
+   "human": [-5, 15],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "LeftShoulderAbd",
+   "bone": "LeftUpperArm",
+   "kind": "inplane",
+   "min": -40,
+   "max": 100,
+   "default": 0,
+   "human": [-40, 100],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "LeftShoulderLift",
+   "bone": "LeftUpperArm",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 180]
+  },
+  {
+   "id": "LeftElbowRot",
+   "bone": "LeftLowerArm",
+   "kind": "inplane",
+   "min": -5,
+   "max": 135,
+   "default": 0,
+   "human": [-5, 135],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "LeftWristRot",
+   "bone": "LeftHand",
+   "kind": "inplane",
+   "min": -35,
+   "max": 20,
+   "default": 0,
+   "human": [-35, 20],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "LeftHipAbd",
+   "bone": "LeftUpperLeg",
+   "kind": "inplane",
+   "min": -15,
+   "max": 45,
+   "default": 0,
+   "human": [-15, 45],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "LeftHipFlex",
+   "bone": "LeftUpperLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 90]
+  },
+  {
+   "id": "LeftKneeRot",
+   "bone": "LeftLowerLeg",
+   "kind": "inplane",
+   "min": 0,
+   "max": 140,
+   "default": 0,
+   "human": [0, 140],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "LeftKneeFlex",
+   "bone": "LeftLowerLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 130]
+  },
+  {
+   "id": "LeftAnkleRot",
+   "bone": "LeftFoot",
+   "kind": "inplane",
+   "min": -20,
+   "max": 20,
+   "default": 0,
+   "human": [-20, 20],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "LeftAnkleFlex",
+   "bone": "LeftFoot",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-30, 30]
+  },
+  {
+   "id": "RightClavicleRot",
+   "bone": "RightShoulder",
+   "kind": "inplane",
+   "min": -5,
+   "max": 15,
+   "default": 0,
+   "human": [-5, 15],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "RightShoulderAbd",
+   "bone": "RightUpperArm",
+   "kind": "inplane",
+   "min": -40,
+   "max": 100,
+   "default": 0,
+   "human": [-40, 100],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "RightShoulderLift",
+   "bone": "RightUpperArm",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 180]
+  },
+  {
+   "id": "RightElbowRot",
+   "bone": "RightLowerArm",
+   "kind": "inplane",
+   "min": -5,
+   "max": 135,
+   "default": 0,
+   "human": [-5, 135],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "RightWristRot",
+   "bone": "RightHand",
+   "kind": "inplane",
+   "min": -35,
+   "max": 20,
+   "default": 0,
+   "human": [-35, 20],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "RightHipAbd",
+   "bone": "RightUpperLeg",
+   "kind": "inplane",
+   "min": -15,
+   "max": 45,
+   "default": 0,
+   "human": [-15, 45],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "RightHipFlex",
+   "bone": "RightUpperLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 90]
+  },
+  {
+   "id": "RightKneeRot",
+   "bone": "RightLowerLeg",
+   "kind": "inplane",
+   "min": 0,
+   "max": 140,
+   "default": 0,
+   "human": [0, 140],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "RightKneeFlex",
+   "bone": "RightLowerLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 130]
+  },
+  {
+   "id": "RightAnkleRot",
+   "bone": "RightFoot",
+   "kind": "inplane",
+   "min": -20,
+   "max": 20,
+   "default": 0,
+   "human": [-20, 20],
+   "note": "絵が体と1枚なので、切り分けてから動かす"
+  },
+  {
+   "id": "RightAnkleFlex",
+   "bone": "RightFoot",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-30, 30]
+  }
+ ],
+ "parts": [
+  {
+   "id": "eye_white_L",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 130,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_white_L/front.png",
+     "at": {},
+     "box": [
+      362.0,
+      233.0,
+      63.0,
+      58.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_white_L.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_iris_L",
+   "bone": "RightEye",
+   "bones": [
+    "RightEye"
+   ],
+   "order": 140,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_iris_L/front.png",
+     "at": {},
+     "box": [
+      362.0,
+      233.0,
+      63.0,
+      58.0
+     ],
+     "anchors": {
+      "RightEye": [398.6, 258.6]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_iris_L.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_lash_L",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 160,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_lash_L/front.png",
+     "at": {},
+     "box": [
+      362.0,
+      233.0,
+      63.0,
+      58.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_lash_L.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_lower_L",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 150,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_lower_L/front.png",
+     "at": {},
+     "box": [
+      362.0,
+      233.0,
+      63.0,
+      58.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_lower_L.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_crease_L",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 150,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_crease_L/front.png",
+     "at": {},
+     "box": [
+      362.0,
+      233.0,
+      63.0,
+      58.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_crease_L.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_white_R",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 130,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_white_R/front.png",
+     "at": {},
+     "box": [
+      438.0,
+      234.0,
+      64.0,
+      56.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_white_R.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_iris_R",
+   "bone": "LeftEye",
+   "bones": [
+    "LeftEye"
+   ],
+   "order": 140,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_iris_R/front.png",
+     "at": {},
+     "box": [
+      438.0,
+      234.0,
+      64.0,
+      56.0
+     ],
+     "anchors": {
+      "LeftEye": [464.0, 257.6]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_iris_R.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_lash_R",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 160,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_lash_R/front.png",
+     "at": {},
+     "box": [
+      438.0,
+      234.0,
+      64.0,
+      56.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_lash_R.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_lower_R",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 150,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_lower_R/front.png",
+     "at": {},
+     "box": [
+      438.0,
+      234.0,
+      64.0,
+      56.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_lower_R.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "eye_crease_R",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 150,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/eye_crease_R/front.png",
+     "at": {},
+     "box": [
+      438.0,
+      234.0,
+      64.0,
+      56.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "eye_crease_R.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "brow_L",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 170,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/brow_L/front.png",
+     "at": {},
+     "box": [
+      382.0,
+      211.0,
+      37.0,
+      39.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "brow_L.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "brow_R",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 170,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/brow_R/front.png",
+     "at": {},
+     "box": [
+      446.0,
+      210.0,
+      40.0,
+      39.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "brow_R.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "mouth",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 140,
+   "active": true,
+   "method": "swap",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/mouth/front.png",
+     "at": {},
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_closed.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=a",
+     "image": "parts/mouth/mouth=a.png",
+     "at": {},
+     "swap": {
+      "name": "a"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_a.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=chevron",
+     "image": "parts/mouth/mouth=chevron.png",
+     "at": {},
+     "swap": {
+      "name": "chevron"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_chevron.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=e",
+     "image": "parts/mouth/mouth=e.png",
+     "at": {},
+     "swap": {
+      "name": "e"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_e.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=flat",
+     "image": "parts/mouth/mouth=flat.png",
+     "at": {},
+     "swap": {
+      "name": "flat"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_flat.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=frown",
+     "image": "parts/mouth/mouth=frown.png",
+     "at": {},
+     "swap": {
+      "name": "frown"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_frown.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=i",
+     "image": "parts/mouth/mouth=i.png",
+     "at": {},
+     "swap": {
+      "name": "i"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_i.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=joy",
+     "image": "parts/mouth/mouth=joy.png",
+     "at": {},
+     "swap": {
+      "name": "joy"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_joy.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=o",
+     "image": "parts/mouth/mouth=o.png",
+     "at": {},
+     "swap": {
+      "name": "o"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_o.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=omega",
+     "image": "parts/mouth/mouth=omega.png",
+     "at": {},
+     "swap": {
+      "name": "omega"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_omega.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=smile",
+     "image": "parts/mouth/mouth=smile.png",
+     "at": {},
+     "swap": {
+      "name": "smile"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_smile.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=smirk",
+     "image": "parts/mouth/mouth=smirk.png",
+     "at": {},
+     "swap": {
+      "name": "smirk"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_smirk.png"
+     },
+     "fit": null
+    },
+    {
+     "key": "mouth=u",
+     "image": "parts/mouth/mouth=u.png",
+     "at": {},
+     "swap": {
+      "name": "u"
+     },
+     "box": [
+      414.0,
+      292.0,
+      35.0,
+      29.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "mouth_u.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "body",
+   "bone": "Spine",
+   "bones": [
+    "Hips",
+    "Spine",
+    "Chest",
+    "LeftUpperArm",
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot",
+    "RightUpperArm",
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot"
+   ],
+   "order": 100,
+   "active": true,
+   "method": "hinge",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/body/front.png",
+     "at": {},
+     "box": [
+      288.0,
+      325.0,
+      288.0,
+      806.0
+     ],
+     "anchors": {
+      "Hips": [431.5, 603.5],
+      "Spine": [431.5, 525.9],
+      "Chest": [431.5, 454.6],
+      "LeftUpperArm": [517.2, 379.6],
+      "LeftUpperLeg": [479.2, 622.9],
+      "LeftLowerLeg": [480.2, 833.2],
+      "LeftFoot": [473.7, 1059.1],
+      "RightUpperArm": [344.7, 381.5],
+      "RightUpperLeg": [383.8, 622.9],
+      "RightLowerLeg": [382.8, 833.2],
+      "RightFoot": [389.4, 1059.1]
+     },
+     "source": {
+      "kind": "build",
+      "file": "body.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "neck",
+   "bone": "Neck",
+   "bones": [
+    "Neck",
+    "Head"
+   ],
+   "order": 90,
+   "active": true,
+   "method": "hinge",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/neck/front.png",
+     "at": {},
+     "box": [
+      402.0,
+      266.0,
+      53.0,
+      183.0
+     ],
+     "anchors": {
+      "Neck": [431.5, 356.1],
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "neck.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "face_base",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 120,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/face_base/front.png",
+     "at": {},
+     "box": [
+      359.0,
+      137.0,
+      147.0,
+      192.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "face_base.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hair_back",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 50,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hair_back/front.png",
+     "at": {},
+     "box": [
+      324.0,
+      193.0,
+      222.0,
+      146.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hair_back.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hat",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 300,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hat/front.png",
+     "at": {},
+     "box": [
+      282.0,
+      99.0,
+      281.0,
+      180.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hat.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "wings",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 60,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/wings/front.png",
+     "at": {},
+     "box": [
+      32.0,
+      274.0,
+      799.0,
+      317.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "wings.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hat_back",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 40,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hat_back/front.png",
+     "at": {},
+     "box": [
+      282.0,
+      99.0,
+      281.0,
+      181.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hat_back.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "collar_back",
+   "bone": "Chest",
+   "bones": [
+    "Chest"
+   ],
+   "order": 70,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/collar_back/front.png",
+     "at": {},
+     "box": [
+      406.0,
+      320.0,
+      52.0,
+      32.0
+     ],
+     "anchors": {
+      "Chest": [431.5, 454.6]
+     },
+     "source": {
+      "kind": "build",
+      "file": "collar_back.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "sway_tie",
+   "bone": "Chest",
+   "bones": [
+    "Chest"
+   ],
+   "order": 110,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/sway_tie/front.png",
+     "at": {},
+     "box": [
+      388.0,
+      361.0,
+      89.0,
+      91.0
+     ],
+     "anchors": {
+      "Chest": [431.5, 454.6]
+     },
+     "source": {
+      "kind": "build",
+      "file": "sway_tie.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "sway_skirt",
+   "bone": "Hips",
+   "bones": [
+    "Hips"
+   ],
+   "order": 110,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/sway_skirt/front.png",
+     "at": {},
+     "box": [
+      188.0,
+      521.0,
+      487.0,
+      361.0
+     ],
+     "anchors": {
+      "Hips": [431.5, 603.5]
+     },
+     "source": {
+      "kind": "build",
+      "file": "sway_skirt.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "body_front",
+   "bone": "Spine",
+   "bones": [
+    "Spine",
+    "LeftLowerArm",
+    "LeftHand",
+    "RightLowerArm",
+    "RightHand"
+   ],
+   "order": 120,
+   "active": true,
+   "method": "hinge",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/body_front/front.png",
+     "at": {},
+     "box": [
+      221.0,
+      522.0,
+      422.0,
+      166.0
+     ],
+     "anchors": {
+      "Spine": [431.5, 525.9],
+      "LeftLowerArm": [540.1, 505.8],
+      "LeftHand": [594.5, 606.0],
+      "RightLowerArm": [321.9, 507.7],
+      "RightHand": [267.4, 608.0]
+     },
+     "source": {
+      "kind": "build",
+      "file": "body_front.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hair_front_base",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 210,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hair_front_base/front.png",
+     "at": {},
+     "box": [
+      327.0,
+      134.0,
+      215.0,
+      128.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hair_front_base.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hair_front_1",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 220,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hair_front_1/front.png",
+     "at": {},
+     "box": [
+      327.0,
+      214.0,
+      70.0,
+      75.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hair_front_1.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hair_front_2",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 220,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hair_front_2/front.png",
+     "at": {},
+     "box": [
+      393.0,
+      214.0,
+      76.0,
+      51.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hair_front_2.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hair_front_3",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 220,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hair_front_3/front.png",
+     "at": {},
+     "box": [
+      465.0,
+      214.0,
+      77.0,
+      75.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hair_front_3.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hair_back_L",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 55,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hair_back_L/front.png",
+     "at": {},
+     "box": [
+      292.0,
+      291.0,
+      182.0,
+      206.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hair_back_L.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "hair_back_R",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 55,
+   "active": true,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/hair_back_R/front.png",
+     "at": {},
+     "box": [
+      468.0,
+      291.0,
+      110.0,
+      192.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "hair_back_R.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "shadow_skirt",
+   "bone": "Hips",
+   "bones": [
+    "Hips"
+   ],
+   "order": 105,
+   "active": false,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/shadow_skirt/front.png",
+     "at": {},
+     "box": [
+      185.0,
+      787.0,
+      494.0,
+      135.0
+     ],
+     "anchors": {
+      "Hips": [431.5, 603.5]
+     },
+     "source": {
+      "kind": "build",
+      "file": "shadow_skirt.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "shadow_chin",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 95,
+   "active": false,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/shadow_chin/front.png",
+     "at": {},
+     "box": [
+      355.0,
+      261.0,
+      155.0,
+      91.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "shadow_chin.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "shadow_hair_front_1",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 125,
+   "active": false,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/shadow_hair_front_1/front.png",
+     "at": {},
+     "box": [
+      324.0,
+      231.0,
+      77.0,
+      69.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "shadow_hair_front_1.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "shadow_hair_front_2",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 125,
+   "active": false,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/shadow_hair_front_2/front.png",
+     "at": {},
+     "box": [
+      389.0,
+      215.0,
+      84.0,
+      60.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "shadow_hair_front_2.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "shadow_hair_front_3",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 125,
+   "active": false,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/shadow_hair_front_3/front.png",
+     "at": {},
+     "box": [
+      461.0,
+      225.0,
+      84.0,
+      75.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "shadow_hair_front_3.png"
+     },
+     "fit": null
+    }
+   ]
+  },
+  {
+   "id": "shadow_hat",
+   "bone": "Head",
+   "bones": [
+    "Head"
+   ],
+   "order": 215,
+   "active": false,
+   "method": "static",
+   "variants": [
+    {
+     "key": "front",
+     "image": "parts/shadow_hat/front.png",
+     "at": {},
+     "box": [
+      278.0,
+      156.0,
+      289.0,
+      131.0
+     ],
+     "anchors": {
+      "Head": [432.5, 320.4]
+     },
+     "source": {
+      "kind": "build",
+      "file": "shadow_hat.png"
+     },
+     "fit": null
+    }
+   ]
+  }
+ ],
+ "missing": [
+  {
+   "id": "V01+V02+V03",
+   "title": "顔・髪・目眉口を左右30度へ向けた絵",
+   "why": "顔を大きく横へ向ける(ParamAngleX)",
+   "now": "今の擬似の横向き(15度まで)で止める",
+   "share": "キャラごと。左右がほぼ同じキャラは片側だけ頼み、反対は反転で足りる",
+   "priority": "高",
+   "params": [
+    "ParamAngleX"
+   ]
+  },
+  {
+   "id": "V04",
+   "title": "顔を上・下へ15度向けた顔の土台と前髪",
+   "why": "見上げる・見下ろす(ParamAngleY)",
+   "now": "今の擬似のうなずきで止める",
+   "share": "キャラごと",
+   "priority": "中",
+   "params": [
+    "ParamAngleY"
+   ]
+  },
+  {
+   "id": "A01",
+   "title": "胴から切り離した腕と、腕の無い胴(手の形 HND01 も)",
+   "why": "腕を上げる・肘を曲げる(方法A)",
+   "now": "腕は体と1枚の絵なので、絵を網目で切り分けないと曲げられない。曲げると、腕の後ろの描かれていない胴が見える",
+   "share": "腕と胴はキャラごと。片腕だけ頼み、反対は反転で足りる。手の形は肌と絵柄が近ければ使い回せる",
+   "priority": "高",
+   "params": [
+    "LeftShoulderAbd",
+    "LeftElbowRot",
+    "LeftWristRot",
+    "RightShoulderAbd",
+    "RightElbowRot",
+    "RightWristRot"
+   ]
+  },
+  {
+   "id": "L11",
+   "title": "太ももから足までの標準の脚(まっすぐ)",
+   "why": "股関節・膝を曲げる(方法A)。スカートの下の太ももの付け根が描かれていない",
+   "now": "脚を横へ開くと付け根のすき間が見えるかもしれない",
+   "share": "1組で全キャラに使い回せる(肌の色は合わせる。靴・靴下はキャラごと)",
+   "priority": "中",
+   "params": [
+    "LeftHipAbd",
+    "RightHipAbd",
+    "LeftKneeRot",
+    "RightKneeRot"
+   ]
+  },
+  {
+   "id": "L12",
+   "title": "膝を前へ曲げた脚(45度・90度)、腿を上げた脚",
+   "why": "座る・しゃがむ・歩く(方法B)",
+   "now": "正面では膝を前へ曲げない",
+   "share": "1組で全キャラに使い回せる(L11 と同じ絵柄で頼む)",
+   "priority": "中",
+   "params": [
+    "LeftHipFlex",
+    "RightHipFlex",
+    "LeftKneeFlex",
+    "RightKneeFlex"
+   ]
+  },
+  {
+   "id": "V05",
+   "title": "体(首から下)を左右15度ひねった絵",
+   "why": "体の向き(ParamBodyAngleX)",
+   "now": "体は正面のまま。画面の中で横へ曲げるだけ",
+   "share": "キャラごと。左右がほぼ同じなら片側だけ",
+   "priority": "中",
+   "params": [
+    "ParamBodyAngleX"
+   ]
+  }
+ ]
+}

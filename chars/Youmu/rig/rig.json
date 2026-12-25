@@ -1,0 +1,800 @@
+{
+ "schema": 1,
+ "name": "Youmu",
+ "left": "character",
+ "image": {
+  "w": 864,
+  "h": 1152
+ },
+ "measured": {
+  "body": "体の依頼 C1",
+  "fit": 0.767,
+  "armLength": 256.7,
+  "notes": [
+   "部品がまだ組み立てられていない(python ld.py build を先に)。骨だけ測った"
+  ]
+ },
+ "bones": [
+  {
+   "name": "Hips",
+   "parent": null,
+   "head": [431.5, 567.6],
+   "tail": [431.0, 465.7],
+   "width": 159.1,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "腕の長さから推定(股がスカート・服で見えない)",
+   "limits": {},
+   "human": {},
+   "params": []
+  },
+  {
+   "name": "Spine",
+   "parent": "Hips",
+   "head": [431.0, 465.7],
+   "tail": [431.4, 398.6],
+   "width": 124.0,
+   "estimated": false,
+   "confidence": 0.7,
+   "inside": true,
+   "how": "胴の一番細い所",
+   "limits": {
+    "rot": [0, 0],
+    "yaw": [0.0, 0.0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-10, 10],
+    "yaw": [-30, 30],
+    "flex": [0, 30]
+   },
+   "params": [
+    "SpineRot",
+    "ParamBodyAngleX",
+    "SpineFlex"
+   ]
+  },
+  {
+   "name": "Chest",
+   "parent": "Spine",
+   "head": [431.4, 398.6],
+   "tail": [432.0, 305.9],
+   "width": 142.1,
+   "estimated": true,
+   "confidence": 0.64,
+   "inside": true,
+   "how": "腰と首の付け根の間",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-10, 10]
+   },
+   "params": [
+    "SpineRot"
+   ]
+  },
+  {
+   "name": "Neck",
+   "parent": "Chest",
+   "head": [432.0, 305.9],
+   "tail": [431.7, 275.9],
+   "width": 40.0,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "襟の間",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-15, 15]
+   },
+   "params": [
+    "NeckRot"
+   ]
+  },
+  {
+   "name": "Head",
+   "parent": "Neck",
+   "head": [431.7, 275.9],
+   "tail": [431.7, 49.9],
+   "width": 162.6,
+   "estimated": false,
+   "confidence": 0.9,
+   "inside": true,
+   "how": "立ち絵の目の並びから",
+   "limits": {
+    "rot": [0, 0],
+    "yaw": [0.0, 0.0],
+    "pitch": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-15, 15],
+    "yaw": [-60, 60],
+    "pitch": [-25, 35]
+   },
+   "params": [
+    "NeckRot",
+    "ParamAngleX",
+    "ParamAngleY"
+   ]
+  },
+  {
+   "name": "LeftEye",
+   "parent": "Head",
+   "head": [462.2, 217.7],
+   "tail": [462.2, 200.6],
+   "width": 27.4,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "立ち絵から探した黒目",
+   "limits": {},
+   "human": {},
+   "params": []
+  },
+  {
+   "name": "LeftShoulder",
+   "parent": "Chest",
+   "head": [448.9, 313.9],
+   "tail": [508.7, 330.9],
+   "width": 41.1,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "首と肩の間",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-5, 15]
+   },
+   "params": [
+    "LeftClavicleRot"
+   ]
+  },
+  {
+   "name": "LeftUpperArm",
+   "parent": "LeftShoulder",
+   "head": [508.7, 330.9],
+   "tail": [524.4, 463.8],
+   "width": 33.1,
+   "estimated": false,
+   "confidence": 0.79,
+   "inside": true,
+   "how": "肩の外形の角から",
+   "limits": {
+    "rot": [0, 0],
+    "lift": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-40, 100],
+    "lift": [0, 180]
+   },
+   "params": [
+    "LeftShoulderAbd",
+    "LeftShoulderLift"
+   ]
+  },
+  {
+   "name": "LeftLowerArm",
+   "parent": "LeftUpperArm",
+   "head": [524.4, 463.8],
+   "tail": [572.0, 578.0],
+   "width": 34.1,
+   "estimated": false,
+   "confidence": 0.6,
+   "inside": true,
+   "how": "腕の芯の折れ目",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-5, 135]
+   },
+   "params": [
+    "LeftElbowRot"
+   ]
+  },
+  {
+   "name": "LeftHand",
+   "parent": "LeftLowerArm",
+   "head": [572.0, 578.0],
+   "tail": [600.5, 656.0],
+   "width": 17.0,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "一番細い所",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-35, 20]
+   },
+   "params": [
+    "LeftWristRot"
+   ]
+  },
+  {
+   "name": "LeftUpperLeg",
+   "parent": "Hips",
+   "head": [485.4, 588.1],
+   "tail": [486.9, 826.1],
+   "width": 8.4,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "腕の長さから推定(股がスカート・服で見えない)",
+   "limits": {
+    "rot": [0, 0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-15, 45],
+    "flex": [0, 90]
+   },
+   "params": [
+    "LeftHipAbd",
+    "LeftHipFlex"
+   ]
+  },
+  {
+   "name": "LeftLowerLeg",
+   "parent": "LeftUpperLeg",
+   "head": [486.9, 826.1],
+   "tail": [502.5, 1053.1],
+   "width": 54.7,
+   "estimated": false,
+   "confidence": 0.85,
+   "inside": true,
+   "how": "腿とふくらはぎの間の細い所",
+   "limits": {
+    "rot": [0, 0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [0, 140],
+    "flex": [0, 130]
+   },
+   "params": [
+    "LeftKneeRot",
+    "LeftKneeFlex"
+   ]
+  },
+  {
+   "name": "LeftFoot",
+   "parent": "LeftLowerLeg",
+   "head": [502.5, 1053.1],
+   "tail": [493.4, 1125.0],
+   "width": 42.9,
+   "estimated": false,
+   "confidence": 0.6,
+   "inside": true,
+   "how": "靴の底からの比率",
+   "limits": {
+    "rot": [0, 0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-20, 20],
+    "flex": [-30, 30]
+   },
+   "params": [
+    "LeftAnkleRot",
+    "LeftAnkleFlex"
+   ]
+  },
+  {
+   "name": "RightEye",
+   "parent": "Head",
+   "head": [401.1, 218.3],
+   "tail": [401.1, 201.2],
+   "width": 27.4,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "立ち絵から探した黒目",
+   "limits": {},
+   "human": {},
+   "params": []
+  },
+  {
+   "name": "RightShoulder",
+   "parent": "Chest",
+   "head": [414.9, 314.3],
+   "tail": [354.3, 331.9],
+   "width": 41.1,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "首と肩の間",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-5, 15]
+   },
+   "params": [
+    "RightClavicleRot"
+   ]
+  },
+  {
+   "name": "RightUpperArm",
+   "parent": "RightShoulder",
+   "head": [354.3, 331.9],
+   "tail": [337.5, 466.3],
+   "width": 33.2,
+   "estimated": false,
+   "confidence": 0.78,
+   "inside": true,
+   "how": "肩の外形の角から",
+   "limits": {
+    "rot": [0, 0],
+    "lift": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-40, 100],
+    "lift": [0, 180]
+   },
+   "params": [
+    "RightShoulderAbd",
+    "RightShoulderLift"
+   ]
+  },
+  {
+   "name": "RightLowerArm",
+   "parent": "RightUpperArm",
+   "head": [337.5, 466.3],
+   "tail": [290.2, 577.0],
+   "width": 34.2,
+   "estimated": false,
+   "confidence": 0.59,
+   "inside": true,
+   "how": "腕の芯の折れ目",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-5, 135]
+   },
+   "params": [
+    "RightElbowRot"
+   ]
+  },
+  {
+   "name": "RightHand",
+   "parent": "RightLowerArm",
+   "head": [290.2, 577.0],
+   "tail": [261.9, 656.0],
+   "width": 20.0,
+   "estimated": false,
+   "confidence": 0.8,
+   "inside": true,
+   "how": "一番細い所",
+   "limits": {
+    "rot": [0, 0]
+   },
+   "human": {
+    "rot": [-35, 20]
+   },
+   "params": [
+    "RightWristRot"
+   ]
+  },
+  {
+   "name": "RightUpperLeg",
+   "parent": "Hips",
+   "head": [377.6, 588.1],
+   "tail": [376.3, 824.7],
+   "width": 7.6,
+   "estimated": true,
+   "confidence": 0.5,
+   "inside": true,
+   "how": "腕の長さから推定(股がスカート・服で見えない)",
+   "limits": {
+    "rot": [0, 0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-15, 45],
+    "flex": [0, 90]
+   },
+   "params": [
+    "RightHipAbd",
+    "RightHipFlex"
+   ]
+  },
+  {
+   "name": "RightLowerLeg",
+   "parent": "RightUpperLeg",
+   "head": [376.3, 824.7],
+   "tail": [360.1, 1052.1],
+   "width": 54.9,
+   "estimated": false,
+   "confidence": 0.85,
+   "inside": true,
+   "how": "腿とふくらはぎの間の細い所",
+   "limits": {
+    "rot": [0, 0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [0, 140],
+    "flex": [0, 130]
+   },
+   "params": [
+    "RightKneeRot",
+    "RightKneeFlex"
+   ]
+  },
+  {
+   "name": "RightFoot",
+   "parent": "RightLowerLeg",
+   "head": [360.1, 1052.1],
+   "tail": [369.4, 1124.0],
+   "width": 42.3,
+   "estimated": false,
+   "confidence": 0.6,
+   "inside": true,
+   "how": "靴の底からの比率",
+   "limits": {
+    "rot": [0, 0],
+    "flex": [0.0, 0.0]
+   },
+   "human": {
+    "rot": [-20, 20],
+    "flex": [-30, 30]
+   },
+   "params": [
+    "RightAnkleRot",
+    "RightAnkleFlex"
+   ]
+  }
+ ],
+ "params": [
+  {
+   "id": "SpineRot",
+   "bone": "Spine",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-20, 20]
+  },
+  {
+   "id": "ParamBodyAngleX",
+   "bone": "Spine",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-30, 30]
+  },
+  {
+   "id": "SpineFlex",
+   "bone": "Spine",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 30]
+  },
+  {
+   "id": "NeckRot",
+   "bone": "Neck",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-30, 30]
+  },
+  {
+   "id": "ParamAngleX",
+   "bone": "Head",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-60, 60]
+  },
+  {
+   "id": "ParamAngleY",
+   "bone": "Head",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-25, 35]
+  },
+  {
+   "id": "LeftClavicleRot",
+   "bone": "LeftShoulder",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-5, 15]
+  },
+  {
+   "id": "LeftShoulderAbd",
+   "bone": "LeftUpperArm",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-40, 100]
+  },
+  {
+   "id": "LeftShoulderLift",
+   "bone": "LeftUpperArm",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 180]
+  },
+  {
+   "id": "LeftElbowRot",
+   "bone": "LeftLowerArm",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-5, 135]
+  },
+  {
+   "id": "LeftWristRot",
+   "bone": "LeftHand",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-35, 20]
+  },
+  {
+   "id": "LeftHipAbd",
+   "bone": "LeftUpperLeg",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-15, 45]
+  },
+  {
+   "id": "LeftHipFlex",
+   "bone": "LeftUpperLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 90]
+  },
+  {
+   "id": "LeftKneeRot",
+   "bone": "LeftLowerLeg",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [0, 140]
+  },
+  {
+   "id": "LeftKneeFlex",
+   "bone": "LeftLowerLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 130]
+  },
+  {
+   "id": "LeftAnkleRot",
+   "bone": "LeftFoot",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-20, 20]
+  },
+  {
+   "id": "LeftAnkleFlex",
+   "bone": "LeftFoot",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-30, 30]
+  },
+  {
+   "id": "RightClavicleRot",
+   "bone": "RightShoulder",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-5, 15]
+  },
+  {
+   "id": "RightShoulderAbd",
+   "bone": "RightUpperArm",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-40, 100]
+  },
+  {
+   "id": "RightShoulderLift",
+   "bone": "RightUpperArm",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 180]
+  },
+  {
+   "id": "RightElbowRot",
+   "bone": "RightLowerArm",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-5, 135]
+  },
+  {
+   "id": "RightWristRot",
+   "bone": "RightHand",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-35, 20]
+  },
+  {
+   "id": "RightHipAbd",
+   "bone": "RightUpperLeg",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-15, 45]
+  },
+  {
+   "id": "RightHipFlex",
+   "bone": "RightUpperLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 90]
+  },
+  {
+   "id": "RightKneeRot",
+   "bone": "RightLowerLeg",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [0, 140]
+  },
+  {
+   "id": "RightKneeFlex",
+   "bone": "RightLowerLeg",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [0, 130]
+  },
+  {
+   "id": "RightAnkleRot",
+   "bone": "RightFoot",
+   "kind": "inplane",
+   "min": 0,
+   "max": 0,
+   "default": 0,
+   "human": [-20, 20]
+  },
+  {
+   "id": "RightAnkleFlex",
+   "bone": "RightFoot",
+   "kind": "keyform",
+   "min": 0.0,
+   "max": 0.0,
+   "default": 0,
+   "human": [-30, 30]
+  }
+ ],
+ "parts": [],
+ "missing": [
+  {
+   "id": "組み立て",
+   "title": "部品の組み立て(python ld.py build)",
+   "why": "骨は測れたが、部品がまだ無い",
+   "now": "何も動かせない",
+   "share": "新しい絵は要らないか、build が足りない絵を教える",
+   "priority": "高",
+   "params": []
+  },
+  {
+   "id": "V01+V02+V03",
+   "title": "顔・髪・目眉口を左右30度へ向けた絵",
+   "why": "顔を大きく横へ向ける(ParamAngleX)",
+   "now": "今の擬似の横向き(15度まで)で止める",
+   "share": "キャラごと。左右がほぼ同じキャラは片側だけ頼み、反対は反転で足りる",
+   "priority": "高",
+   "params": [
+    "ParamAngleX"
+   ]
+  },
+  {
+   "id": "V04",
+   "title": "顔を上・下へ15度向けた顔の土台と前髪",
+   "why": "見上げる・見下ろす(ParamAngleY)",
+   "now": "今の擬似のうなずきで止める",
+   "share": "キャラごと",
+   "priority": "中",
+   "params": [
+    "ParamAngleY"
+   ]
+  },
+  {
+   "id": "A01",
+   "title": "胴から切り離した腕と、腕の無い胴(手の形 HND01 も)",
+   "why": "腕を上げる・肘を曲げる(方法A)",
+   "now": "腕は体と1枚の絵なので、絵を網目で切り分けないと曲げられない。曲げると、腕の後ろの描かれていない胴が見える",
+   "share": "腕と胴はキャラごと。片腕だけ頼み、反対は反転で足りる。手の形は肌と絵柄が近ければ使い回せる",
+   "priority": "高",
+   "params": [
+    "LeftShoulderAbd",
+    "LeftElbowRot",
+    "LeftWristRot",
+    "RightShoulderAbd",
+    "RightElbowRot",
+    "RightWristRot"
+   ]
+  },
+  {
+   "id": "L11",
+   "title": "太ももから足までの標準の脚(まっすぐ)",
+   "why": "股関節・膝を曲げる(方法A)。スカートの下の太ももの付け根が描かれていない",
+   "now": "脚を横へ開くと付け根のすき間が見えるかもしれない",
+   "share": "1組で全キャラに使い回せる(肌の色は合わせる。靴・靴下はキャラごと)",
+   "priority": "中",
+   "params": [
+    "LeftHipAbd",
+    "RightHipAbd",
+    "LeftKneeRot",
+    "RightKneeRot"
+   ]
+  },
+  {
+   "id": "L12",
+   "title": "膝を前へ曲げた脚(45度・90度)、腿を上げた脚",
+   "why": "座る・しゃがむ・歩く(方法B)",
+   "now": "正面では膝を前へ曲げない",
+   "share": "1組で全キャラに使い回せる(L11 と同じ絵柄で頼む)",
+   "priority": "中",
+   "params": [
+    "LeftHipFlex",
+    "RightHipFlex",
+    "LeftKneeFlex",
+    "RightKneeFlex"
+   ]
+  },
+  {
+   "id": "V05",
+   "title": "体(首から下)を左右15度ひねった絵",
+   "why": "体の向き(ParamBodyAngleX)",
+   "now": "体は正面のまま。画面の中で横へ曲げるだけ",
+   "share": "キャラごと。左右がほぼ同じなら片側だけ",
+   "priority": "中",
+   "params": [
+    "ParamBodyAngleX"
+   ]
+  }
+ ]
+}
