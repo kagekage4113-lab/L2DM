@@ -139,12 +139,10 @@ public sealed class LDArmMesh : MonoBehaviour
             if (Application.isPlaying) Debug.LogWarning("LD 腕の網目: 肩・肘・手首の支点と腕の絵を入れてください。", this);
             return;
         }
-        Color32[] pix;
-        try { pix = texture.GetPixels32(); } catch (UnityException) { pix = null; }
-        if (pix == null || pix.Length != texture.width * texture.height) { Debug.LogWarning("LD 腕の網目: 腕の絵を読めません。画像の設定で読み取り(Read/Write)を許可してください。", this); return; }
+        var pix = LDRigMeshTools.Pixels(texture);
+        if (pix == null) { Debug.LogWarning("LD 腕の網目: 腕の絵を読めません。画像の設定で読み取り(Read/Write)を許可してください。", this); return; }
         int w = texture.width, h = texture.height;
-        var alpha = new byte[w * h];   // Unity の画素は下の行から。上の行からに並べ直す
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) alpha[y * w + x] = pix[(h - 1 - y) * w + x].a;
+        var rgba = LDRigMeshTools.TopDown(pix, w, h); var alpha = LDRigMeshTools.Alpha(rgba);
         LDArmMeshMath.BuildGrid(alpha, w, h, step, alphaThreshold, out var gx, out var gy, out var tris);
 
         float ppu = pixelsPerUnit > 0f ? pixelsPerUnit : 100f;
@@ -179,8 +177,6 @@ public sealed class LDArmMesh : MonoBehaviour
         while (left > 0 && alpha[row * w + left - 1] >= 128) left--;
         while (right < w - 1 && alpha[row * w + right + 1] >= 128) right++;
         float halfPx = (right - left + 1) * .5f; halfW = halfPx / ppu;
-        var rgba = new byte[w * h * 4];
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var c = pix[(h - 1 - y) * w + x]; int k = 4 * (y * w + x); rgba[k] = c.r; rgba[k + 1] = c.g; rgba[k + 2] = c.b; rgba[k + 3] = c.a; }
         LDArmDetail.Measure(rgba, w, h, halfPx, gx, gy, out var det, out var cr, out var cg, out var cb);
         if (!autoDetail) det = new float[n];
         AddMask(det, gx, gy, w, h);
@@ -259,13 +255,11 @@ public sealed class LDArmMesh : MonoBehaviour
                 }
                 if (seamTex == null || seamTex.width != texW || seamTex.height != texH)
                 {
-                    if (seamTex != null) { if (Application.isPlaying) Destroy(seamTex); else DestroyImmediate(seamTex); }
+                    LDRigMeshTools.Kill(seamTex);
                     seamTex = new Texture2D(texW, texH, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, name = "LD 腕の絵(切り口の線)" };
                 }
                 seamTex.filterMode = texture.filterMode; seamTex.wrapMode = TextureWrapMode.Clamp;
-                var c = new Color32[texW * texH];   // Unity の画素は下の行から
-                for (int y = 0; y < texH; y++) for (int x = 0; x < texW; x++) { int k = 4 * (y * texW + x); c[(texH - 1 - y) * texW + x] = new Color32(o[k], o[k + 1], o[k + 2], o[k + 3]); }
-                seamTex.SetPixels32(c); seamTex.Apply(false);
+                seamTex.SetPixels32(LDRigMeshTools.BottomUp(o, texW, texH)); seamTex.Apply(false);
                 block.SetTexture("_MainTex", seamTex);
             }
             else block.SetTexture("_MainTex", texture);
@@ -276,20 +270,11 @@ public sealed class LDArmMesh : MonoBehaviour
     // 世界の点 → この物の座標(y を下向きにそろえる)
     void Local(Vector3 world, out float x, out float y) { var p = transform.InverseTransformPoint(world); x = p.x; y = -p.y; }
 
-    // 基準姿勢からの z の回転(ラジアン、Unity の向き: 反時計回りが正)
-    static float DeltaZ(Quaternion rest, Quaternion now)
-    {
-        var q = Quaternion.Inverse(rest) * now;
-        float a = 2f * Mathf.Atan2(q.z, q.w);
-        if (a > Mathf.PI) a -= 2f * Mathf.PI; else if (a < -Mathf.PI) a += 2f * Mathf.PI;
-        return a;
-    }
-
     void LateUpdate()
     {
         if (!built) return;
         // y を下向きにそろえた座標では回る向きが逆になる
-        float u = -DeltaZ(restS, shoulder.localRotation), f = -DeltaZ(restE, elbow.localRotation), h = -DeltaZ(restW, wrist.localRotation);
+        float u = -LDRigMeshTools.DeltaZ(restS, shoulder.localRotation), f = -LDRigMeshTools.DeltaZ(restE, elbow.localRotation), h = -LDRigMeshTools.DeltaZ(restW, wrist.localRotation);
         var settings = new Vector4(contour, tension, twist, shade); var settings2 = new Vector4(outline, ornament, pull, thick);
         var settings3 = new Vector4(corner, squeeze, bendLength, shoulderPin);
         // 上腕の見かけの長さの割合(LDArmIK が肘の支点を肩へ寄せた割合。奥行き)
@@ -451,18 +436,7 @@ public sealed class LDArmMesh : MonoBehaviour
     public int CheckTriangles(int[] triangles, float u, float f, out float min)
     {
         EvaluatePose(u, f, 0f);
-        int bad = 0; min = float.PositiveInfinity;
-        for (int i = 0; i < triangles.Length; i += 3)
-        {
-            int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
-            if (hinge && LDArmHinge.Straddles(pieces, a, b, c)) continue;
-            float area = (px[b] - px[a]) * (py[c] - py[a]) - (px[c] - px[a]) * (py[b] - py[a]);
-            float orig = (x0[b] - x0[a]) * (y0[c] - y0[a]) - (x0[c] - x0[a]) * (y0[b] - y0[a]);
-            float ratio = area / orig;
-            if (!(ratio > 0)) bad++;
-            if (ratio < min) min = ratio;
-        }
-        return bad;
+        return LDRigHinge.CountFlips(triangles, hinge ? pieces : null, x0, y0, px, py, out min);
     }
 
     // 確かめ用: 基準姿勢での肘の曲がり(度、y 下向きの座標。LDElbowProfile の角度 = これ - 肘の回転)
@@ -484,9 +458,7 @@ public sealed class LDArmMesh : MonoBehaviour
             var outPix = LDArmHinge.TrimHand(pix, hw, hh, ox.x, oy.x, ox.y, oy.y, o0.x, o0.y, srcRgba, texW, texH, wpx, wpy, epx, epy, HandTrimReach * halfW * ppu);
             var tex = new Texture2D(hw, hh, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, name = sp.name + "(手首を整えた)" };
             tex.filterMode = sp.texture.filterMode; tex.wrapMode = TextureWrapMode.Clamp;
-            var c = new Color32[hw * hh];
-            for (int y = 0; y < hh; y++) for (int x = 0; x < hw; x++) { int k = 4 * (y * hw + x); c[(hh - 1 - y) * hw + x] = new Color32(outPix[k], outPix[k + 1], outPix[k + 2], outPix[k + 3]); }
-            tex.SetPixels32(c); tex.Apply(false);
+            tex.SetPixels32(LDRigMeshTools.BottomUp(outPix, hw, hh)); tex.Apply(false);
             var made = Sprite.Create(tex, new Rect(0f, 0f, hw, hh), new Vector2(sp.pivot.x / hw, sp.pivot.y / hh), sp.pixelsPerUnit, 0, SpriteMeshType.FullRect);
             made.name = tex.name; made.hideFlags = HideFlags.DontSave;
             trimmed.Add(new Trimmed { r = r, orig = sp, made = made, tex = tex });
@@ -509,8 +481,7 @@ public sealed class LDArmMesh : MonoBehaviour
         foreach (var t in trimmed)
         {
             if (t.r != null && t.r.sprite == t.made) t.r.sprite = t.orig;
-            if (t.made != null) { if (Application.isPlaying) Destroy(t.made); else DestroyImmediate(t.made); }
-            if (t.tex != null) { if (Application.isPlaying) Destroy(t.tex); else DestroyImmediate(t.tex); }
+            LDRigMeshTools.Kill(t.made); LDRigMeshTools.Kill(t.tex);
         }
         trimmed.Clear(); handsTrimmed = false;
     }
@@ -543,9 +514,7 @@ public sealed class LDArmMesh : MonoBehaviour
                 if (t != null) { if (Application.isPlaying) Destroy(t); else DestroyImmediate(t); }
             }
         }
-        var o = new byte[w * h * 4];   // Unity の画素は下の行から。上の行からに並べ直す
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var p = c[(h - 1 - y) * w + x]; int k = 4 * (y * w + x); o[k] = p.r; o[k + 1] = p.g; o[k + 2] = p.b; o[k + 3] = p.a; }
-        return o;
+        return LDRigMeshTools.TopDown(c, w, h);
     }
 
     // 前腕の切り口を不透明にする所(手首からの距離、肘の太さの半分の倍)と、手の付け根を整える所
@@ -556,7 +525,6 @@ public sealed class LDArmMesh : MonoBehaviour
     void OnDestroy()
     {
         RestoreHands();
-        if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); }
-        if (seamTex != null) { if (Application.isPlaying) Destroy(seamTex); else DestroyImmediate(seamTex); }
+        LDRigMeshTools.Kill(mesh); LDRigMeshTools.Kill(seamTex);
     }
 }

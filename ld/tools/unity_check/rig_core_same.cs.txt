@@ -1,0 +1,50 @@
+// rig_core_check.sh の 2) 用: 腕の曲げ(LDArmHinge)が、共通の部品へ載せ替える前(LDArmHingeOld)と1ビットも違わないかを確かめる。
+// 引数: rgba.bin joints.txt(elbow_prep.py が作る)
+using System; using System.IO; using System.Globalization; using System.Text;
+class RigCoreSame {
+  static double worst; static long count, differ;
+  static void Cmp(float[] a, float[] b){ if(a.Length!=b.Length){differ++;return;} for(int i=0;i<a.Length;i++){ count++; if(BitConverter.ToInt32(BitConverter.GetBytes(a[i]),0)!=BitConverter.ToInt32(BitConverter.GetBytes(b[i]),0)){ differ++; worst=Math.Max(worst,Math.Abs((double)a[i]-b[i])); } } }
+  static bool Eq<T>(T[] a,T[] b) where T:IEquatable<T> { if(a.Length!=b.Length) return false; for(int i=0;i<a.Length;i++) if(!a[i].Equals(b[i])) return false; return true; }
+  static void Main(string[] a){
+    var ci=CultureInfo.InvariantCulture;
+    var rr=File.ReadAllBytes(a[0]); int nl=Array.IndexOf(rr,(byte)'\n'); var hd=Encoding.ASCII.GetString(rr,0,nl).Split(' ');
+    int w=int.Parse(hd[0]),h=int.Parse(hd[1]); var tex=new byte[w*h*4]; Array.Copy(rr,nl+1,tex,0,w*h*4);
+    var al=new byte[w*h]; for(int i=0;i<w*h;i++)al[i]=tex[4*i+3];
+    var j=Array.ConvertAll(File.ReadAllText(a[1]).Trim().Split(' '),q=>float.Parse(q,ci));
+    float sx=j[0],sy=j[1],ex=j[2],ey=j[3],wx=j[4],wy=j[5],hx=j[6],hy=j[7],tlx=j[8],tly=j[9]; int step=(int)j[10]; float an=-j[11]*(float)Math.PI/180f;
+    float bdx=(float)Math.Cos(an),bdy=(float)Math.Sin(an), D=(float)Math.PI/180f;
+    LDArmMeshMath.BuildGrid(al,w,h,step,.02f,out var gx,out var gy,out var tr);
+    int n=gx.Length; var x=new float[n]; var y=new float[n]; for(int i=0;i<n;i++){x[i]=tlx+gx[i]; y[i]=tly+gy[i];}
+    int row=Math.Max(0,Math.Min(h-1,(int)Math.Round(ey-tly))), col=Math.Max(0,Math.Min(w-1,(int)Math.Round(ex-tlx))), le=col, ri=col;
+    while(le>0&&al[row*w+le-1]>=128)le--; while(ri<w-1&&al[row*w+ri+1]>=128)ri++; float half=(ri-le+1)*.5f;
+    var ww=LDArmMeshMath.Weights(x,y,wx,wy,ex-wx,ey-wy,hx-wx,hy-wy,15f*D,100f,60f);
+    float spx=sx-tlx,spy=sy-tly,epx=ex-tlx,epy=ey-tly,wpx=wx-tlx,wpy=wy-tly; bool ok=true;
+    // 部分・描く順・切り口・線・手首
+    var p0=LDArmHingeOld.Pieces(x,y,sx,sy,ex,ey,wx,wy,bdx,bdy); var p1=LDArmHinge.Pieces(x,y,sx,sy,ex,ey,wx,wy,bdx,bdy); ok&=Eq(p0,p1);
+    var t0=LDArmHingeOld.SortForDraw(tr,x,y,sx,sy,ex,ey,wx,wy,bdx,bdy); var t1=LDArmHinge.SortForDraw(tr,x,y,sx,sy,ex,ey,wx,wy,bdx,bdy); ok&=Eq(t0,t1);
+    var s0=LDArmHingeOld.SeamWeights(tex,w,h,gx,gy,spx,spy,epx,epy,3f*half,out var nx0,out var ny0); var s1=LDArmHinge.SeamWeights(tex,w,h,gx,gy,spx,spy,epx,epy,3f*half,out var nx1,out var ny1);
+    Cmp(s0,s1); Cmp(nx0,nx1); Cmp(ny0,ny1);
+    ok&=Eq(LDArmHingeOld.DrawSeamLine(tex,w,h,spx,spy,epx,epy,1f),LDArmHinge.DrawSeamLine(tex,w,h,spx,spy,epx,epy,1f));
+    ok&=Eq(LDArmHingeOld.FillWristEnd(tex,w,h,wpx,wpy,epx,epy,.25f*half),LDArmHinge.FillWristEnd(tex,w,h,wpx,wpy,epx,epy,.25f*half));
+    ok&=Eq(LDArmHingeOld.TrimHand(tex,w,h,.9f,.1f,-.1f,.9f,wpx-.4f*w,wpy-.3f*h,tex,w,h,wpx,wpy,epx,epy,.5f*half),LDArmHinge.TrimHand(tex,w,h,.9f,.1f,-.1f,.9f,wpx-.4f*w,wpy-.3f*h,tex,w,h,wpx,wpy,epx,epy,.5f*half));
+    // 姿勢: 肩・肘・手首・奥行き・角の丸み・押しつぶし・切り口・手を含む腕/別の絵の手
+    float rest=(float)(-Math.Atan2((ex-sx)*(wy-ey)-(ey-sy)*(wx-ex),(ex-sx)*(wx-ex)+(ey-sy)*(wy-ey))/D);
+    var ox0=new float[n]; var oy0=new float[n]; var ox1=new float[n]; var oy1=new float[n]; int poses=0;
+    foreach(bool hand in new[]{false,true}) foreach(var o in new[]{new float[]{.5f,1,3,2,1},new float[]{0,0,3,0,0},new float[]{1,.5f,5,4,2}}) foreach(bool sm in new[]{false,true})
+    foreach(float us in new[]{1f,.6f}) for(int u=-40;u<=100;u+=20) for(int fl=-10;fl<=135;fl+=29) foreach(int th in new[]{0,-30,20}){
+      LDArmHingeOld.Pose(x,y,hand?ww:null,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*D,(rest-fl)*D,th*D,o[0],o[1],o[2],o[3],ox0,oy0,sm?s0:null,nx0,ny0,t0,p0,hand?0f:o[4],hx,hy,us);
+      LDArmHinge.Pose(x,y,hand?ww:null,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*D,(rest-fl)*D,th*D,o[0],o[1],o[2],o[3],ox1,oy1,sm?s0:null,nx0,ny0,t0,p0,hand?0f:o[4],hx,hy,us);
+      Cmp(ox0,ox1); Cmp(oy0,oy1); poses++; }
+    var uu=new[]{-40*D,-20*D}; var ff=new[]{rest*D,(rest-60)*D,(rest-130)*D};
+    float k0=LDArmHingeOld.SafeUpperScale(x,y,null,sx,sy,ex,ey,wx,wy,bdx,bdy,half,uu,ff,.5f,1,3,2,s0,nx0,ny0,t0,p0,.4f), k1=LDArmHinge.SafeUpperScale(x,y,null,sx,sy,ex,ey,wx,wy,bdx,bdy,half,uu,ff,.5f,1,3,2,s0,nx0,ny0,t0,p0,.4f);
+    ok&=k0==k1;
+    Console.WriteLine(string.Format(ci,"   頂点 {0}・{1} 姿勢: 比べた数 {2}、違った数 {3}(差の最大 {4:G6}px)。部分・描く順・切り口の線・手首の絵・奥行きの割合 {5}",n,poses,count,differ,worst,ok?"同じ":"違う"));
+    // 同じ腕を、共通の列(LDRigChain)に腕の値を入れて曲げた時の差(R7 で全身を一つにまとめる時、腕も列で動かせるかの目安)
+    var ch=new LDRigChain(new[]{sx,ex,wx},new[]{sy,ey,wy},bdx,bdy,hx,hy,new[]{half,half,half},new[]{new LDRigBendSetting(LDRigBend.Hinge,1,1,2,true),new LDRigBendSetting(LDRigBend.Hinge,.5f,1,3,true),new LDRigBendSetting(LDRigBend.Hinge,0,1,1,true)});
+    ch.Bind(x,y,tr); ch.seam=s0; ch.seamNx=nx0; ch.seamNy=ny0; double cd=0; int cn=0;
+    for(int u=-40;u<=100;u+=20) for(int fl=-5;fl<=135;fl+=20) foreach(int th in new[]{0,-30,20}){
+      LDArmHinge.Pose(x,y,null,sx,sy,ex,ey,wx,wy,bdx,bdy,half,u*D,(rest-fl)*D,th*D,.5f,1,3,2,ox0,oy0,s0,nx0,ny0,t0,p0,1,hx,hy); ch.Pose(new[]{u*D,(rest-fl)*D,th*D},ox1,oy1); cn++;
+      for(int i=0;i<n;i++) cd=Math.Max(cd,Math.Max(Math.Abs(ox0[i]-ox1[i]),Math.Abs(oy0[i]-oy1[i]))); }
+    Console.WriteLine(string.Format(ci,"   同じ腕を共通の列(LDRigChain)で曲げた時との差: {0} 姿勢で最大 {1:F4}px",cn,cd));
+    bool good=ok&&differ==0; Console.WriteLine(good?"   合格(1ビットも違わない)":"   不合格"); Environment.Exit(good?0:1);
+  } }

@@ -19,7 +19,7 @@ namespace UnityEngine {
   public class PropertyAttribute : Attribute {}
   public class HeaderAttribute : Attribute { public HeaderAttribute(string s){} }
   public class TooltipAttribute : Attribute { public TooltipAttribute(string s){} }
-  public class LDArmMesh : MonoBehaviour { public Transform shoulder; public float SafeUpperScale(float[] us, float[] fs, float kMin) { return kMin; } }
+  public class LDArmMesh : MonoBehaviour { public Transform shoulder; public bool Built=true, hinge=true; public float SafeUpperScale(float[] us, float[] fs, float kMin) { return kMin; } }
   public class ContextMenu : Attribute { public ContextMenu(string s){} }
   public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int i){} }
   public struct Quaternion { public static Quaternion identity; public static Quaternion AngleAxis(float a, Vector3 v){return identity;} public static Quaternion operator*(Quaternion a, Quaternion b){return a;} }

@@ -1,0 +1,52 @@
+// rig_core_check.sh 用: Unity に置く部品を、仮の Unity の上で本当に動かす。
+//   arm.exe  <rgba.bin> <joints.txt> <hand.bin> <out.txt>  … LDArmMesh を多くの姿勢で動かし、頂点・色・三角形・線を引いた絵・整えた手の絵すべての SHA-256 を書く
+//                                                            (載せ替え前と後の両方をこれで動かして、同じかを比べる)
+//   (PART 付き) part.exe <rgba.bin> <spec.txt> <out.bin>   … LDRigPartMesh を支点の回転で動かし、LDRigChain を直接使った答え(out.bin)と比べる
+using System; using System.IO; using System.Globalization; using System.Text; using System.Collections.Generic; using UnityEngine;
+class RigCoreComponent { static readonly CultureInfo ci=CultureInfo.InvariantCulture; static float F(string s)=>float.Parse(s,ci); const float ppu=100f;
+  static byte[] Load(string p,out string[] hd,out int w,out int h){ var rr=File.ReadAllBytes(p); int nl=Array.IndexOf(rr,(byte)'\n'); hd=Encoding.ASCII.GetString(rr,0,nl).Split(' '); w=int.Parse(hd[0]); h=int.Parse(hd[1]); var t=new byte[w*h*4]; Array.Copy(rr,nl+1,t,0,t.Length); return t; }
+  static Texture2D Tex(byte[] a,int w,int h){ var t=new Texture2D(w,h,TextureFormat.RGBA32,false); for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int k=4*(y*w+x); t.pix[(h-1-y)*w+x]=new Color32(a[k],a[k+1],a[k+2],a[k+3]); } return t; }
+  // 絵の画素の位置に支点を置く(世界は画素/100、y は上向き)
+  static Transform Pivot(string n,Transform par,float x,float y){ var t=new GameObject(n).transform; t.parent=par; t.localPosition=par.InverseTransformPoint(new Vector3(x/ppu,-y/ppu,0)); return t; }
+  static Transform Root(){ var r=new GameObject("root").transform; return r; }
+#if !PART
+  static void Dump(BinaryWriter o,LDArmMesh m){ var ms=m.GetComponent<MeshFilter>().sharedMesh; foreach(var v in ms.vertices){o.Write(v.x);o.Write(v.y);} foreach(var c in ms.colors32){o.Write(c.r);o.Write(c.g);o.Write(c.b);o.Write(c.a);} foreach(var t in ms.triangles)o.Write(t); }
+  static void DumpTex(BinaryWriter o,Texture t){ foreach(var c in ((Texture2D)t).pix){o.Write(c.r);o.Write(c.g);o.Write(c.b);o.Write(c.a);} }
+  static int Main(string[] a){
+    var tex=Load(a[0],out _,out int w,out int h); var j=Array.ConvertAll(File.ReadAllText(a[1]).Trim().Split(' '),F); int poses=0;
+    var sha=System.Security.Cryptography.SHA256.Create();
+    using(var o=new BinaryWriter(new System.Security.Cryptography.CryptoStream(Stream.Null,sha,System.Security.Cryptography.CryptoStreamMode.Write))) foreach(bool play in new[]{false,true}) foreach(bool sleeve in new[]{false,true}) foreach(bool mirror in new[]{false,true}){
+      Application.isPlaying=play; var root=Root(); if(mirror) root.localScale=new Vector3(-1,1,1);
+      Func<string,Transform,float,float,Transform> piv=(n,p,x,y)=>{ var t=new GameObject(n).transform; t.parent=p; var q=new Vector3((mirror?-1:1)*x/ppu,-y/ppu,0); t.localPosition=p.InverseTransformPoint(q); return t; };
+      var s=piv("s",root,j[0],j[1]); var e=piv("e",s,j[2],j[3]); var k=piv("w",e,j[4],j[5]); var hc=piv("h",k,j[6],j[7]);
+      var hand=new GameObject("hand"); hand.transform.parent=k; var sr=hand.AddComponent<SpriteRenderer>(); var ht=Load(a[2],out var hh,out int hw,out int hhh); sr.sprite=new Sprite{texture=Tex(ht,hw,hhh),rect=new Rect(0,0,hw,hhh),textureRect=new Rect(0,0,hw,hhh),pivot=new Vector2(0,hhh),pixelsPerUnit=ppu,name="hand"}; hand.transform.localPosition=k.InverseTransformPoint(new Vector3((mirror?-1:1)*F(hh[2])/ppu,-F(hh[3])/ppu,0));
+      var g=new GameObject("mesh"); g.transform.parent=root; g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>(); var m=g.AddComponent<LDArmMesh>();
+      m.shoulder=s; m.elbow=e; m.wrist=k; m.handCenter=hc; m.texture=Tex(tex,w,h); m.topLeft=new Vector2(j[8]/ppu,-j[9]/ppu); m.wristBendsSleeve=sleeve; m.contour=1f;
+      m.Build(); Dump(o,m); DumpTex(o,m.GetComponent<MeshRenderer>().Block.tex); DumpTex(o,sr.sprite.texture);
+      var up=typeof(LDArmMesh).GetMethod("LateUpdate",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance); var ep=e.localPosition;
+      foreach(bool hinge in new[]{true,false}) foreach(float us in new[]{1f,.7f}) foreach(int u in new[]{-40,0,30,100}) foreach(int f in new[]{-5,0,60,125}) foreach(int t in new[]{0,-25,20}){
+        m.hinge=hinge; s.localRotation=Quaternion.AngleAxis(-u,Vector3.forward); e.localRotation=Quaternion.AngleAxis(f,Vector3.forward); k.localRotation=Quaternion.AngleAxis(t,Vector3.forward); e.localPosition=new Vector3(ep.x*us,ep.y*us,0);
+        up.Invoke(m,null); Dump(o,m); poses++; }
+      float sc=m.SafeUpperScale(new[]{-.6f,-.3f},new[]{0f,-1f,-2.2f},.4f); o.Write(sc); o.Write(m.CheckTriangles(m.GetComponent<MeshFilter>().sharedMesh.triangles,.5f,-1.5f,out float mn)); o.Write(mn); }
+    File.WriteAllText(a[3],poses+" "+BitConverter.ToString(sha.Hash).Replace("-","")+"\n"); return 0; }
+#else
+  static int Main(string[] a){
+    var tex=Load(a[0],out var hd,out int w,out int h); float tx=F(hd[2]),ty=F(hd[3]); var bones=new List<LDRigBone>(); string[] chain=null; bool pin=true; int step=6; var poses=new List<float[]>();
+    foreach(var l in File.ReadAllLines(a[1])){ var q=l.Split(' '); if(q[0]=="bone") bones.Add(new LDRigBone(q[1],F(q[2]),F(q[3]),F(q[4]),F(q[5]),F(q[6]))); else if(q[0]=="chain"){ pin=q[1]=="1"; chain=new string[q.Length-2]; Array.Copy(q,2,chain,0,chain.Length); } else if(q[0]=="step") step=int.Parse(q[1]); else if(q[0]=="pose"){ var p=new float[q.Length-1]; for(int i=0;i<p.Length;i++) p[i]=F(q[i+1]); poses.Add(p); } }
+    var sk=new LDRigSkeleton(bones); if(!pin){ var c2=new string[chain.Length-1]; Array.Copy(chain,1,c2,0,c2.Length); chain=c2; }
+    var root=Root(); var g=new GameObject("mesh"); g.transform.parent=root; g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>(); var m=g.AddComponent<LDRigPartMesh>();
+    var piv=new List<Transform>(); foreach(var n in chain){ var b=sk.bones[sk.Index(n)]; var t=Pivot(n,piv.Count==0?root:piv[piv.Count-1],b.headX,b.headY); piv.Add(t); m.joints.Add(new LDRigPartMesh.Joint{pivot=t,bone=n,halfPx=b.width*.5f}); }
+    var lb=sk.bones[sk.Index(chain[chain.Length-1])]; m.tip=Pivot("tip",piv[piv.Count-1],lb.tailX,lb.tailY); m.side=(LDRigPartMesh.Side)(pin?sk.ImageSide(sk.Index(chain[0])):0); m.texture=Tex(tex,w,h); m.topLeft=new Vector2(tx/ppu,-ty/ppu); m.step=step;
+    m.ResetSettings(); var ms=m.GetComponent<MeshFilter>().sharedMesh; var rest=ms.vertices;
+    var bb=File.ReadAllBytes(a[2]); int nv=BitConverter.ToInt32(bb,0), nt=BitConverter.ToInt32(bb,4); int pos=12; float d0=0,d=0; Func<float> rd=()=>{ float v=BitConverter.ToSingle(bb,pos); pos+=4; return v; };
+    if(nv!=rest.Length){ Console.WriteLine("   不合格: 頂点の数が違う"); return 1; }
+    for(int i=0;i<nv;i++) d0=Math.Max(d0,Math.Abs(rest[i].x*ppu-rd())); for(int i=0;i<nv;i++) d0=Math.Max(d0,Math.Abs(-rest[i].y*ppu-rd())); int td=0; for(int i=0;i<3*nt;i++){ if(BitConverter.ToInt32(bb,pos)!=ms.triangles[i]) td++; pos+=4; } int pd=0; for(int i=0;i<nv;i++){ if(BitConverter.ToInt32(bb,pos)!=m.Chain.Pieces[i]){ // 関節の点そのものにある頂点は、親・子のちょうど境目なので、どちらになってもよい(動く先は同じ)
+        bool on=false; foreach(var t in piv) if(Math.Abs(t.position.x-rest[i].x)*ppu<.01f&&Math.Abs(t.position.y-rest[i].y)*ppu<.01f) on=true; if(on) td=0; else pd++; } pos+=4; }
+    var up=typeof(LDRigPartMesh).GetMethod("LateUpdate",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    foreach(var p in poses){ for(int i=0;i<piv.Count;i++) piv[i].localRotation=Quaternion.AngleAxis(-sk.ToImage(sk.Index(chain[i]),p[i])*Mathf.Rad2Deg,Vector3.forward); up.Invoke(m,null); var v=ms.vertices; for(int i=0;i<nv;i++) d=Math.Max(d,Math.Abs(v[i].x*ppu-rd())); for(int i=0;i<nv;i++) d=Math.Max(d,Math.Abs(-v[i].y*ppu-rd())); }
+    // 切った時と、支点を戻した時に、元の絵の形へ戻るか
+    m.useRig=false; up.Invoke(m,null); float off=0; for(int i=0;i<nv;i++) off=Math.Max(off,Math.Max(Math.Abs(ms.vertices[i].x-rest[i].x),Math.Abs(ms.vertices[i].y-rest[i].y)));
+    m.useRig=true; foreach(var t in piv) t.localRotation=Quaternion.identity; m.joints[0].round=.9f; up.Invoke(m,null); for(int i=0;i<nv;i++) off=Math.Max(off,Math.Max(Math.Abs(ms.vertices[i].x-rest[i].x),Math.Abs(ms.vertices[i].y-rest[i].y)));
+    bool ok=d0<.01f&&d<.05f&&td==0&&pd==0&&off==0; Console.WriteLine(string.Format(ci,"   LDRigPartMesh {0} 姿勢: 計算だけの答えとの差 最大 {1:F4}px、部分・描く順の違い {2}、切った時・戻した時の元の形とのずれ {3}  {4}",poses.Count,d,td+pd,off,ok?"合格":"不合格")); return ok?0:1; }
+#endif
+}

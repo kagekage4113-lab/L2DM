@@ -1,0 +1,53 @@
+// rig_core_check.sh 用: 共通の部品(LDRigBones・LDRigChain・LDRigHinge)を動かす。
+//   run.exe table                      … 骨の表を書き出す
+//   run.exe <rgba.bin> <spec.txt> <out.bin>            … 網目を作って姿勢ごとの頂点を書く(int 頂点数 三角形数 姿勢数、gx gy、三角形、部分、姿勢ごとに x y)
+//   run.exe <rgba.bin> <spec.txt> <out.rgba> draw OX OY W H … 姿勢ごとの絵(RGBA)を書く
+using System; using System.IO; using System.Globalization; using System.Text; using System.Collections.Generic;
+class RigCoreRun { static readonly CultureInfo ci=CultureInfo.InvariantCulture;
+  static int Main(string[] a){
+    if(a[0]=="table"){ foreach(var nm in LDRigBones.AllNames()){ var k=LDRigBones.Kind(nm); var s=k.bend;
+        Console.WriteLine(string.Format(ci,"{0} {1} {2} {3} {4} {5} {6} {7} {8} {9} {10} {11}",nm,LDRigBones.Parent(nm)??"-",k.rotMin,k.rotMax,k.flexMin,k.flexMax,k.outward,(int)s.bend,s.round,s.squeeze,s.length,s.childOnTop?1:0)); } return 0; }
+    var rr=File.ReadAllBytes(a[0]); int nl=Array.IndexOf(rr,(byte)'\n'); var hd=Encoding.ASCII.GetString(rr,0,nl).Split(' ');
+    int w=int.Parse(hd[0]),h=int.Parse(hd[1]); float tx=float.Parse(hd[2],ci),ty=float.Parse(hd[3],ci);
+    var tex=new byte[w*h*4]; Array.Copy(rr,nl+1,tex,0,w*h*4); var al=new byte[w*h]; for(int i=0;i<w*h;i++) al[i]=tex[4*i+3];
+    var bones=new List<LDRigBone>(); string[] chain=null; bool pin=true; int step=6; var poses=new List<float[]>(); var sets=new List<string[]>();
+    foreach(var l in File.ReadAllLines(a[1])){ var q=l.Split(' ');
+      if(q[0]=="bone") bones.Add(new LDRigBone(q[1],F(q[2]),F(q[3]),F(q[4]),F(q[5]),F(q[6])));
+      else if(q[0]=="chain"){ pin=q[1]=="1"; chain=new string[q.Length-2]; Array.Copy(q,2,chain,0,chain.Length); }
+      else if(q[0]=="set") sets.Add(q);   // set 骨 角の丸み 押しつぶし 長さ 先の側を手前に(0/1)
+      else if(q[0]=="step") step=int.Parse(q[1]);
+      else if(q[0]=="pose"){ var p=new float[q.Length-1]; for(int i=0;i<p.Length;i++) p[i]=F(q[i+1]); poses.Add(p); } }
+    var sk=new LDRigSkeleton(bones); var c=LDRigChain.FromBones(sk,chain,pin);
+    foreach(var q in sets){ int j=Array.IndexOf(c.boneNames,q[1]); var st=c.settings[j]; st.round=F(q[2]); st.squeeze=F(q[3]); st.length=F(q[4]); st.childOnTop=q[5]=="1"; c.settings[j]=st; }
+    c.FitLengths();
+    LDArmMeshMath.BuildGrid(al,w,h,step,.02f,out var gx,out var gy,out var tris); int n=gx.Length;
+    var x=new float[n]; var y=new float[n]; for(int i=0;i<n;i++){ x[i]=tx+gx[i]; y[i]=ty+gy[i]; }
+    c.Bind(x,y,tris); var ox=new float[n]; var oy=new float[n];
+    using(var o=new BinaryWriter(File.Create(a[2]))){
+      bool draw=a.Length>3; int CW=0,CH=0; float OX=0,OY=0; if(draw){ OX=F(a[4]); OY=F(a[5]); CW=int.Parse(a[6]); CH=int.Parse(a[7]); }
+      if(!draw){ o.Write(n); o.Write(tris.Length/3); o.Write(poses.Count); W(o,x); W(o,y); foreach(var t in c.DrawTris) o.Write(t); foreach(var t in c.Pieces) o.Write(t); }
+      foreach(var p in poses){ var r=new float[c.Count]; for(int j=0;j<c.Count;j++) r[j]=sk.ToImage(sk.Index(c.boneNames[j]),p[j]);
+        c.Pose(r,ox,oy);
+        if(draw) o.Write(Draw(tex,w,h,gx,gy,ox,oy,c.DrawTris,OX,OY,CW,CH)); else { W(o,ox); W(o,oy); } } }
+    return 0; }
+  static float F(string s)=>float.Parse(s,ci);
+  static void W(BinaryWriter o,float[] v){ foreach(var q in v) o.Write(q); }
+  // Sprites/Default と同じ重ね方(線形補間で拾う)
+  static byte[] Draw(byte[] tex,int w,int h,float[] gx,float[] gy,float[] px,float[] py,int[] tr,float OX,float OY,int CW,int CH){
+    var img=new float[CW*CH*4]; var s=new float[4];
+    for(int t=0;t<tr.Length;t+=3){ int A=tr[t],B=tr[t+1],C=tr[t+2]; float ax=px[A]-OX,ay=py[A]-OY,bx=px[B]-OX,by=py[B]-OY,cx=px[C]-OX,cy=py[C]-OY;
+      float d=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay); if(Math.Abs(d)<1e-12f) continue;
+      int x0=Math.Max(0,(int)Math.Floor(Math.Min(ax,Math.Min(bx,cx)))), x1=Math.Min(CW-1,(int)Math.Ceiling(Math.Max(ax,Math.Max(bx,cx))));
+      int y0=Math.Max(0,(int)Math.Floor(Math.Min(ay,Math.Min(by,cy)))), y1=Math.Min(CH-1,(int)Math.Ceiling(Math.Max(ay,Math.Max(by,cy))));
+      for(int yy=y0;yy<=y1;yy++) for(int xx=x0;xx<=x1;xx++){ float qx=xx+.5f,qy=yy+.5f;
+        float l1=((bx-qx)*(cy-qy)-(cx-qx)*(by-qy))/d, l2=((cx-qx)*(ay-qy)-(ax-qx)*(cy-qy))/d, l3=1-l1-l2;
+        // 辺の上の画素は片方の三角形だけが塗る(左・上の辺を含める)
+        if(!In(l1,bx,by,cx,cy,d)||!In(l2,cx,cy,ax,ay,d)||!In(l3,ax,ay,bx,by,d)) continue;
+        float u=l1*gx[A]+l2*gx[B]+l3*gx[C]-.5f, v=l1*gy[A]+l2*gy[B]+l3*gy[C]-.5f; int ix=(int)Math.Floor(u), iy=(int)Math.Floor(v); float fu=u-ix,fv=v-iy;
+        s[0]=s[1]=s[2]=s[3]=0;
+        for(int k=0;k<4;k++){ int sx=Math.Min(w-1,Math.Max(0,ix+(k&1))), sy=Math.Min(h-1,Math.Max(0,iy+(k>>1))); float wt=((k&1)==0?1-fu:fu)*((k>>1)==0?1-fv:fv); int q=4*(sy*w+sx); float ta=tex[q+3]/255f*wt; s[3]+=ta; for(int e=0;e<3;e++) s[e]+=tex[q+e]*ta; }
+        if(s[3]<=0) continue; int m=4*(yy*CW+xx); float ia=1-s[3]; for(int e=0;e<3;e++) img[m+e]=s[e]+img[m+e]*ia; img[m+3]=s[3]+img[m+3]*ia; } }
+    var o=new byte[img.Length]; for(int i=0;i<CW*CH;i++){ float q=img[4*i+3]; for(int e=0;e<3;e++) o[4*i+e]=(byte)Math.Min(255,Math.Round(q>0?img[4*i+e]/q:0)); o[4*i+3]=(byte)Math.Round(255*Math.Min(1,q)); }
+    return o; }
+  static bool In(float l,float x0,float y0,float x1,float y1,float d){ if(l>0) return true; if(l<0) return false; float ex=x1-x0,ey=y1-y0; if(d<0){ex=-ex;ey=-ey;} return ey<0||(ey==0&&ex>0); }
+}
