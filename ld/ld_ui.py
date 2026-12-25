@@ -191,14 +191,14 @@ class H(BaseHTTPRequestHandler):
         if not self.local_only(): return self.send(403, {'error': 'forbidden'})
         u = urllib.parse.urlparse(self.path); p = [urllib.parse.unquote(x) for x in u.path.split('/') if x]
         try:
-            if not p:                                            # 元の画面。見出しに、目のキャラメイクへの道を足す
+            if not p:                                            # 元の画面。見出しに、キャラメイクへの道を足す
                 h = open(os.path.join(HERE, 'ui', 'index.html'), encoding='utf-8').read()
-                return self.send(200, h.replace('</header>', '<a class="btn" href="/eyemaker" style="margin-left:auto">目のキャラメイク</a></header>', 1), 'text/html; charset=utf-8')
-            if p == ['eyemaker']:
+                return self.send(200, h.replace('</header>', '<a class="btn" href="/eyemaker" style="margin-left:auto">キャラメイク</a></header>', 1), 'text/html; charset=utf-8')
+            if p in (['eyemaker'], ['charamaker']):
                 return self.send(200, open(os.path.join(HERE, 'ui', 'eyemaker.html'), 'rb').read(), 'text/html; charset=utf-8')
             if len(p) == 2 and p[0] == 'eyemaker' and p[1] in ('core.js', 'face.js', 'fit.js', 'designs.js', 'app.js', 'style.css'):
                 return self.send(200, open(os.path.join(HERE, 'ui', 'eyemaker', p[1]), 'rb').read(), ('text/css' if p[1].endswith('.css') else 'text/javascript') + '; charset=utf-8')
-            if len(p) == 3 and p[:2] == ['api', 'eyemaker']:     # 目のキャラメイク: 今の目と、顔のまわりの絵
+            if len(p) == 3 and p[:2] == ['api', 'eyemaker']:     # キャラメイク: 今の目・眉・口と、色の印つきの絵
                 import eyemaker
                 if jobs.get(p[2], {}).get('running'): raise ValueError('組み立ての途中です。終わってから開いてください。')
                 return self.send(200, eyemaker.data(cdir(p[2])))
@@ -303,7 +303,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, dict(ok=True, state=sheet_state(d, p[3])))
             if len(p) == 3 and p[:2] == ['api', 'fix']:          # 層の補正を保存
                 return self.send(200, dict(ok=True, fix=ldfix.save(cdir(p[2]), b)))
-            if p[:2] == ['api', 'eyemaker'] and (len(p) == 3 or len(p) == 4 and p[3] == 'restore'):   # 作った目を組み立ての結果へ入れる / 作る前の目に戻す
+            if p[:2] == ['api', 'eyemaker'] and (len(p) == 3 or len(p) == 4 and p[3] == 'restore'):   # 作った物を組み立ての結果へ入れる / 作る前に戻す
                 import eyemaker
                 d = cdir(p[2])
                 with lock:
