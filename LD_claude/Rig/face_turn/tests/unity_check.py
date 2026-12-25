@@ -45,6 +45,8 @@ def main():
         for it, q, t, uv, pm, al in L:
             if it['group'] not in ch.groups or al < .004:
                 continue
+            if it['name'].startswith('fill_'):
+                seen.setdefault((it['name'], 'F'), []).append((q, uv, al, pm)); continue
             kind = '元' if y == 0 else 'B' if pm is not it['pm'] else 'G' if (it['name'], 'A') in seen else 'A'
             seen.setdefault((it['name'], kind), []).append((q, uv, al, pm))
         if y == 0:
@@ -58,19 +60,22 @@ def main():
             mu = max(mu, np.abs(np.stack([g[2][:, 2] * wd, h - g[2][:, 3] * h], 1) - uv).max()); n += len(q)
             if k != 'G' and abs(g[1] / 255 - al) > .02:
                 print('濃さが違う', a, p, k, g[1] / 255, al); bad += 1
-        o1 = [(it['name'], 'B' if pm is not it['pm'] else '') for it, q, t, uv, pm, al in L if it['group'] in ch.groups and al >= .004]
-        o2 = sorted(((g[0], ch_n(ch, p), k) for (p, k), g in got.items()))
+        o1 = [(it['name'], 'B' if pm is not it['pm'] else '') for it, q, t, uv, pm, al in L if it['group'] in ch.groups and al >= .004 and not it['name'].startswith('fill_')]
+        o2 = sorted(((g[0], ch_n(ch, p), k) for (p, k), g in got.items() if k != 'F'))
+        f2 = [g[0] for (p, k), g in got.items() if k == 'F']; bad += bool(f2) and max(f2) >= min(o[0] for o in o2)      # 続きの絵は、いつも一番奥
+        bad += len(f2) != sum(k == 'F' for _, k in seen)
         s1 = {}; [s1.setdefault(p, i) for i, (p, b) in enumerate(o1)]
         s2 = {}; [s2.setdefault(names(ch)[m], i) for i, (_, m, k) in enumerate(o2)]
         for p in s1:                                                # 描く順: 重なり得る(順の数字が違う)部品どうしの前後
             for r in s1:
                 if (s1[p] < s1[r]) != (s2[p] < s2[r]) and order(got, p) != order(got, r):
                     print('順が違う', a, p, r); bad += 1
+    print('奥の絵', {round(k['angle'], 1): [f['name'] for f in rig.fills.get(i, [])] for i, k in enumerate(k0)})
     print(f'頂点 {n} 点: 位置の差 最大 {mx:.4f}px  絵の中の位置の差 最大 {mu:.4f}px')
     # 傾けた時: 頭の支点の動きの後に、同じ曲げが付いてくる / 揺れた時: 揺れの分だけ動く
     Tl, Sw = read(w / 'tilt.txt'), read(w / 'sway.txt'); a = angs[9]; e = 0.
     for (p, k), g in C[a].items():
-        if g[2] is None or p == 'neck':
+        if g[2] is None or p in ('neck', 'fill_neck'):
             continue
         X = np.hstack([g[2][:, :2], np.ones((len(g[2]), 1))]); Y = Tl[a][(p, k)][2][:, :2]; M = np.linalg.lstsq(X, Y, rcond=None)[0]
         e = max(e, np.abs(X @ M - Y).max()); rot = np.degrees(np.arctan2(M[0, 1], M[0, 0]))

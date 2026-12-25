@@ -315,5 +315,45 @@ namespace OpenekoLD
 
     /// <summary>この部品は、端までの割合が at を越えたら、描く順を order(奥)にする</summary>
     [System.Serializable] public class LDKeyformOrder { public string name; public int order; public float at; }
-    [System.Serializable] public class LDKeyformImage { public string name, png; public float x, y, w, h; }
+    /// <summary>向き別の絵。mixTo が 0 より大きい時は、替わる所(端までの割合)をこの絵だけ変える。group・order は、奥に敷く続きの絵(fills)だけが使う</summary>
+    [System.Serializable] public class LDKeyformImage { public string name, png, group; public float x, y, w, h, mixFrom, mixTo; public int order; }
+
+    /// <summary>重なっていた物が離れて開くすき間を埋める「続きの絵」。全部の部品の奥に置き、まとまりと一緒に曲げる。座標は正面の立ち絵の px</summary>
+    public sealed class LDKeyformFill
+    {
+        public readonly LDFaceTurn.Key key; readonly LDKeyformImage at; readonly Sprite img; readonly LDKeyformPose pose; readonly Transform frame; readonly float fx, fy; readonly SpriteRenderer host; readonly int hostOrder;
+        GameObject go; Mesh mesh; MeshRenderer mr; Vector2[] rest; Vector3[] v;
+
+        public LDKeyformFill(LDFaceTurn.Key k, LDKeyformImage image, Sprite sprite, LDKeyformPose p, Transform f, float x, float y, SpriteRenderer h, int order)
+        { key = k; at = image; img = sprite; pose = p; frame = f; fx = x; fy = y; host = h; hostOrder = order; }
+
+        public void Hide() { if (mr != null && mr.enabled) mr.enabled = false; }
+        public void Release() { if (go != null) Object.Destroy(go); if (mesh != null) Object.Destroy(mesh); go = null; mesh = null; mr = null; }
+
+        public void Draw(float ppu, int step, Material plain)
+        {
+            if (mr == null) Build(step, plain);
+            for (int i = 0; i < v.Length; i++) { float x, y; pose.Move(rest[i].x, rest[i].y, out x, out y); v[i] = new Vector3((x - fx) / ppu, (fy - y) / ppu, 0f); }
+            mesh.vertices = v; mesh.RecalculateBounds(); mr.sortingLayerID = host.sortingLayerID; mr.sortingOrder = host.sortingOrder + at.order - hostOrder; mr.enabled = host.gameObject.activeInHierarchy;
+        }
+
+        void Build(int step, Material plain)
+        {
+            int nx = Mathf.Max(1, Mathf.CeilToInt(at.w / step)), ny = Mathf.Max(1, Mathf.CeilToInt(at.h / step)), n = (nx + 1) * (ny + 1);
+            rest = new Vector2[n]; v = new Vector3[n]; var uv = new Vector2[n]; var t = new int[nx * ny * 6]; var r = img.rect; int k = 0;
+            for (int j = 0; j <= ny; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    float px = Mathf.Min(i * step, at.w), py = Mathf.Min(j * step, at.h); int q = j * (nx + 1) + i;
+                    rest[q] = new Vector2(at.x + px, at.y + py); uv[q] = new Vector2((r.x + px * r.width / at.w) / img.texture.width, (r.y + r.height - py * r.height / at.h) / img.texture.height);
+                    if (i == nx || j == ny) continue;
+                    t[k++] = q; t[k++] = q + 1; t[k++] = q + nx + 1; t[k++] = q + nx + 2; t[k++] = q + nx + 1; t[k++] = q + 1;
+                }
+            go = new GameObject(at.name + " (向き・奥の絵)"); go.hideFlags = HideFlags.DontSave; go.layer = host.gameObject.layer; go.transform.SetParent(frame, false);
+            mesh = new Mesh(); mesh.name = go.name; mesh.hideFlags = HideFlags.DontSave; mesh.MarkDynamic(); mesh.vertices = v; mesh.uv = uv; mesh.triangles = t;
+            var c = new Color32[n]; for (int i = 0; i < n; i++) c[i] = new Color32(255, 255, 255, 255); mesh.colors32 = c;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh; mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = plain;
+            var mpb = new MaterialPropertyBlock(); mpb.SetTexture("_MainTex", img.texture); mr.SetPropertyBlock(mpb);
+        }
+    }
 }

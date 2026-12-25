@@ -3,7 +3,7 @@
 using System; using System.IO; using System.Collections.Generic; using System.Reflection; using UnityEngine; using OpenekoLD;
 class R {
   class It { public string name=null, png=null, parent=null; public float x=0,y=0; public int order=0; public bool active=false; } class Pv { public float[] body=null,neck=null,head=null,face=null; } class Lay { public float canvasW=0,canvasH=0; public It[] items=null; public Pv pivots=null; }
-  class PartSize { public string name=null; public float w=0,h=0; } class ImgS { public string name=null,png=null; public float w=0,h=0; } class KeyS { public ImgS[] images=null; } class DocS { public PartSize[] parts=null; public KeyS[] keys=null; }
+  class PartSize { public string name=null; public float w=0,h=0; } class ImgS { public string name=null,png=null; public float w=0,h=0; } class KeyS { public ImgS[] images=null, fills=null; } class DocS { public PartSize[] parts=null; public KeyS[] keys=null; }
   static Lay lay; static Vector3 Px(float x,float y){return new Vector3((x-lay.canvasW/2)/100,(lay.canvasH/2-y)/100,0);}
   static Transform Piv(string n,Transform p,float[] c){var g=new GameObject(n);g.transform.SetParent(p,false);g.transform.position=Px(c[0],c[1]);return g.transform;}
   static Sprite Spr(string n,float w,float h){return new Sprite{name=n,rect=new Rect(0,0,w,h),pivot=new Vector2(w/2,h/2),texture=new Texture2D{name=n,width=(int)w,height=(int)h}};}
@@ -12,7 +12,7 @@ class R {
     var root=new GameObject("Avatar_LD"); var pv=lay.pivots; var b=Piv("BodyPivot",root.transform,pv.body); var n=Piv("NeckPivot",b,pv.neck); var h=Piv("HeadPivot",n,pv.head); var f=Piv("Face",h,pv.face);
     var parts=new Dictionary<string,Transform>();
     foreach(var it in lay.items){ PartSize s; if(!size.TryGetValue(it.name,out s)||!it.active) continue; var g=new GameObject(it.name); var sr=g.AddComponent<SpriteRenderer>(); sr.sprite=Spr(it.png,s.w,s.h); sr.sortingOrder=it.order; var q=(it.parent??"").Split('/')[0]; g.transform.SetParent(q=="face"?f:q=="neck"?n:q=="body"?b:h,false); g.transform.position=Px(it.x+s.w/2,it.y+s.h/2); parts[it.name]=g.transform; }
-    var t=root.AddComponent<LDFaceTurn>(); t.json=new TextAsset{text=txt}; t.shadowShader=new Shader(); var im=new List<Sprite>(); foreach(var k in ds.keys) foreach(var i in k.images) im.Add(Spr(i.png,i.w,i.h)); t.images=im.ToArray();
+    var t=root.AddComponent<LDFaceTurn>(); t.json=new TextAsset{text=txt}; t.shadowShader=new Shader(); var im=new List<Sprite>(); foreach(var k in ds.keys) { foreach(var i in k.images) im.Add(Spr(i.png,i.w,i.h)); foreach(var i in k.fills??new ImgS[0]) im.Add(Spr(i.png,i.w,i.h)); } t.images=im.ToArray();
     typeof(LDFaceTurn).GetMethod("Awake",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(t,null);
     var o=new StreamWriter(a[2]); string mode=a[3];
     if(mode=="sway") foreach(var kv in parts) if(kv.Key.StartsWith("hair_front")||kv.Key.StartsWith("hair_side")) Sway(kv.Value);
@@ -20,10 +20,13 @@ class R {
     var sw=System.Diagnostics.Stopwatch.StartNew(); int cnt=0;
     for(int i=4;i<a.Length;i++){ var z=a[i].Split(':'); float x=float.Parse(z[0]),y=float.Parse(z[1]); t.Apply(x,y); cnt++;
       foreach(var kv in parts){ var src=kv.Value.GetComponent<SpriteRenderer>(); if(!src.forceRenderingOff) Line(o,a[i],kv.Key,"元",src.sortingOrder,255,null,h,kv.Value,n);
-        foreach(Transform c in Deep(kv.Value)){ var mr=c.gameObject.GetComponent<MeshRenderer>(); if(mr==null||!mr.enabled||mr.forceRenderingOff) continue; var m=c.gameObject.GetComponent<MeshFilter>().sharedMesh; Line(o,a[i],kv.Key,c.name.Contains("別の絵")?"B":c.name.Contains("元の順")?"G":c.name.Contains("(向き")?"A":"揺れ",mr.sortingOrder,m.colors32.Length>0?m.colors32[0].a:(byte)255,m,h,kv.Value,n); } } }
+        foreach(Transform c in Deep(kv.Value)){ var mr=c.gameObject.GetComponent<MeshRenderer>(); if(mr==null||!mr.enabled||mr.forceRenderingOff) continue; var m=c.gameObject.GetComponent<MeshFilter>().sharedMesh; Line(o,a[i],kv.Key,c.name.Contains("別の絵")?"B":c.name.Contains("元の順")?"G":c.name.Contains("(向き")?"A":"揺れ",mr.sortingOrder,m.colors32.Length>0?m.colors32[0].a:(byte)255,m,h,kv.Value,n); } }
+      foreach(var c in Fills(root.transform)) if(c.gameObject.GetComponent<MeshRenderer>().enabled) Line(o,a[i],c.name.Split(' ')[0],"F",c.gameObject.GetComponent<MeshRenderer>().sortingOrder,255,c.gameObject.GetComponent<MeshFilter>().sharedMesh,h,c,n); }
     sw.Restart(); { var z=a[13].Split(':'); float x=float.Parse(z[0]); for(int i=0;i<60;i++) t.Apply(x*(.9f+i*.001f),0); } Console.WriteLine("1コマの計算 "+(sw.Elapsed.TotalMilliseconds/60).ToString("F2")+"ms(mono。網目を作った後)");
     t.Apply(0,0); foreach(var kv in parts) { if(mode!="sway" && kv.Value.GetComponent<SpriteRenderer>().forceRenderingOff) Console.WriteLine("正面で元に戻らない: "+kv.Key); foreach(Transform c in kv.Value) if(c.name.Contains("(向き")&&c.gameObject.GetComponent<MeshRenderer>().enabled) Console.WriteLine("正面で網が残る: "+kv.Key); }
+    foreach(var c in Fills(root.transform)) if(c.gameObject.GetComponent<MeshRenderer>().enabled) Console.WriteLine("正面で奥の絵が残る: "+c.name);
     o.Close(); }
+  static List<Transform> Fills(Transform r){ var l=new List<Transform>(); foreach(var c in Deep(r)) if(c.name.Contains("奥の絵")) l.Add(c); return l; }
   static List<Transform> Deep(Transform t){ var l=new List<Transform>(); foreach(Transform c in t){ l.Add(c); l.AddRange(Deep(c)); } return l; }
   static void Sway(Transform p){ var sr=p.gameObject.GetComponent<SpriteRenderer>(); var g=new GameObject(p.name+" (揺れの網)"); g.transform.SetParent(p,false); int C=9,W=12; var r=sr.sprite.rect; var v=new Vector3[(C+1)*(W+1)]; var u=new Vector2[v.Length]; var t=new List<int>();
     for(int j=0;j<=W;j++) for(int i=0;i<=C;i++){ float x=r.width*i/C,y=r.height*j/W; int k=j*(C+1)+i; float s=.12f*(1-(float)j/W); v[k]=new Vector3((x-sr.sprite.pivot.x)/100+s,(y-sr.sprite.pivot.y)/100,0); u[k]=new Vector2(x/r.width,y/r.height); if(i<C&&j<W){ t.Add(k);t.Add(k+1);t.Add(k+C+1);t.Add(k+1);t.Add(k+C+2);t.Add(k+C+1);} }

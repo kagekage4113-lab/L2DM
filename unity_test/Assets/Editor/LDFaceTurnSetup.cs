@@ -10,7 +10,7 @@ using OpenekoLD;
 public static class LDFaceTurnSetup
 {
     [System.Serializable] class Img { public string png = null; }
-    [System.Serializable] class Key { public Img[] images = null; public string name = null; public float at = 0; public bool mirrored = false; }
+    [System.Serializable] class Key { public Img[] images = null, fills = null; public string name = null; public float at = 0; public bool mirrored = false; }
     [System.Serializable] class Doc { public Key[] keys = null; }
 
     [MenuItem("LD/17 顔を横に向ける (Face Turn)", false, 17)]
@@ -29,7 +29,8 @@ public static class LDFaceTurnSetup
         foreach (var k in doc.keys ?? new Key[0])
         {
             say += " " + k.name + (k.mirrored ? "(左右の入れ替え)" : "");
-            foreach (var i in k.images ?? new Img[0])
+            var all = new List<Img>(k.images ?? new Img[0]); all.AddRange(k.fills ?? new Img[0]);
+            foreach (var i in all)
             {
                 var s = AssetDatabase.LoadAssetAtPath<Sprite>(dir + "/Parts/" + i.png + ".png");
                 if (s != null) list.Add(s); else Debug.LogWarning("LD 顔の向き: 絵がありません: " + i.png);
