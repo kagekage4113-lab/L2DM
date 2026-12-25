@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""rig_player_check.sh 用: Unity の場面(scene.unity)を、仮の Unity(rig_player_unity.cs.txt)が読める形に写す。
+  python3 rig_player_scene.py scene <scene.unity> <rig.json> <出力フォルダ>   … 今ある場面をそのまま
+  python3 rig_player_scene.py arm   <ArmIK のフォルダ> <rig.json> <出力フォルダ>  … 場面の無い腕の試作(LDArmIKSetup の BuildArm と同じ並びを作る)
+場面・素材には書き込まない。リグの部品(LDRigSolver・LDPosePlayer・LDRigPlayer)が場面に無ければ、アバターに付け足す。"""
+import glob, json, os, re, struct, sys
+import numpy as np, yaml
+from PIL import Image
+HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.abspath(HERE + '/../../..')
+POSES = REPO + '/ld/rig/poses.json'
+KIND = {'1': 'GameObject', '4': 'Transform', '212': 'SpriteRenderer', '23': 'MeshRenderer', '33': 'MeshFilter', '20': 'Camera'}
+
+
+class L(getattr(yaml, 'CSafeLoader', yaml.SafeLoader)):
+    pass
+
+
+L.yaml_implicit_resolvers = {k: [r for r in v if r[0] in ('tag:yaml.org,2002:int', 'tag:yaml.org,2002:float', 'tag:yaml.org,2002:null')] for k, v in L.yaml_implicit_resolvers.items()}
+L.add_implicit_resolver('tag:yaml.org,2002:float', re.compile(r'^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$'), list('-+0123456789.'))
+
+
+def image(path, out, guid):
+    a = np.array(Image.open(path).convert('RGBA')); f = guid + '.rgba'
+    if not os.path.exists(f'{out}/{f}'):
+        with open(f'{out}/{f}', 'wb') as o:
+            o.write(struct.pack('<ii', a.shape[1], a.shape[0])); o.write(a.tobytes())
+    return f
+
+
+def num(d, k, v=0.0):
+    return float(d.get(k, v))
+
+
+def add_rig(objs, root_go, rig, assets):
+    have = {o['type'] for o in objs}
+    assets['rigjson'] = {'kind': 'text', 'file': os.path.abspath(rig), 'name': 'rig'}
+    assets['posesjson'] = {'kind': 'text', 'file': POSES, 'name': 'ld_poses'}
+    if 'LDRigPlayer' in have:
+        return False
+    objs.append(dict(type='LDRigSolver', id='r1', go=root_go, enabled=False, data={}))
+    objs.append(dict(type='LDPosePlayer', id='r2', go=root_go, enabled=False, data={'solver': {'fileID': 'r1'}, 'posesJson': {'fileID': 0, 'guid': 'posesjson'}}))
+    objs.append(dict(type='LDRigPlayer', id='r3', go=root_go, enabled=True, data={'rigJson': {'fileID': 0, 'guid': 'rigjson'}}))
+    return True
+
+
+def scene(path, rig, out):
+    proj = path[:path.index('/Assets/')] + '/Assets'; metas = {}
+    for m in glob.glob(proj + '/**/*.meta', recursive=True):
+        t = open(m, errors='ignore').read(); g = re.search(r'guid: (\w+)', t)
+        if g: metas[g.group(1)] = (m[:-5], t)
+    raw = re.split(r'\n?--- ', open(path, encoding='utf8').read())[1:]; objs = []; assets = {}; used = set()
+    root = None
+    for b in raw:
+        h, body = b.split('\n', 1); t, i = re.match(r'!u!(\d+) &(-?\d+)', h).groups()
+        if t not in KIND and t != '114': continue
+        d = yaml.load(body, Loader=L); d = next(iter(d.values())); go = str(int(d['m_GameObject']['fileID'])) if 'm_GameObject' in d else ''
+        o = dict(id=i, go=go, enabled=d.get('m_Enabled', 1) == 1)
+        if t == '1': o.update(type='GameObject', name=str(d['m_Name']), active=d['m_IsActive'] == 1)
+        elif t == '4':
+            o.update(type='Transform', data=dict(p=d['m_LocalPosition'], s=d['m_LocalScale'], r=d['m_LocalRotation'], kids=[str(int(c['fileID'])) for c in d['m_Children'] or []]))
+            o['top'] = int(d['m_Father']['fileID']) == 0
+        elif t in ('212', '23'):
+            o.update(type=KIND[t], data=dict(order=float(d['m_SortingOrder'])))
+            if t == '212': o['data'].update(sprite=d['m_Sprite'], flipX=d['m_FlipX'] == 1, flipY=d['m_FlipY'] == 1, color=d['m_Color'])
+        elif t == '114':
+            p = metas.get(d['m_Script'].get('guid', ''))
+            if not p: continue
+            o.update(type=os.path.basename(p[0])[:-3], data={k: v for k, v in d.items() if not k.startswith('m_')})
+        else: o.update(type=KIND[t], data={})
+        objs.append(o)
+
+    def refs(v):
+        if isinstance(v, dict):
+            if 'guid' in v: used.add(str(v['guid']))
+            v = {k: refs(x) for k, x in v.items()}
+            if 'fileID' in v: v['fileID'] = str(int(v['fileID'])); v.update({'guid': str(v['guid'])} if 'guid' in v else {})
+            return v
+        if isinstance(v, list): return [refs(x) for x in v]
+        return float(v) if isinstance(v, int) and not isinstance(v, bool) else v
+    for o in objs:
+        if 'data' in o: o['data'] = refs(o['data'])
+    for g in used:
+        if g not in metas: continue
+        f, t = metas[g]
+        if f.lower().endswith('.png'):
+            ppu = float(re.search(r'spritePixelsToUnits: ([\d.]+)', t).group(1)); al = int(re.search(r'\n  alignment: (\d+)', t).group(1)); pv = re.search(r'spritePivot: \{x: ([-\d.]+), y: ([-\d.]+)\}', t)
+            px, py = (float(pv.group(1)), float(pv.group(2))) if al == 9 else ({0: .5, 1: 0, 2: .5, 3: 1, 4: 0, 5: 1, 6: 0, 7: .5, 8: 1}[al], {0: .5, 1: 1, 2: 1, 3: 1, 4: .5, 5: .5, 6: 0, 7: 0, 8: 0}[al])
+            assets[g] = dict(kind='image', file=image(f, out, g), name=os.path.basename(f)[:-4], ppu=ppu, px=float(px), py=float(py))
+        elif f.endswith(('.json', '.txt')): assets[g] = dict(kind='text', file=os.path.abspath(f), name=os.path.basename(f).rsplit('.', 1)[0])
+    names = {o['id']: o['name'] for o in objs if o['type'] == 'GameObject'}
+    # 顔の向きのデータ(Layout/ld_faceturn.json)があるキャラには、メニュー LD > 17 と同じように LDFaceTurn を付ける
+    ft = os.path.dirname(path) + '/Layout/ld_faceturn.json'
+    if os.path.exists(ft) and not any(o['type'] == 'LDFaceTurn' for o in objs):
+        assets['faceturn'] = dict(kind='text', file=ft, name='ld_faceturn'); pngs = {i['png'] for k in json.load(open(ft))['keys'] for i in k.get('images') or []}; ims = []
+        for q in sorted(pngs):
+            f = f'{os.path.dirname(path)}/Parts/{q}.png'
+            if not os.path.exists(f): continue
+            assets['ft_' + q] = dict(kind='image', file=image(f, out, 'ft_' + q), name=q, ppu=100., px=.5, py=.5); ims.append({'fileID': '1', 'guid': 'ft_' + q})
+        go = next(o['go'] for o in objs if o['type'] == 'LDFace')
+        for o in objs:
+            if o['type'] == 'OpenekoHeadTurn': o['enabled'] = False
+        objs.append(dict(type='LDFaceTurn', id='ft', go=go, enabled=True, data={'json': {'fileID': '1', 'guid': 'faceturn'}, 'images': ims, 'testKeys': False}))
+    root = next(o['go'] for o in objs if o['type'] == 'Transform' and o['top'] and names[o['go']].startswith('Avatar'))
+    add_rig(objs, root, rig, assets)
+    json.dump(dict(root=names[root], objects=objs, assets=assets), open(out + '/scene.json', 'w'), ensure_ascii=False)
+
+
+def arm(folder, rig, out):
+    lay = json.load(open(folder + '/arm_layout.json')); objs = []; assets = {}; n = [0]; ppu = lay.get('pixelsPerUnit', 100.)
+    U = lambda x, y: ((x - lay['width'] * .5) / ppu, (lay['height'] * .5 - y) / ppu)
+    trs = {}
+
+    def new(name, parent, x=0., y=0., sx=1.):
+        n[0] += 1; g = f'g{n[0]}'; t = f't{n[0]}'
+        objs.append(dict(type='GameObject', id=g, go='', name=name, active=True)); d = dict(p=dict(x=x, y=y, z=0.), s=dict(x=sx, y=1., z=1.), r=dict(x=0., y=0., z=0., w=1.), kids=[])
+        objs.append(dict(type='Transform', id=t, go=g, enabled=True, data=d)); trs[t] = d
+        if parent: trs[parent]['kids'].append(t)
+        return g, t
+
+    def comp(ty, g, data, on=True):
+        n[0] += 1; i = f'c{n[0]}'; objs.append(dict(type=ty, id=i, go=g, enabled=on, data=data)); return {'fileID': i}
+
+    def img(f):
+        assets[f] = dict(kind='image', file=image(folder + '/' + f, out, f.replace('/', '_')), name=os.path.basename(f)[:-4], ppu=ppu, px=.5, py=.5); return {'fileID': 1.0, 'guid': f}
+
+    def spr(parent, p, x, y, order, on=True):
+        g, _ = new(p['name'], parent, x, y); return comp('SpriteRenderer', g, dict(order=float(order), sprite=img(p['file']), flipX=False, flipY=False, color=dict(r=1., g=1., b=1., a=1.)), on)
+    rg, rt = new('Avatar_Arm', None); cx = lay.get('centerX') or lay['width'] * .5
+    b = next(p for p in lay['parts'] if p['name'] == 'body'); spr(rt, b, *U(b['x'] + b['w'] / 2, b['y'] + b['h'] / 2), 0)
+    iks = []; hs = []
+    for name, mir, order in (('Arm_R(反転)', -1., 2), ('Arm_L(画面左)', 1., 4)):
+        c = U(cx, 0)[0]; g, t = new(name, rt, c, 0., mir); P = lambda q: (U(q['x'], q['y'])[0] - c, U(q['x'], q['y'])[1])
+        s, e, w = P(lay['shoulder']), P(lay['elbow']), P(lay['wrist']); hc = P(lay['handCenter'])
+        _, ts = new('肩の支点', t, *s); _, te = new('肘の支点', ts, e[0] - s[0], e[1] - s[1]); _, tw = new('手首の支点', te, w[0] - e[0], w[1] - e[1]); _, th = new('手の中心', tw, hc[0] - w[0], hc[1] - w[1])
+        R = lambda i: {'fileID': i}
+        mg, _ = new('腕の網目', t); comp('MeshFilter', mg, {}); comp('MeshRenderer', mg, dict(order=float(order))); tl = P(lay['armTopLeft'])
+        comp('LDArmMesh', mg, dict(shoulder=R(ts), elbow=R(te), wrist=R(tw), handCenter=R(th), texture=img(lay['armTexture']), pixelsPerUnit=ppu, topLeft=dict(x=tl[0], y=tl[1]), sortingOrder=float(order), wristBendsSleeve=0.))
+        ik = comp('LDArmIK', g, dict(shoulder=R(ts), elbow=R(te), wrist=R(tw), grabPoint=R(th), side=1.)); _, hg = new('手の絵', tw); hands = []
+        for p in lay['hands']:
+            q = U(p['x'] + p['w'] / 2, p['y'] + p['h'] / 2); hands.append(dict(name=p['name'], renderer=spr(hg, p, q[0] - c - w[0], q[1] - w[1], order - 1, p['name'] == lay.get('handNormal', 'original'))))
+        hs.append(dict(arm=ik, handCenter=R(th), hands=hands, normalHand=lay.get('handNormal') or 'original', crossedHand=lay.get('handCrossed') or 'rest')); iks.append((ik, g))
+    for k in (0, 1): hs[k]['otherArm'] = iks[1 - k][0]; comp('LDHandSwitch', iks[k][1], hs[k])
+    comp('LDArmOverlap', rg, {}); add_rig(objs, rg, rig, assets)
+    json.dump(dict(root='Avatar_Arm', objects=objs, assets=assets), open(out + '/scene.json', 'w'), ensure_ascii=False)
+
+
+if __name__ == '__main__':
+    os.makedirs(sys.argv[4], exist_ok=True)
+    {'scene': scene, 'arm': arm}[sys.argv[1]](os.path.abspath(sys.argv[2]), sys.argv[3], sys.argv[4])
