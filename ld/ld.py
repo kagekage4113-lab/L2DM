@@ -1373,7 +1373,11 @@ if __name__ == '__main__':
     c = sys.argv[1]
     if c == 'init': cmd_init(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     elif c == 'status': cmd_status(sys.argv[2])
-    elif c == 'build': cmd_build(sys.argv[2])
+    elif c == 'build':
+        cmd_build(sys.argv[2])
+        import eyemaker   # 目のキャラメイクで作った目があれば、組み立て直した物へ入れ直す(どこから build しても同じになるように)
+        if eyemaker.enabled(sys.argv[2]):
+            r = eyemaker.apply(sys.argv[2]); print('目のキャラメイク:', r.get('note') or ('入れた' if r.get('ok') else '入れなかった'))
     elif c == 'install': cmd_install(sys.argv[2], sys.argv[3])
     elif c == 'rig':
         from rig import store; store.main(sys.argv[2:])

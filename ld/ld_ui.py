@@ -79,8 +79,7 @@ def start_job(name, kind, args):
         jobs[name] = dict(running=True, log='', ok=None, kind=kind, t=time.time())
     def work():
         ok, log = run_py(args)
-        if ok and kind == 'build' and os.path.exists(os.path.join(cdir(name), 'eyemaker', 'eyes.json')):   # 目のキャラメイクで作った目を、組み立て直した物へ入れ直す
-            ok, more = run_py(['apply', cdir(name)], 'eyemaker.py'); log += '\n目のキャラメイク: ' + more
+        # 目のキャラメイクで作った目は、ld.py build の中で入れ直す(ld.py の build の入口)
         with lock: jobs[name].update(running=False, ok=ok, log=log, sec=round(time.time() - jobs[name]['t'], 1))
     threading.Thread(target=work, daemon=True).start()
     return True
