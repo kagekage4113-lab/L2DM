@@ -101,10 +101,12 @@ public sealed class LDRigChain
                 bool c = js[j].IsChild(x[v], y[v]);
                 // その関節につながる骨の持ち物なら二等分線で分ける。もっと離れた骨の持ち物なら、二等分線で反対側に見えてもその骨の側にする
                 //   (曲がった姿勢で描かれた手足で、別の骨の所が関節の線の向こう側へ回り込んでいる時のため)
-                if (k > j + 1 && !c) forced[v * Count + j] = 1; else if (k < j && c) forced[v * Count + j] = -1;
+                //   しなりは絵のどこでもなめらかにつながる式なので、持ち主の骨では分けない(胴の横の腕などに段を作らない)
+                bool soft = settings[j].bend == LDRigBend.Arc;
+                if (soft) { } else if (k > j + 1 && !c) forced[v * Count + j] = 1; else if (k < j && c) forced[v * Count + j] = -1;
                 // もっと離れた骨の持ち物は、その関節の近くだけで伸び縮みさせ、離れるほど固く動かす(曲がって描かれた手足の先が、離れた関節の伸び縮みを受けないように)
                 float near = (settings[j].length * fit[j] + 1f) * half[j], dx = x[v] - px[j], dy = y[v] - py[j];
-                ease[v * Count + j] = k == j || k == j + 1 ? 1f : 1f - LDRigHinge.Smooth(LDRigHinge.Clamp01((float)Math.Sqrt(dx * dx + dy * dy) / near - 1f));
+                ease[v * Count + j] = soft || k == j || k == j + 1 ? 1f : 1f - LDRigHinge.Smooth(LDRigHinge.Clamp01((float)Math.Sqrt(dx * dx + dy * dy) / near - 1f));
                 if (forced[v * Count + j] > 0 || (forced[v * Count + j] == 0 && c)) Pieces[v] = j + 1;
             }
         }

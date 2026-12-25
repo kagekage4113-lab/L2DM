@@ -95,5 +95,5 @@ class Part:
     def draw(self, size, rot, scale=1., off=(0, 0), M=None):
         P = self.c.pose(rot)
         if M is not None:
-            P = P @ M[:, :2].T + M[:, 2]
+            P = P @ M[:2, :2].T + M[:2, 2]
         return draw(size, self.tex, self.G, P, self.c.tris, self.key, scale, off)

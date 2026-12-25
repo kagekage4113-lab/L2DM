@@ -174,13 +174,15 @@ class Chain:
         self.ease = np.ones((len(self.P0), n))
         for j, J in enumerate(self._joints([0.] * n)):
             c = J.is_child(self.P0)
-            self.forced[(k > j + 1) & ~c, j] = 1
-            self.forced[(k < j) & c, j] = -1
+            soft = self.settings[j].bend == ARC   # しなりは絵のどこでもなめらかにつながる式なので、持ち主の骨では分けない(胴の横の腕などに段を作らない)
+            if not soft:
+                self.forced[(k > j + 1) & ~c, j] = 1
+                self.forced[(k < j) & c, j] = -1
             ch = (self.forced[:, j] > 0) | ((self.forced[:, j] == 0) & c)
             self.pieces[ch] = j + 1
             near = (self.settings[j].length * self.fit[j] + 1) * self.half[j]
             e = 1 - smooth(np.clip(np.hypot(*(self.P0 - self.J[j]).T) / near - 1, 0, 1))
-            self.ease[:, j] = np.where((k == j) | (k == j + 1), 1., e)
+            self.ease[:, j] = np.where((k == j) | (k == j + 1) | soft, 1., e)
         if tris is not None:
             rank = np.concatenate([[0], np.cumsum([1 if s.child_on_top else -1 for s in self.settings])])
             tris = np.asarray(tris).reshape(-1, 3)
