@@ -43,6 +43,37 @@ def leg_art(folder, objs, assets, out):
         if f: assets[n] = dict(kind='image', file=image(f, out, n), name=n, ppu=100., px=.5, py=.5); d[k] = {'fileID': '1', 'guid': n}
 
 
+def arm_art(folder, objs, assets, out):
+    """体から切り離した腕(rig.arms)があれば、ひじから先の絵の代わりに置く(LDRigSetup の「切り離した腕を入れる」と同じ並び)"""
+    if not folder or not os.path.exists(folder + '/arms.json'): return
+    J = json.load(open(folder + '/arms.json'))
+    if not J['arms'] or any(o['type'] == 'LDArmMesh' for o in objs): return
+    names = {o['id']: o['name'] for o in objs if o['type'] == 'GameObject'}; sr = {names.get(o['go']): o for o in objs if o['type'] == 'SpriteRenderer'}; tr = {o['go']: o for o in objs if o['type'] == 'Transform'}
+    body = sr['body']; bt = tr[body['go']]; up = next(o for o in objs if o['type'] == 'Transform' and bt['id'] in o['data']['kids']); n = [0]; R = lambda i: {'fileID': i}
+    x, y, w, h = J['body']['box']; c = (bt['data']['p']['x'] - (x + w / 2) / 100, bt['data']['p']['y'] + (y + h / 2) / 100)      # 画素 → 体の親の座標
+
+    def img(f):
+        assets['arms_' + f] = dict(kind='image', file=image(f'{folder}/{f}.png', out, 'arms_' + f), name=f, ppu=100., px=.5, py=.5); return {'fileID': '1', 'guid': 'arms_' + f}
+
+    def new(name, parent, x, y, sx=1.):
+        n[0] += 1; g, t = f'ag{n[0]}', f'at{n[0]}'; d = dict(p=dict(x=x, y=y, z=0.), s=dict(x=sx, y=1., z=1.), r=dict(x=0., y=0., z=0., w=1.), kids=[])
+        o = dict(type='Transform', id=t, go=g, enabled=True, data=d); objs.append(dict(type='GameObject', id=g, go='', name=name, active=True)); objs.append(o); parent['data']['kids'].append(t); return g, t, o
+
+    def comp(ty, g, data):
+        n[0] += 1; objs.append(dict(type=ty, id=f'ac{n[0]}', go=g, enabled=True, data=data))
+    body['data']['sprite'] = img('body_rest'); W = J['image'][0]
+    for a in J['arms']:
+        f = sr.get('forearm_' + a['id']); order = f['data']['order'] if f else body['data']['order'] + 2
+        if f: objs[:] = [o for o in objs if not (o['type'] == 'SpriteRenderer' and o['go'] == f['go'])]
+        g, _, o = new('Arm_' + a['id'], up, c[0] + (W / 100 if a['mirror'] else 0), c[1], -1. if a['mirror'] else 1.); P = lambda q: (q[0] / 100, -q[1] / 100)
+        s, e, k, hc = P(a['shoulder']), P(a['elbow']), P(a['wrist']), P(a['hand']); _, ts, so = new('肩の支点', o, *s); _, te, eo = new('肘の支点', so, e[0] - s[0], e[1] - s[1]); _, tw, wo = new('手首の支点', eo, k[0] - e[0], k[1] - e[1]); _, th, _ = new('手の中心', wo, hc[0] - k[0], hc[1] - k[1])
+        mg, _, _ = new('腕の網目', o, 0., 0.); comp('MeshFilter', mg, {}); comp('MeshRenderer', mg, dict(order=float(order))); tl = P(a['topLeft'])
+        comp('LDArmMesh', mg, dict(shoulder=R(ts), elbow=R(te), wrist=R(tw), handCenter=R(th), texture=img('arm_' + a['id']), frontTexture=img('front_' + a['id']), behindOrder=body['data']['order'] - 1, pixelsPerUnit=100., topLeft=dict(x=tl[0], y=tl[1]), sortingOrder=float(order), step=3., wristBendsSleeve=1., shoulderPin=0., reachPx=round(.6 * a['width'], 1), fadePx=round(.4 * a['width'], 1), **json.loads(os.environ.get('ARM', '{}'))))
+        comp('LDArmIK', g, dict(shoulder=R(ts), elbow=R(te), wrist=R(tw), grabPoint=R(th), side=1.))
+    assets['rigjson'] = dict(kind='text', file=os.path.abspath(folder + '/rig.json'), name='rig'); d = next(o for o in objs if o['type'] == 'LDRigPlayer')['data']; d['rigJson'] = {'fileID': 0, 'guid': 'rigjson'}
+    if 'bodyRest' in d and os.path.exists(folder + '/body_rest_legs.png'): d['bodyRest'] = img('body_rest_legs')
+
+
 def add_rig(objs, root_go, rig, assets):
     have = {o['type'] for o in objs}
     assets['rigjson'] = {'kind': 'text', 'file': os.path.abspath(rig), 'name': 'rig'}
@@ -114,6 +145,7 @@ def scene(path, rig, out):
         objs.append(dict(type='LDFaceTurn', id='ft', go=go, enabled=True, data={'json': {'fileID': '1', 'guid': 'faceturn'}, 'images': ims, 'testKeys': False}))
     root = next(o['go'] for o in objs if o['type'] == 'Transform' and o['top'] and names[o['go']].startswith('Avatar'))
     add_rig(objs, root, rig, assets); leg_art(os.path.dirname(path) + '/Rig/legs', objs, assets, out)
+    if os.environ.get('ARMS'): arm_art(os.path.dirname(rig) + '/generated/arms', objs, assets, out)
     json.dump(dict(root=names[root], objects=objs, assets=assets), open(out + '/scene.json', 'w'), ensure_ascii=False)
 
 

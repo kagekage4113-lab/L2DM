@@ -27,6 +27,10 @@ public sealed class LDArmMesh : MonoBehaviour
     [LDLabel("絵の左上の位置")] public Vector2 topLeft;
     [LDLabel("1ユニットのピクセル数")] public float pixelsPerUnit = 100f;
     [LDLabel("描く順(大きいほど手前)")] public int sortingOrder = 1;
+    [Tooltip("体の絵から切り離した腕(python -m rig.arms)だけに入れます。手前に見せる絵で、「腕の絵」と同じ大きさ。入れると「腕の絵」(体に隠れる内側を描き足した物)は体の後ろに描き、この絵を手前に描きます。空なら今まで通り。")]
+    [LDLabel("手前に見せる絵(切り離した腕だけ)")] public Texture2D frontTexture;
+    [Tooltip("「手前に見せる絵」がある時の、「腕の絵」の描く順。体の絵より小さくします。")]
+    [LDLabel("体の後ろに描く順")] public int behindOrder;
 
     [Header("網目")]
     [Tooltip("網目の1マスの大きさ(絵の px)。小さいほどなめらかで重くなります。")]
@@ -100,6 +104,7 @@ public sealed class LDArmMesh : MonoBehaviour
     // 脇の切り口: 頂点ごとの留める強さと切り口の外向き、線を引いた絵
     float[] seamW, seamNx, seamNy; byte[] srcRgba; float[] srcGx, srcGy; int texW, texH; float lastSeamPin = float.NaN, lastSeamLine = float.NaN;
     Texture2D seamTex; MaterialPropertyBlock block;
+    byte[] frontRgba; Texture2D behindTex; MeshRenderer behind;   // 切り離した腕: 手前に見せる絵の画素、体の後ろに描く絵と部品
     bool lastWristTidy; float hrx, hry;
     // 整えた手の絵(再生中だけ。止めると元の絵に戻す)
     struct Trimmed { public SpriteRenderer r; public Sprite orig, made; public Texture2D tex; }
@@ -199,11 +204,26 @@ public sealed class LDArmMesh : MonoBehaviour
             if (sh != null) r.sharedMaterial = new Material(sh) { mainTexture = texture };
         }
         r.sortingOrder = sortingOrder;
+        BuildBehind(rgba, r);
         lastU = float.NaN; built = true; safeSum = float.NaN;
         UpdateSeam();
         RestoreHands();
         if (Application.isPlaying && wristTidy && !wristBendsSleeve) TrimHands();
         LateUpdate();
+    }
+
+    // 切り離した腕: 同じ網目を、体の後ろ(描き足しを含む絵)と手前(元の絵の所だけ)の2回描く。縁の薄い画素は手前だけに置く
+    void BuildBehind(byte[] rgba, MeshRenderer front)
+    {
+        frontRgba = null; var pix = LDRigMeshTools.Pixels(frontTexture);
+        if (pix == null || frontTexture.width != texW || frontTexture.height != texH) { if (behind != null) LDRigMeshTools.Kill(behind.gameObject); behind = null; return; }
+        frontRgba = LDRigMeshTools.TopDown(pix, texW, texH); var o = (byte[])rgba.Clone();
+        for (int k = 3; k < o.Length; k += 4) if (o[k] < 254 && 10 * frontRgba[k] >= 9 * o[k]) o[k] = 0;
+        LDRigMeshTools.Kill(behindTex); behindTex = new Texture2D(texW, texH, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, name = "LD 腕の絵(体の後ろ)", filterMode = texture.filterMode, wrapMode = TextureWrapMode.Clamp };
+        behindTex.SetPixels32(LDRigMeshTools.BottomUp(o, texW, texH)); behindTex.Apply(false);
+        if (behind == null) { var g = new GameObject("腕の網目(体の後ろ)") { hideFlags = HideFlags.DontSave }; g.transform.SetParent(transform, false); g.AddComponent<MeshFilter>(); behind = g.AddComponent<MeshRenderer>(); }
+        behind.GetComponent<MeshFilter>().sharedMesh = mesh; behind.sharedMaterial = front.sharedMaterial; behind.sortingLayerID = front.sortingLayerID; behind.sortingOrder = behindOrder;
+        var b = new MaterialPropertyBlock(); b.SetTexture("_MainTex", behindTex); behind.SetPropertyBlock(b);
     }
 
     // 布・飾りの範囲の画像(白=布・飾り)を、自動で見つけた描き込みに合わせる(大きい方を使う)
@@ -231,7 +251,7 @@ public sealed class LDArmMesh : MonoBehaviour
         float spx = (sx - topLeft.x) * ppu, spy = (sy + topLeft.y) * ppu, epx = (ex - topLeft.x) * ppu, epy = (ey + topLeft.y) * ppu;
         if (seamPin != lastSeamPin)
         {
-            seamW = seamPin > 0f ? LDArmHinge.SeamWeights(srcRgba, texW, texH, srcGx, srcGy, spx, spy, epx, epy, seamPin * halfW * ppu, out seamNx, out seamNy) : null;
+            seamW = seamPin > 0f && frontRgba == null ? LDArmHinge.SeamWeights(srcRgba, texW, texH, srcGx, srcGy, spx, spy, epx, epy, seamPin * halfW * ppu, out seamNx, out seamNy) : null;
             lastSeamPin = seamPin; lastU = float.NaN; safeSum = float.NaN;
         }
         bool tidy = wristTidy && !wristBendsSleeve;
@@ -241,16 +261,17 @@ public sealed class LDArmMesh : MonoBehaviour
             var r = GetComponent<MeshRenderer>();
             if (block == null) block = new MaterialPropertyBlock();
             r.GetPropertyBlock(block);
-            if (seamLine > 0f || tidy || ovlWhite)
+            var shown = frontRgba ?? srcRgba;
+            if (seamLine > 0f || tidy || ovlWhite || frontRgba != null)
             {
-                var o = srcRgba;
+                var o = shown;
                 // 手首: 前腕の切り口の薄い所を不透明に(手首を返した時に透けないように)
                 if (tidy) o = LDArmHinge.FillWristEnd(o, texW, texH, (wx - topLeft.x) * ppu, (wy + topLeft.y) * ppu, epx, epy, WristFillReach * halfW * ppu);
-                if (seamLine > 0f) o = LDArmHinge.DrawSeamLine(o, texW, texH, spx, spy, epx, epy, seamLine);
+                if (seamLine > 0f && frontRgba == null) o = LDArmHinge.DrawSeamLine(o, texW, texH, spx, spy, epx, epy, seamLine);
                 // 重なった所の線: 絵の透明な所に白い小さな四角を置き、線の帯はそこを塗る(色は頂点の色)
                 if (ovlWhite && whiteX >= 0)
                 {
-                    if (o == srcRgba) o = (byte[])srcRgba.Clone();
+                    if (o == shown) o = (byte[])shown.Clone();
                     for (int y = whiteY; y < whiteY + WhiteSize; y++) for (int x = whiteX; x < whiteX + WhiteSize; x++) { int k = 4 * (y * texW + x); o[k] = o[k + 1] = o[k + 2] = o[k + 3] = 255; }
                 }
                 if (seamTex == null || seamTex.width != texW || seamTex.height != texH)
@@ -525,6 +546,6 @@ public sealed class LDArmMesh : MonoBehaviour
     void OnDestroy()
     {
         RestoreHands();
-        LDRigMeshTools.Kill(mesh); LDRigMeshTools.Kill(seamTex);
+        LDRigMeshTools.Kill(mesh); LDRigMeshTools.Kill(seamTex); LDRigMeshTools.Kill(behindTex); if (behind != null) LDRigMeshTools.Kill(behind.gameObject);
     }
 }
