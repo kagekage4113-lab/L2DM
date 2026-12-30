@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LD カメラ</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f3f0,#1d1e22);--card:light-dark(#fff,#282a30);--text:light-dark(#26272b,#eceae5);--sub:light-dark(#6a6b70,#a3a4aa);--line:light-dark(#d9d7d1,#3b3e46);--main:light-dark(#2b6d6a,#6cc0ba);--on:light-dark(#fff,#13211f);--rec:light-dark(#b8382f,#ff8479)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 "Yu Gothic UI","Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+header{display:flex;gap:12px 20px;align-items:baseline;flex-wrap:wrap;padding:16px 20px 4px}h1{font-size:19px;margin:0}h2{font-size:15px;margin:0 0 8px}
+#link{color:var(--sub)}#link.bad{color:var(--rec)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;padding:12px 20px 28px;align-items:start;max-width:1280px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+button,select,input{font:inherit;color:inherit}button{background:none;border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer}button:hover:not(:disabled){border-color:var(--main)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--main);color:var(--on);border-color:var(--main);font-weight:600}button.rec{background:var(--rec);color:var(--on);border-color:var(--rec);font-weight:600}
+button[aria-pressed=true]{background:var(--main);color:var(--on);border-color:var(--main)}:focus-visible{outline:2px solid var(--main);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.chips{display:flex;flex-wrap:wrap;gap:6px}
+video{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--bg);border-radius:8px;display:block;margin-bottom:8px}video.mirror{transform:scaleX(-1)}video[hidden]{display:none}
+label.line{display:grid;grid-template-columns:minmax(120px,1fr) 1.4fr;gap:10px;align-items:center;margin:6px 0}input[type=range]{width:100%;accent-color:var(--main)}input[type=checkbox]{accent-color:var(--main);width:17px;height:17px;vertical-align:-3px}
+input[type=text],input[type=number],select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}input[type=number]{width:76px}
+.note{color:var(--sub);font-size:13.5px;margin:6px 0}#say{min-height:1.6em}
+.bar{display:grid;grid-template-columns:84px 1fr 44px;gap:8px;align-items:center;font-size:13px;margin:2px 0}.bar i{display:block;height:7px;border-radius:4px;background:var(--line);position:relative;overflow:hidden}.bar b{position:absolute;top:0;bottom:0;background:var(--main)}.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--sub)}
+.take{border-top:1px solid var(--line);padding:8px 0}.take:first-child{border-top:0}.take .name{font-weight:600;margin-right:auto;overflow-wrap:anywhere}details summary{cursor:pointer;color:var(--sub)}
+</style>
+</head>
+<body>
+<header><h1>LD カメラ <span id="who"></span></h1><span id="link" role="status">Unity を待っています</span></header>
+<main>
+<section aria-labelledby="h1">
+  <h2 id="h1">カメラ</h2>
+  <video id="video" class="mirror" muted playsinline hidden></video>
+  <div class="row"><button id="start" class="main">カメラを使う</button><button id="center" disabled>今の顔を正面にする</button><button id="fake">カメラなしで試す</button></div>
+  <p id="say" class="note" role="status">カメラの映像は、このブラウザの中だけで使います。Unity へ送るのは角度などの数字だけです。</p>
+  <div class="row"><select id="device" aria-label="使うカメラ" hidden></select></div>
+  <label class="line"><span>動きの大きさ</span><input id="gain" type="range" min="0.5" max="2" step="0.05"></label>
+  <label class="line"><span>なめらかさ</span><input id="smooth" type="range" min="0" max="1" step="0.05"></label>
+  <label class="line"><span>目の閉じやすさ</span><input id="shut" type="range" min="0.2" max="0.8" step="0.02"></label>
+  <div class="row"><label><input id="mirror" type="checkbox"> 鏡のように動かす</label><label><input id="body" type="checkbox"> 肩の傾きも使う</label></div>
+  <p id="limits" class="note"></p>
+  <details><summary>今の値</summary><div id="bars"></div></details>
+</section>
+<section aria-labelledby="h2">
+  <h2 id="h2">演技の録画</h2>
+  <label class="line"><span>名前</span><input id="name" type="text" maxlength="40" placeholder="例: あいさつ"></label>
+  <div class="row"><button id="rec" class="rec" disabled>録画する</button><button id="cancel" hidden>やめる</button><label><input id="loop" type="checkbox"> くり返す動きにする</label></div>
+  <p id="recsay" class="note" role="status">カメラを使っている間の動きを、60秒まで録れます。</p>
+  <div id="takes"></div>
+</section>
+<section aria-labelledby="h3">
+  <h2 id="h3">動き</h2>
+  <div id="poses" class="chips"></div>
+  <h2 style="margin-top:16px">表情</h2>
+  <div id="faces" class="chips"></div>
+  <label class="line"><span>表情の強さ</span><input id="power" type="range" min="0" max="1" step="0.05" value="1"></label>
+  <p class="note">動きと表情は別々に選べます。踊りながら笑う、カメラで動かしながら眠そうにする、もできます。</p>
+</section>
+</main>
+<script type="module" src="ld-app.js"></script>
+</body>
+</html>

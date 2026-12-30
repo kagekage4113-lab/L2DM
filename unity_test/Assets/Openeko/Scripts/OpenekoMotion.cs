@@ -103,6 +103,12 @@ namespace Openeko
             ready = true;
         }
 
+        // カメラや録画した演技が、ふだんの動きの上に足す分(LDFaceDrive が毎コマ入れる。全部 0 なら今までと同じ)
+        [NonSerialized] public float driveTilt;     // 首かしげ(度、プラス=左)
+        [NonSerialized] public float driveSway;     // 体の傾き(度、プラス=左)
+        [NonSerialized] public float driveNod;      // うつむき(1=頷きのいちばん下、マイナス=上を向く)
+        [NonSerialized] public float driveCalm;     // 1 で、自分で勝手にする頭のゆれと首かしげを止める
+
         // 外から呼べる: 首をかしげる(度数, 秒数 0 なら戻すまで保持)
         public void SetTilt(float deg) { tiltTargetDeg = deg; tiltReleaseAt = -1f; }
 
@@ -152,7 +158,7 @@ namespace Openeko
                 if (Input.GetKeyDown(KeyCode.N)) Nod(1f, 1);
                 if (Input.GetKeyDown(KeyCode.M)) Nod(1f, 2);
             }
-            float nodC = NodCurve(t) * nodStrength;
+            float nodC = NodCurve(t) * nodStrength + driveNod;
             float headNodY = -nodHeadDrop * nodC;
 
             // 呼吸と体のゆれ
@@ -161,12 +167,12 @@ namespace Openeko
             if (bodyPivot != null)
             {
                 bodyPivot.localPosition = new Vector3(bodyBasePos.x, bodyY, bodyBasePos.z);
-                float sway = Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, swaySeconds)) * swayDeg - tiltCurrent * bodyLeanRatio;
+                float sway = Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, swaySeconds)) * swayDeg - tiltCurrent * bodyLeanRatio + driveSway;
                 bodyPivot.localRotation = bodyBaseRot * Quaternion.Euler(0f, 0f, sway);
             }
 
             // ときどき首をかしげる
-            if (randomTilt)
+            if (randomTilt && driveCalm < 0.5f)
             {
                 if (t >= nextTiltAt)
                 {
@@ -181,14 +187,15 @@ namespace Openeko
             // 頭
             if (headPivot != null)
             {
-                float idle = Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, headIdleSeconds)) * headIdleDeg;
+                float idle = Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, headIdleSeconds)) * headIdleDeg * (1f - driveCalm);
                 tiltCurrent = Mathf.SmoothDamp(tiltCurrent, tiltTargetDeg + autoTilt, ref tiltVel, headTiltSmooth);
                 float nod = breath * breathHeadDeg;
-                float z = tiltCurrent + idle + nod;
+                float tilt = tiltCurrent + driveTilt;
+                float z = tilt + idle + nod;
                 headPivot.localRotation = headBaseRot * Quaternion.Euler(0f, 0f, z);
                 // 首かしげの連動: 首の上端が曲がり、頭が横へ逃げた分を体の真上へ戻す
                 Vector2 T = new Vector2(headBasePos.x, headBasePos.y);
-                float phi = tiltCurrent * neckBendRatio;
+                float phi = tilt * neckBendRatio;
                 Vector2 Tp = T;
                 if (neck != null && neck.basePoint != null)
                 {
@@ -214,8 +221,8 @@ namespace Openeko
                 }
                 if (softBody != null)
                 {
-                    softBody.liftL = tiltCurrent * shoulderLift;
-                    softBody.liftR = -tiltCurrent * shoulderLift;
+                    softBody.liftL = tilt * shoulderLift;
+                    softBody.liftR = -tilt * shoulderLift;
                 }
                 headPivot.localScale = new Vector3(headBaseScale.x * (1f + nodHeadSquash * 0.5f * nodC),
                                                    headBaseScale.y * (1f - nodHeadSquash * nodC), headBaseScale.z);
@@ -231,7 +238,7 @@ namespace Openeko
                 {
                     var np = nodParts[i];
                     if (np == null || np.part == null) continue;
-                    float c = np.lag > 0.0001f ? NodCurve(t - np.lag) * nodStrength : nodC;    // 遅れ付きの頷き
+                    float c = np.lag > 0.0001f ? NodCurve(t - np.lag) * nodStrength + driveNod : nodC;    // 遅れ付きの頷き
                     var want = new Vector3(0f, -nodFaceDrop * c * np.follow, 0f);
                     np.part.localPosition += want - np.applied;      // 差分だけ動かす(他のスクリプトの動きを邪魔しない)
                     np.applied = want;

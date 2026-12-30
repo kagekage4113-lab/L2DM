@@ -20,6 +20,14 @@ namespace OpenekoLD
         public SpriteRenderer browL, browR;
         public Transform mouthRoot;                          // 口の大きさ用の入れ物(口パクが口そのものの大きさを動かすので、その外側で拡大する)
 
+        // ---- カメラや録画した演技の分(LDFaceDrive が毎コマ入れる。強さ 0 なら今までと同じ) ----
+        [System.NonSerialized] public float driveWeight;                       // 0〜1。自動まばたきとマウスを追う目を止める強さ(下の値には、もう掛けてある)
+        [System.NonSerialized] public float driveOpenL = 1f, driveOpenR = 1f;  // 画面の左・右の目の開き(1=ふつう)。表情のまぶたに掛けるので、眠い目のままでもまばたきする
+        [System.NonSerialized] public Vector2 driveGaze;                       // 視線(-1〜1)
+        [System.NonSerialized] public float driveBrow, driveSmile;             // 眉の上下(px)・下まぶたの上がり(0〜1)
+        [System.NonSerialized] public string driveVowel = "";                  // 口の絵(A/I/U/E/O、閉じていれば空)
+        [System.NonSerialized] public bool driveSmileMouth;                    // 閉じた口を、微笑みの絵にする
+
         // ---- 口 ----
         [Range(0.5f, 1.6f)] public float mouthSize = 1.1f;  // 口の大きさ(1 = オペねこと同じ)
 
@@ -55,6 +63,12 @@ namespace OpenekoLD
         {
             if (mouthRenderer == null || mouthSprites == null || mouthSprites.Length <= (int)Mouth.Closed) return;
             var shape = mouthShape == Mouth.Auto ? Rest(expression) : mouthShape;
+            if (driveWeight > .5f && mouthShape == Mouth.Auto)
+            {
+                if (driveSmileMouth && shape == Mouth.Closed) shape = Mouth.Smile;
+                bool lipOn = Application.isPlaying && lip && lip.isActiveAndEnabled && lip.mouth == mouthRenderer;
+                if (!lipOn && !string.IsNullOrEmpty(driveVowel)) shape = (Mouth)((int)Mouth.A + "AIUEO".IndexOf(driveVowel[0]));   // 口パクの部品が無いキャラは、ここで絵を替える
+            }
             var next = (int)shape < mouthSprites.Length ? mouthSprites[(int)shape] : null;
             if (!next) next = mouthSprites[(int)Mouth.Closed];
             if (!next) return;
@@ -84,6 +98,7 @@ namespace OpenekoLD
         }
         public Expression expression = Expression.Normal;
         public float expressionSeconds = 0.25f;
+        [Range(0f, 1f)] public float expressionStrength = 1f;   // 表情の強さ(1=そのまま、0=ふつうの顔)
 
         [System.Serializable]
         public struct Pose
@@ -127,6 +142,12 @@ namespace OpenekoLD
                 case Expression.TinyIris: { var p = P(-.08f, 0, 0, 4, 0, 1); p.iris = .3f; return p; }
                 default: return P(0, 0, 0, 0, 0, 0);
             }
+        }
+
+        static Pose Weaken(Pose p, float k)
+        {
+            return new Pose { squeeze = p.squeeze * k, calm = p.calm * k, lid = p.lid * k, smile = p.smile * k, rightLid = p.rightLid * k, rightSmile = p.rightSmile * k, lowerRaise = p.lowerRaise * k,
+                browHeight = p.browHeight * k, browInner = p.browInner * k, browArch = p.browArch * k, gaze = p.gaze * k, iris = 1f + ((p.iris <= 0f ? 1f : p.iris) - 1f) * k };
         }
 
         // ---- 手で足す量(表情の上に足される) ----
@@ -226,7 +247,7 @@ namespace OpenekoLD
             }
             else mouseGaze = Vector2.zero;
             surpriseIris = surpriseIrisSize;
-            var tgt = Preset(expression);
+            var tgt = Preset(expression); if (expressionStrength < 1f) tgt = Weaken(tgt, Mathf.Clamp01(expressionStrength));
             if (dt > 0)
             {
                 float st = Mathf.Max(0.01f, expressionSeconds);
@@ -248,7 +269,7 @@ namespace OpenekoLD
             // まばたき(閉じる→開く。止まらない)
             if (dt > 0)
             {
-                if (autoBlink && blinkPhase < 0) { blinkTimer -= dt; if (blinkTimer <= 0) { blinkPhase = 0; twice = Random.value < doubleBlinkChance; } }
+                if (autoBlink && driveWeight <= .5f && blinkPhase < 0) { blinkTimer -= dt; if (blinkTimer <= 0) { blinkPhase = 0; twice = Random.value < doubleBlinkChance; } }
                 if (blinkPhase >= 0)
                 {
                     blinkPhase += dt; float c = Mathf.Max(0.01f, closeSeconds), o = Mathf.Max(0.01f, openSeconds);
@@ -270,13 +291,15 @@ namespace OpenekoLD
             if (data == null || mats == null) return;
             if (mouthRoot != null && mouthRoot.localScale.x != mouthSize) mouthRoot.localScale = new Vector3(mouthSize, mouthSize, 1f);
             ApplyMouth();
-            Vector2 g = cur.gaze + gaze + mouseGaze; if (g.magnitude > gazeLimit) g = g.normalized * gazeLimit;
+            float dw = Mathf.Clamp01(driveWeight);
+            Vector2 g = cur.gaze + gaze + mouseGaze * (1f - dw) + driveGaze * gazeLimit; if (g.magnitude > gazeLimit) g = g.normalized * gazeLimit;
             for (int s = 0; s < 2; s++)
             {
                 var e = data.eyes[s];
                 float lid = Mathf.Clamp(s == 0 ? cur.lid + lidAddL : cur.rightLid + lidAddR, -0.3f, 1f);
                 lid = lid + blink * (1 - lid);
-                float sm = Mathf.Clamp01((s == 0 ? cur.smile : cur.rightSmile) + smileAdd), rs = Mathf.Clamp01(cur.lowerRaise + lowerRaiseAdd);
+                float open = s == 0 ? driveOpenL : driveOpenR; if (open < 1f) lid += (1f - Mathf.Max(0f, open)) * (1f - lid); else if (open > 1f) lid -= Mathf.Min(open - 1f, .25f) * .3f * (1f - Mathf.Clamp01(lid));
+                float sm = Mathf.Clamp01((s == 0 ? cur.smile : cur.rightSmile) + smileAdd), rs = Mathf.Clamp01(cur.lowerRaise + lowerRaiseAdd + driveSmile);
                 WriteEyeCurve(curveTex[s], e, lid, sm, rs);
                 for (int m = 0; m < 5; m++)
                 {
@@ -288,7 +311,7 @@ namespace OpenekoLD
                     mat.SetVector("_Iris", new Vector4(e.irisX, e.irisY, cur.iris * irisSize, 0));
                 }
                 var b = data.brows[s];
-                WriteBrowCurve(curveTex[2 + s], b, cur.browHeight + browHeightAdd, cur.browInner + browInnerAdd, cur.browArch + browArchAdd);
+                WriteBrowCurve(curveTex[2 + s], b, cur.browHeight + browHeightAdd + driveBrow, cur.browInner + browInnerAdd, cur.browArch + browArchAdd);
             }
         }
 

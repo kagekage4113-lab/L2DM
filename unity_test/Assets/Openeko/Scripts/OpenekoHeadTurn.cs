@@ -47,6 +47,8 @@ namespace Openeko
         [Header("動かす部品(メニュー Openeko > Add Head Turn で自動設定。数字は手で直してよい)")]
         public Part[] 部品;
 
+        [NonSerialized] public float drive;                // カメラや録画した演技が足す向き(LDFaceDrive が毎コマ入れる。なめらかさは付いているので、そのまま足す)
+
         float cur, vel, keyTurn;
         bool cylReady; float cylCenter, cylRadius;
 
@@ -76,7 +78,7 @@ namespace Openeko
             if (視線に連動 && gaze != null) goal += gaze.FaceGaze.x * 視線からの向き;
             goal = Mathf.Clamp(goal, -1f, 1f);
             cur = Mathf.SmoothDamp(cur, goal, ref vel, Mathf.Max(0.001f, なめらかさ));
-            Apply(cur);
+            Apply(drive == 0f ? cur : Mathf.Clamp(cur + drive, -1f, 1f));
         }
 
         void OnDisable() { Apply(0f); }   // 外したら、元の位置・大きさに戻す

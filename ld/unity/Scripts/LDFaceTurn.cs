@@ -53,6 +53,9 @@ namespace OpenekoLD
         [LDLabel("向き別の絵")] public Sprite[] images = new Sprite[0];
         [LDLabel("影のシェーダー(LD/ShadowTurn)")] public Shader shadowShader;
 
+        /// <summary>カメラや録画した演技が足す向き(度。LDFaceDrive が毎コマ入れる。なめらかさは付いているので、そのまま足す)</summary>
+        [System.NonSerialized] public float driveX, driveY;
+
         class Item { public string name, group; public Transform tr, frame; public float fx, fy; public int order; public readonly List<LDKeyformMesh> meshes = new List<LDKeyformMesh>(); public int seen = -1; public SpriteRenderer receiver; public string receiverGroup; }
 
         Doc doc; readonly List<Item> items = new List<Item>(); readonly Dictionary<string, LDKeyformPose> poses = new Dictionary<string, LDKeyformPose>();
@@ -130,7 +133,8 @@ namespace OpenekoLD
             if (!use) { gx = gy = 0f; }
             if (smooth > .001f && Time.deltaTime > 0f) { curX = Mathf.SmoothDamp(curX, gx, ref velX, smooth); curY = Mathf.SmoothDamp(curY, gy, ref velY, smooth); } else { curX = gx; curY = gy; }
             if (Mathf.Abs(curX - gx) < .02f && Mathf.Abs(curY - gy) < .02f) { curX = gx; curY = gy; }
-            Apply(curX, curY);
+            if (driveX == 0f && driveY == 0f || !use) { Apply(curX, curY); return; }
+            Apply(Mathf.Clamp(curX + driveX, Mathf.Max(rx.x, -limitX), Mathf.Min(rx.y, limitX)), Mathf.Clamp(curY + driveY, Mathf.Max(ry.x, -limitY), Mathf.Min(ry.y, limitY)));
         }
 
         void OnDisable() { foreach (var it in items) foreach (var m in it.meshes) m.Rest(); foreach (var q in fills) q.Hide(); turned = false; }

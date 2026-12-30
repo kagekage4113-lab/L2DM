@@ -1,0 +1,31 @@
+// camera_check.sh 用: 仮の Unity に足す物(声の口パクの型・目の切り抜きの型・JSON の書き出し)と、目・眉のシェーダー(ld/unity/Shaders/LDFaceLayer.shader)を1画素ずつ写した計算。
+using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.Reflection; using System.Text; using UnityEngine;
+namespace uLipSync { public struct LipSyncInfo { public string phoneme; public float volume; } public class Ev { readonly List<Action<LipSyncInfo>> l=new List<Action<LipSyncInfo>>(); public void AddListener(Action<LipSyncInfo> a)=>l.Add(a); public void RemoveListener(Action<LipSyncInfo> a)=>l.Remove(a); public void Invoke(LipSyncInfo i){ foreach(var a in l.ToArray()) a(i); } } public class uLipSync : MonoBehaviour { public Ev onLipSyncUpdate=new Ev(); } }
+namespace UnityEngine {
+  public class SpriteMask : Renderer { public Sprite sprite; } public class AudioClip : Object {} public class AudioSource : Behaviour { public AudioClip clip; public bool isPlaying; public void Play(){} public void Stop(){} }
+  public class WaitForSeconds { public WaitForSeconds(float s){} }
+  public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
+  public static class MoreJson { static readonly CultureInfo ci=CultureInfo.InvariantCulture;
+    public static string Write(object o){ if(o==null) return "\"\""; if(o is string){ var b=new StringBuilder("\""); foreach(char c in (string)o) b.Append(c=='"'||c=='\\'?"\\"+c:c<' '?"\\u"+((int)c).ToString("x4"):c.ToString()); return b.Append('"').ToString(); } if(o is bool) return (bool)o?"true":"false"; if(o is float) return ((float)o).ToString("R",ci); if(o is int) return ((int)o).ToString(ci);
+      if(o is IList){ var l=new List<string>(); foreach(var x in (IList)o) l.Add(Write(x)); return "["+string.Join(",",l)+"]"; } var m=new List<string>(); foreach(var f in o.GetType().GetFields(BindingFlags.Public|BindingFlags.Instance)) if(!f.IsNotSerialized) m.Add("\""+f.Name+"\":"+Write(f.GetValue(o))); return "{"+string.Join(",",m)+"}"; } }
+}
+namespace Openeko { public class OpenekoSubtitle : MonoBehaviour { public void Play(){} } }
+namespace StageRun { public static class FaceLayer {
+  static float Sat(double x)=>x<0?0:x>1?1:(float)x; static float Lerp(float a,float b,float t)=>a+(b-a)*t; static float Step(float a,float b,float x){ float t=Sat((x-a)/(b-a)); return t*t*(3-2*t); }
+  // tex2Dlod(_CurveTex, u): 1行の絵を、となりの点と混ぜて読む
+  static Color Curve(Texture2D t,float u){ float x=u*t.width-.5f; int i=(int)Math.Floor(x); float f=x-i; var a=t.line[Math.Max(0,Math.Min(t.width-1,i))]; var b=t.line[Math.Max(0,Math.Min(t.width-1,i+1))]; return new Color(Lerp(a.r,b.r,f),Lerp(a.g,b.g,f),Lerp(a.b,b.b,f),Lerp(a.a,b.a,f)); }
+  public static void Frag(Material m,Texture2D tex,float uvx,float uvy,out float R,out float G,out float B,out float A){
+    R=G=B=A=0; var ct=(Texture2D)m.Get<Texture>("_CurveTex",null); if(ct.line==null) return; float mode=m.Get("_Mode",0f),T=m.Get("_T",0f),sm=m.Get("_Smile",0f),thin=m.Get("_Thin",.45f),follow=m.Get("_Follow",.5f); var size=m.Get("_Size",new Vector4(1,1,0,0)); var off=m.Get("_Offset",new Vector4(0,0,0,0)); var trim=m.Get("_Trim",new Vector4(5,11,0,0)); var iris=m.Get("_Iris",new Vector4(0,0,1,0)); var marks=m.Get("_Marks",new Vector4(0,0,0,0));
+    float W=size.x,H=size.y,px=uvx*W,py=(1-uvy)*H; Func<float,Color> Cv=x=>Curve(ct,(x+.5f)/W); var c=Curve(ct,uvx); float u=c.r*H,lo=c.g*H,up0=c.b*H,lo0=c.a*H,sx=px,sy=py,a=1;
+    if(mode<.5f) a=Sat(py-u+.5f)*Sat(lo-py+.5f)*Sat(lo-u);
+    else if(mode<1.5f){ a=Sat(py-u+.5f)*Sat(lo-py+.5f)*Sat(lo-u); float k=Math.Max(.2f,iris.z); sx=iris.x+(px-off.x-iris.x)/k; sy=iris.y+(py-off.y-iris.y)/k; var w=(Texture2D)m.Get<Texture>("_WhiteTex",null); Stage.Sample(w,uvx,uvy,out _,out _,out _,out float wa); a*=wa; }
+    else if(mode<2.5f){ float th=1-thin*T; sy=up0+(py-u)/th; if(trim.w>trim.z){ Corner(Cv,px,py,trim.z*W,-1,th,H,ref sx,ref sy); Corner(Cv,px,py,trim.w*W,1,th,H,ref sx,ref sy); }
+      float closing=Step(.7f,1,T)*(1-sm); a=1-closing*Sat(((u-py)-trim.x)/(trim.y-trim.x)); float s=Sat(sm*T*2); if(trim.w>trim.z){ float outD=Math.Max(trim.z*W-px,px-trim.w*W); a*=1-s*Sat((outD+3)/3); } a*=1-s*Sat(((u-py)-4)/3); }
+    else if(mode<3.5f){ sy=py-(lo-lo0); a=1-sm*T; } else if(mode<4.5f){ sy=py-follow*(u-up0); a=1-T; } else sy=py-c.r*H;
+    float qx=sx/W,qy=1-sy/H,shut=Step(.82f,.99f,T); if(mode>2.5f&&mode<3.5f) a*=1-shut; if(qx<0||qx>1||qy<0||qy>1) a=0;
+    Stage.Sample(tex,qx,qy,out R,out G,out B,out A); A*=a;
+    if(mode>1.5f&&mode<2.5f&&shut>0&&trim.w>trim.z){ float span=(trim.w-trim.z)*W,mid=.5f*(trim.z+trim.w)*W,t=(px-mid)/span; var ce=Cv((float)Math.Floor(mid)); Stage.Sample(tex,((float)Math.Floor(mid)+.5f)/W,1-ce.b+1.5f/H,out float ir,out float ig,out float ib,out float ia); if(ia<=.3f){ ir=.21f; ig=.13f; ib=.10f; }
+      float cap=Sat(span*(.5f-Math.Abs(t))+.5f),rad=Math.Max(.6f,span*.083f*(1-thin))*(float)Math.Sqrt(Sat(1-4*t*t)),ink=cap*Sat(rad+.5f-Math.Abs(py-u+.6f)),dy=Math.Abs(py-ce.r*H),v=Sat(.5f-t*marks.z)*span*.31f,sq=cap*Sat(.5f+span*.065f-Math.Abs(dy-v)),calm=cap*Sat(.5f+span*.12f-dy); ink=Lerp(Lerp(ink,sq,marks.x),calm,marks.y);
+      R=Lerp(R,ir,shut); G=Lerp(G,ig,shut); B=Lerp(B,ib,shut); A=Lerp(A,ink,shut); } }
+  static void Corner(Func<float,Color> Cv,float px,float py,float xc,float sgn,float th,float H,ref float sx,ref float sy){ float xi=xc-sgn*5; var cc=Cv(xc); var ci=Cv(xi); double s0=(cc.b-ci.b)*H/(xc-xi),s1=(cc.r-ci.r)*H/(xc-xi),d=Math.Max(-1.047,Math.Min(1.047,Math.Atan(s1)-Math.Atan(s0))); float dx=px-xc,dy=py-cc.r*H,cs=(float)Math.Cos(-d),sn=(float)Math.Sin(-d),rx=xc+cs*dx-sn*dy,ry=cc.b*H+(sn*dx+cs*dy)/th,t=Sat((sgn*(px-xc)+6)/6); sx=Lerp(sx,rx,t); sy=Lerp(sy,ry,t); }
+} }

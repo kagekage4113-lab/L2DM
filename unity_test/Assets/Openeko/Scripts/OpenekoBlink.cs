@@ -50,6 +50,10 @@ namespace Openeko
         public bool hideLowerLidInSmile = true; // 笑い目のあいだ、下まぶたの線(下まつ毛)を隠す
         public bool hideCreaseInSmile = true; // 笑い目のあいだ、二重の線を隠す
 
+        // カメラや録画した演技の目(LDFaceDrive が毎コマ入れる。画面の左・右の開き、1=ふつう)。今のまぶたの上に重ねるので、ジト目のままでもまばたきする
+        [NonSerialized] public float driveWeight, driveOpenL = 1f, driveOpenR = 1f;
+        bool driven;
+
         bool hold;
         bool smile;
         readonly Dictionary<SpriteRenderer, Vector3[]> lashBase = new Dictionary<SpriteRenderer, Vector3[]>();
@@ -199,8 +203,25 @@ namespace Openeko
 
         void Update()
         {
-            if (!autoBlink || hold || busy || gliding) return;
+            if (!autoBlink || hold || busy || gliding || driveWeight > 0.5f) return;
             if (Time.time >= nextAt) StartCoroutine(BlinkRoutine());
+        }
+
+        void LateUpdate()
+        {
+            bool now = driveOpenL != 1f || driveOpenR != 1f;
+            if (now || driven) ShowValue(lidValue);
+            driven = now;
+        }
+
+        // 左右の目を別々に閉じる分。どちらの目かは、まつ毛の置いてある所で決める
+        float Driven(EyeSet e, float v)
+        {
+            if (driveOpenL == 1f && driveOpenR == 1f || e.lash == null || eyes.Length < 2) return v;
+            float x = e.lash.transform.position.x, mid = 0f; int n = 0;
+            foreach (var q in eyes) if (q != null && q.lash != null) { mid += q.lash.transform.position.x; n++; }
+            float open = Mathf.Clamp01(x < mid / Mathf.Max(1, n) ? driveOpenL : driveOpenR);
+            return v + (1f - open) * (4f - v);
         }
 
         public void BlinkNow() { if (!busy && !hold && !gliding) StartCoroutine(BlinkRoutine()); }
@@ -312,12 +333,13 @@ namespace Openeko
         }
 
         // まぶたの位置 v(0=開き 〜 4=閉じ)に合わせて、まつ毛・二重・目の開きの絵を出す。間のコマがあれば、半分刻みで滑らかに
-        void ShowValue(float v)
+        void ShowValue(float all)
         {
             if (eyes == null) return;
             foreach (var e in eyes)
             {
                 if (e == null) continue;
+                float v = Driven(e, all);
                 Warp w; bool hasWarp = warps.TryGetValue(e, out w);
                 if (hasWarp)
                 {

@@ -112,9 +112,15 @@ public sealed class LDRigPlayer : MonoBehaviour
     /// <summary>体の網目(確かめ用。曲げていない時は null)。</summary>
     public LDRigBodyShape Body { get { return layers.Count > 0 ? layers[0].shape : null; } }
 
+    /// <summary>オン: 表情を LDActor.SetExpression で別に選んでいるので、感情や姿勢が変わっても表情(LDFace)は触らない。</summary>
+    [NonSerialized] public bool keepExpression;
+    /// <summary>録画した演技の名前なら、それを再生して true を返す(LDActor が入れる)。</summary>
+    [NonSerialized] public Func<string, bool> playRecorded;
+
     /// <summary>感情の名前で、姿勢と表情を一緒に変える(例: "think"・"joy"・"悩む")。知らない名前・空・"natural" なら、ふだんへ戻す。同じ名前の姿勢があれば true。</summary>
     public bool SetEmotion(string emotion)
     {
+        if (playRecorded != null && playRecorded(emotion)) return true;
         // OpenekoEmotion(眉・耳・視線など)が付いているキャラでは、そちらにも同じ名前を渡す。姿勢は LDPosePlayer がその感情を見て変えることもある
         if (openekoEmotion != null) openekoEmotion.SetEmotion(string.IsNullOrEmpty(emotion) ? "natural" : emotion);
         var p = poses != null ? poses.Find(emotion) : null;
@@ -577,12 +583,19 @@ public sealed class LDRigPlayer : MonoBehaviour
         foreach (var q in art.legs)
         {
             var t = q.id.EndsWith("L", StringComparison.Ordinal) ? legL : legR; var l = MakeLayer(sr, "全身リグ " + q.id, SpriteMaterial(t), out grid, ArtSprite(t, sr, q.box)); if (l == null) continue;
-            l.shape = new LDRigBodyShape(sk, l.x, l.y, grid, null, new[] { q.side == 0, q.side == 1 }); l.mesh.triangles = l.shape.tris; l.u = l.v = null; l.when = 2; l.mr.enabled = false; l.mr.sortingOrder = sr.sortingOrder + q.order;
+            l.shape = new LDRigBodyShape(sk, l.x, l.y, grid, null, new[] { q.side == 0, q.side == 1 }); l.mesh.triangles = l.shape.tris; l.u = l.v = null; l.when = 2; l.mr.enabled = false; l.mr.sortingOrder = sr.sortingOrder + (q.order > 0 && Taken(sr, q.order) ? 0 : q.order);   // 描く順の刻みが細かい場面では、スカートと同じ順になって手前に出てしまうので、体と同じ順の少し手前にする
             // 同じ描く順の物があっても、体より手前・影より奥になるように、少しだけ手前へ置く
             l.go.transform.localPosition = new Vector3(0f, 0f, q.order > 0 ? -.001f : .001f);
             Finish(l);
         }
         layers[0].when = 1;
+    }
+
+    // 体から up 枚手前までに、もうほかの部品(スカートなど)があるか
+    bool Taken(SpriteRenderer sr, int up)
+    {
+        foreach (var o in GetComponentsInChildren<Renderer>(true)) if (o != sr && o.name.IndexOf("全身リグ", StringComparison.Ordinal) < 0 && o.sortingOrder > sr.sortingOrder && o.sortingOrder <= sr.sortingOrder + up) return true;
+        return false;
     }
 
     void BuildBody(LDRigAsset r, LDRigDataPart part, SpriteRenderer sr)
@@ -889,7 +902,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     // ---------------------------------------------------------------- 表情と手の形
     void Face(EmotionFace f, LDPoseData p)
     {
-        if (ldFace != null && (f != null || faceSet)) ldFace.expression = f != null ? f.expression : LDFace.Expression.Normal;
+        if (ldFace != null && !keepExpression && (f != null || faceSet)) ldFace.expression = f != null ? f.expression : LDFace.Expression.Normal;
         for (int s = 0; s < 2; s++)
         {
             var a = arms[s]; if (a == null || a.hand == null) continue;

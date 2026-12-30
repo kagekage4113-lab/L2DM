@@ -28,9 +28,15 @@ public static class LDRigSetup
             EditorSceneManager.OpenScene(copy);
         }
         var avatar = Avatar(); if (avatar == null) return;
-        var player = Attach(avatar, AssetDatabase.LoadAssetAtPath<TextAsset>(rigPath), FindAsset(dir + "/Rig"), AssetDatabase.LoadAssetAtPath<TextAsset>(PosesPath)); Legs(player, dir + "/Rig/legs");
+        var player = AttachFrom(avatar, dir);
         EditorSceneManager.MarkSceneDirty(avatar.scene); EditorSceneManager.SaveScene(avatar.scene); Selection.activeGameObject = avatar;
         Debug.Log("[LD 全身リグ] " + copy + " に付けました。再生して、頭・手・腰・足の丸をつかむか、左のボタンを押してください。", player);
+    }
+
+    /// <summary>キャラのフォルダの Rig/ にある物(rig.json・分けた脚の絵)で付ける</summary>
+    public static LDRigPlayer AttachFrom(GameObject avatar, string dir)
+    {
+        var p = Attach(avatar, AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "/Rig/rig.json"), FindAsset(dir + "/Rig"), AssetDatabase.LoadAssetAtPath<TextAsset>(PosesPath)); Legs(p, dir + "/Rig/legs"); return p;
     }
 
     /// <summary>アバターに3つの部品を付ける(もうあれば、つなぎ先だけを入れ直す)</summary>

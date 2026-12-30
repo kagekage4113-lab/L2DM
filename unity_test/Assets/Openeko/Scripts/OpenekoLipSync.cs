@@ -42,6 +42,10 @@ namespace Openeko
         [Header("テスト用(Tキーで鳴らす)")]
         public AudioClip testClip;
 
+        // カメラや録画した演技の口(LDFaceDrive が毎コマ入れる。強さ 0 なら今までと同じ)。声が鳴っている間は、声のほうを使う
+        [System.NonSerialized] public float driveWeight, driveOpen;
+        [System.NonSerialized] public string driveVowel = "";
+
         string phoneme = "-";
         float targetVolume = 0f;
         float smooth = 0f;
@@ -89,9 +93,10 @@ namespace Openeko
         // 表情の切り替え側から呼ぶ: 喋っていないときの口を替える
         public void SetRestSprite(Sprite s) { restSprite = s; }
 
-        Sprite VowelSprite()
+        Sprite VowelSprite() { return VowelSprite(phoneme); }
+        Sprite VowelSprite(string name)
         {
-            switch ((phoneme ?? "").ToUpperInvariant())
+            switch ((name ?? "").ToUpperInvariant())
             {
                 case "A": return a;
                 case "I": return i;
@@ -137,8 +142,12 @@ namespace Openeko
             Sprite rest = restSprite != null ? restSprite : closed;
             float open01 = Mathf.Clamp01((smooth - closeVolume) / Mathf.Max(0.0001f, fullVolume - closeVolume));
 
+            // カメラの口: 声が鳴っていない時だけ
+            bool byFace = driveWeight > 0.01f && smooth <= closeVolume;
+            if (byFace) open01 = string.IsNullOrEmpty(driveVowel) ? 0f : Mathf.Clamp01(driveOpen);
+
             // 母音の形は、最短の間隔を空けて替える
-            var v = VowelSprite();
+            var v = byFace ? VowelSprite(driveVowel) : VowelSprite();
             if (v != null && v != vowelSprite && Time.time - lastChange >= minHoldSeconds)
             {
                 vowelSprite = v;

@@ -19,6 +19,7 @@ public class LDFaceEditor : Editor
 
         OpenekoUI.Title("表情");
         OpenekoUI.F(so, "expression", "表情");
+        OpenekoUI.F(so, "expressionStrength", "表情の強さ", "1 = そのまま / 0 = ふつうの顔");
         OpenekoUI.F(so, "expressionSeconds", "切り替えの秒数", "表情を変えたとき、新しい形へ移るまでのおおよその秒数");
 
         OpenekoUI.Title("手で足す量(表情の上に足す)");

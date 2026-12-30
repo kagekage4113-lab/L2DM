@@ -62,6 +62,10 @@ namespace Openeko
         public float turnReach = 1.0f;              // 中心から何ユニット離れたら最大に効かせるか
         public FacePart[] faceParts;                // 動かす部品の一覧(メニュー Openeko > Add Gaze Follow で自動設定)
 
+        // カメラや録画した演技の分(LDFaceDrive が毎コマ入れる。強さ 0 なら今までと同じ)
+        [NonSerialized] public float driveWeight;
+        [NonSerialized] public Vector2 driveGaze, driveFace;   // 黒目の向き・顔の向き(-1〜1)
+
         Vector2 faceCur, faceVel;
         public Vector2 FaceGaze { get { return faceCur; } }   // 顔がついていく向き(-1〜1。ゆらぎは含まない)。OpenekoHeadTurn が使う
         Camera cam;
@@ -147,6 +151,7 @@ namespace Openeko
             Vector2 f;
             if (TryFollow(out f)) baseGaze = f;                      // 追う相手がいるときは、そちらを向く
             Vector2 goal = new Vector2(Mathf.Clamp(baseGaze.x + drift.x, -1f, 1f), Mathf.Clamp(baseGaze.y + drift.y, -1f, 1f));
+            if (driveWeight > 0f) goal = goal * (1f - driveWeight) + driveGaze;
             cur = Vector2.SmoothDamp(cur, goal, ref vel, Mathf.Max(0.001f, smoothTime));
             if (外と内で分ける)
             {
@@ -166,7 +171,8 @@ namespace Openeko
 
             // 顔の中身は、ゆらぎを除いた向きに、黒目より遅れてついていく
             Vector2 faceGoal = faceFollow ? new Vector2(Mathf.Clamp(baseGaze.x, -1f, 1f), Mathf.Clamp(baseGaze.y, -1f, 1f)) : Vector2.zero;
-            faceCur = Vector2.SmoothDamp(faceCur, faceGoal, ref faceVel, Mathf.Max(0.001f, faceSmooth));
+            if (driveWeight > 0f) faceGoal = faceGoal * (1f - driveWeight) + driveFace;
+            faceCur = Vector2.SmoothDamp(faceCur, faceGoal, ref faceVel, Mathf.Max(0.001f, driveWeight > 0.5f ? 0.04f : faceSmooth));   // カメラの値は、もうなめらか
             if (faceParts != null)
                 foreach (var fp in faceParts)
                 {
