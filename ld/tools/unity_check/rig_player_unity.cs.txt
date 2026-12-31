@@ -120,7 +120,8 @@ namespace UnityEngine {
   [AttributeUsage(AttributeTargets.Class,AllowMultiple=true)] public class RequireComponent : Attribute { public RequireComponent(Type a){} public RequireComponent(Type a,Type b){} }
   // 項目の名前で埋める JSON
   public static class JsonUtility { static string s; static int p;
-    public static object Parse(string t){ s=t; p=0; return Read(); } public static T FromJson<T>(string t)=>(T)To(Parse(t),typeof(T),null); public static void FromJsonOverwrite(string t,object o){ Fill(o,(Dictionary<string,object>)Parse(t),null); } public static string ToJson(object o,bool b=false)=>"";
+    public static object Parse(string t){ s=t; p=0; try{ return Read(); } catch(IndexOutOfRangeException){ throw new ArgumentException("JSON parse error"); } }   // 途中で切れた JSON は、本物と同じ種類の誤りにする
+    public static T FromJson<T>(string t)=>(T)To(Parse(t),typeof(T),null); public static void FromJsonOverwrite(string t,object o){ Fill(o,(Dictionary<string,object>)Parse(t),null); } public static string ToJson(object o,bool b=false)=>"";
     static void Ws(){ while(p<s.Length&&char.IsWhiteSpace(s[p])) p++; }
     static object Read(){ Ws(); char c=s[p];
       if(c=='{'){ p++; var d=new Dictionary<string,object>(); Ws(); while(s[p]!='}'){ Ws(); var k=(string)Read(); Ws(); p++; d[k]=Read(); Ws(); if(s[p]==',')p++; Ws(); } p++; return d; }
