@@ -159,7 +159,7 @@ class Player:
         feet = bool(c.get('leftFootX'))
         go = .4 if feet and not any(l is not None and not l.lock for l in s.v.legs) else 1.0      # 足先が絵に無いキャラは、踏みかえずに、その場でゆれるだけ
         s.b[0], s.b[3] = sg * (p.get('headRoll', 0.0) + sz * at('headRoll')), sg * (p.get('lean', 0.0) + sz * at('lean'))
-        s.b[4], s.b[5] = sg * (p.get('hipsX', 0.0) + sz * go * at('hipsX')), p.get('hipsY', 0.0) + sz * at('hipsY')
+        s.b[4], s.b[5] = sg * (p.get('hipsX', 0.0) + sz * go * at('hipsX')), p.get('hipsY', 0.0) + sz * max(0.0, at('hipsY'))      # 腰は、立った高さより上げない
         for i in range(2):
             side = 'left' if (i == 0) != s.mir else 'right'
             if feet:

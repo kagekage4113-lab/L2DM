@@ -215,7 +215,7 @@ def bake(m, root):
     deg = np.degrees
     X = np.stack([L[0], L[1], soft(L[2] * m.get('wrist', .5), *WRIST), R[0], R[1], soft(R[2] * m.get('wrist', .5), *WRIST),
                   np.clip(deg(np.arctan2(head[:, 0], head[:, 1])) * .6 * k, -14, 14), np.clip(deg(lean) * .6 * k, -9, 9),
-                  np.clip(g['move'][:, 0] / T * .5 * k, -.3, .3), np.clip(-g['move'][:, 1] / T * .5 * k, -.02, .12)], 1)
+                  np.clip(g['move'][:, 0] / T * .5 * k, -.3, .3), np.clip(-g['move'][:, 1] / T * .5 * k, 0, .12)], 1)
     if m.get('feet'):                          # 踏みかえる動き: 足と腰を、部屋に止めた向きで見る(体を追いかけると、置いた足がすべって見える)
         s = m['feet']
         i0, i1 = int(t0 * fps), int(t1 * fps)

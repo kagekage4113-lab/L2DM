@@ -223,7 +223,7 @@ public class LDPoseBlend
         var p = Current; var c = clip; bool d = c.beats > 0; double sz = d ? size : 1, s = mir ? -1 : 1;
         bool feet = c.leftFootX != null && c.leftFootX.Length > 0, own = false; for (int i = 0; i < 2; i++) own = own || (core.legs[i] != null && !core.legs[i].locked);
         double go = feet && !own ? .4 : 1; amp = p.calm > 0 && c.loopFrom >= 0 ? 1 - .65 * LDRigSolverMath.Smooth01((since - p.calm) / p.calm) : 1;   // 足先が絵に無いキャラは、踏みかえずに、その場でゆれるだけにする
-        b[0] = s * (p.headRoll + sz * Rec(c.headRoll)); b[3] = s * (p.lean + sz * Rec(c.lean)); b[4] = s * (p.hipsX + sz * go * Rec(c.hipsX)); b[5] = p.hipsY + sz * Rec(c.hipsY);
+        b[0] = s * (p.headRoll + sz * Rec(c.headRoll)); b[3] = s * (p.lean + sz * Rec(c.lean)); b[4] = s * (p.hipsX + sz * go * Rec(c.hipsX)); b[5] = p.hipsY + sz * Math.Max(0, Rec(c.hipsY));   // 腰は、立った高さより上げない(足が浮く。脚が途中で切れた絵では、切れ目が見える)
         for (int i = 0; i < 2; i++)
         {
             bool l = (i == 0) != mir;
