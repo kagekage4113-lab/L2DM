@@ -2,7 +2,7 @@
 #   Unity の LDPose.cs と同じ計算。姿勢は poses.json に、体の大きさに対する割合で書く(どのキャラにも同じ姿勢が使える)。
 import json
 import math
-from solver import DEG, HandGoal, smooth01
+from solver import DEG, HandGoal, clamp, smooth01
 
 NUM = ('headRoll', 'yaw', 'pitch', 'lean', 'hipsX', 'hipsY', 'hipsRoll')
 N = 9                                   # 上の7つと、左足の横・右足の横
@@ -15,6 +15,11 @@ def load(path):
     if d.get('schema') != 1:
         raise ValueError('poses.json: 知らない形です')
     return d['poses']
+
+
+def load_motions(path):
+    """人の動きの記録(mocap.py が作る motions)。名前 → 中身"""
+    return {m['name']: m for m in json.load(open(path, encoding='utf-8')).get('motions', []) if len(m['leftArm']) > 1 and m['loopFrom'] < len(m['leftArm']) - 1}
 
 
 def find(poses, name):
@@ -32,10 +37,40 @@ def hand_goal(h):
     return HandGoal(2, 0, 0, h['anchor'], h.get('along', 0.0), h.get('outward', 0.0), h.get('contact', 0.0), h.get('turn', 0.0))
 
 
+def motion_at(m, k, f):
+    """記録の f コマ目(小数)の値。並びは線を引っぱる点(mocap.py が、線が元の値を通るように決めてある)なので、速さも速さの変わり方も切れない"""
+    v, lf = m.get(k) or [], m['loopFrom']
+    n = len(v)
+    if n < 2:
+        return 0.0
+    if lf < 0:
+        f = min(f, n - 1)
+    g = int(math.floor(f))
+    t = f - g
+    a, b, c, d = (v[0 if i < 0 else i if i < n else n - 1 if lf < 0 else lf + (i - lf) % (n - lf)] for i in range(g - 1, g + 3))
+    return ((1 - t) ** 3 * a + (3 * t ** 3 - 6 * t * t + 4) * b + (-3 * t ** 3 + 3 * t * t + 3 * t + 1) * c + t ** 3 * d) / 6
+
+
+def swing(x, settle):
+    """腕の移り方: 出だしはなめらかで、止まる前に少し行き過ぎてから落ち着く(減衰するばねの応え)"""
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
+    a, z = 4.2, clamp(1 - .4 * settle, .5, .98)
+    b = a * math.sqrt(1 - z * z) / z
+    return 1 - math.exp(-a * x) * (math.cos(b * x) + a / b * math.sin(b * x)) * (1 - smooth01((x - .7) / .3))
+
+
+CARRY = .1                              # 移り始めた時の腕の速さを、消すのにかける時間(秒)
+
+
 class Player:
     """姿勢から姿勢へ、なめらかに移す。goal(solver.Goal)の中身を書き換える"""
 
-    def __init__(s, solver, goal):
+    def __init__(s, solver, goal, motions=None):
+        s.motions, s.clip, s.frame, s.since, s.last_dt = motions or {}, None, 0.0, 0.0, 0.0
+        s.fu, s.ff, s.vu, s.vf, s.pu, s.pf = ([0.0, 0.0] for _ in range(6))      # 腕のつなぎ: 移り始めた時の角度と速さ
         s.v, s.g = solver, goal
         s.a = [0.0] * N
         s.b = [0.0] * N
@@ -56,12 +91,12 @@ class Player:
             if s.t < 1 and abs(d) > 1e-6 and abs(o) > 1e-6:
                 q = min(1.0, max(0.0, 2 * s.t if (d > 0 if i == 0 else d < 0) else 2 * s.t - 1))
             v[7 + i] = s.a[7 + i] + d * smooth01(q)
-            if s.t < 1 and not s.going():
+            if s.t < 1 and not s.going() and s.clip is None:
                 s.lift[i] = up * math.sin(math.pi * q) * min(1.0, abs(d) / .1)
         return v, s.wa + (s.wb - s.wa) * k
 
     def going(s):
-        return bool(s.pose and s.pose.get('beats'))
+        return bool(s.clip is None and s.pose and s.pose.get('beats'))
 
     def lay(s, p):
         """足以外: 拍ごとの値を全部通る、速さも速さの変わり方も切れない1本の線(くり返しの3次スプライン)"""
@@ -112,19 +147,45 @@ class Player:
             drag = (at(A, t - w_) - at(E, t - w_ - e)) - (at(A, t) - at(E, t - e))      # 手先は、前腕の画面での向きを少し遅れて追う
             s.h[i] = HandGoal(4, upper=ru + (at(A, t) - ru) * s.size, flex=rf + (at(E, t - e) - rf) * s.size, turn=at(W, t - w_) * s.size - 18 * math.tanh(p['wristDrag'] * s.size * drag / 18))
 
+    def record(s):
+        """人の動きの記録の、今のコマの形を b と手の目標に書く"""
+        p, c, f = s.pose, s.clip, s.frame
+        sz, sg, calm, lf = s.size if c.get('beats', 0) > 0 else 1.0, -1 if s.mir else 1, p.get('calm', 0), c['loopFrom']
+        amp = 1 - .65 * smooth01((s.since - calm) / calm) if calm > 0 and lf >= 0 else 1.0       # 長く続く時は、だんだん小さく
+
+        def at(k):
+            x, v = motion_at(c, k, f), (c.get(k) or [0.0])[max(0, lf):]
+            return x if amp >= 1 else sum(v) / len(v) * (1 - amp) + x * amp
+        feet = bool(c.get('leftFootX'))
+        go = .4 if feet and not any(l is not None and not l.lock for l in s.v.legs) else 1.0      # 足先が絵に無いキャラは、踏みかえずに、その場でゆれるだけ
+        s.b[0], s.b[3] = sg * (p.get('headRoll', 0.0) + sz * at('headRoll')), sg * (p.get('lean', 0.0) + sz * at('lean'))
+        s.b[4], s.b[5] = sg * (p.get('hipsX', 0.0) + sz * go * at('hipsX')), p.get('hipsY', 0.0) + sz * at('hipsY')
+        for i in range(2):
+            side = 'left' if (i == 0) != s.mir else 'right'
+            if feet:
+                s.b[7 + i], s.lift[i] = sg * sz * at(side + 'FootX'), sz * max(0.0, at(side + 'FootLift'))
+            m = s.v.arms[i]
+            s.h[i] = HandGoal()
+            if m is not None:
+                ru, rf = m.rest_angles()
+                s.h[i] = HandGoal(4, upper=ru + (at(side + 'Arm') - ru) * sz, flex=rf + (at(side + 'Elbow') - rf) * sz, turn=sz * at(side + 'Wrist'))
+
     def play(s, pose, mirror=False, seconds=None):
         """pose=None でふだんの姿勢へ戻す"""
         s.a, s.wa = s.now()
         k = smooth01(s.t)
         for i in range(2):
             s.ca[i] += (s.h[i].contact - s.ca[i]) * k
-            s.ta[i] += (s.h[i].turn - s.ta[i]) * k
+            s.ta[i] = s.g.hands[i].turn
             if s.v.arms[i] is not None:
-                s.g.hands[i].mix, s.g.hands[i].from_u, s.g.hands[i].from_f = getattr(s.v.arms[i], 'direct', False), s.v.arms[i].tu, s.v.arms[i].tf
+                m = s.v.arms[i]
+                s.fu[i], s.ff[i] = m.tu, m.tf
+                s.vu[i], s.vf[i] = ((m.tu - s.pu[i]) / s.last_dt, (m.tf - s.pf[i]) / s.last_dt) if s.last_dt > 0 else (0.0, 0.0)
                 f = s.v.chest_local(s.v.contact_point(i))
                 s.g.hands[i].from_x, s.g.hands[i].from_y = f
         p = pose or {}
         s.pose, s.beat, s.mir = pose, 0.0, bool(mirror)
+        s.frame, s.since, s.clip = 0.0, 0.0, s.motions.get(p.get('motion') or None)
         s.b = [float(p.get(n, 0.0)) for n in NUM] + [0.0, 0.0]
         hs = [hand_goal(p.get('left')), hand_goal(p.get('right'))]
         if mirror:
@@ -146,6 +207,12 @@ class Player:
             if s.hold <= 0:
                 s.play(None)
         s.lift = [0.0, 0.0]
+        s.since += dt
+        if s.clip is not None:
+            c = s.clip
+            n = len(c['leftArm']) - max(0, c['loopFrom'])
+            s.frame += dt * s.pose.get('motionSpeed', 1.0) * (n / (c['beats'] * 60 / s.pose.get('bpm', 120.0)) * s.tempo if c.get('beats', 0) > 0 else c['fps'])
+            s.record()
         if s.going():
             s.beat += dt * s.pose.get('bpm', 120.0) / 60 * s.tempo
             n = s.pose.get('loops', 0)
@@ -159,14 +226,20 @@ class Player:
         g.hips_dx, g.hips_dy, g.hips_roll = v[4] * U, v[5] * U, v[6]
         g.head_roll_w = 0.3 + 0.7 * w
         g.hips_w = g.hips_roll_w = g.lean_w = w
-        k = smooth01(s.t)
+        k, kw, st = smooth01(s.t), swing((s.t - .2) / .8, 0.0), s.pose.get('settle', .5) if s.pose else .3
         for i in range(2):
-            h, o = s.h[i], g.hands[i]
+            h, o, m = s.h[i], g.hands[i], s.v.arms[i]
+            o.mix = m is not None
+            if m is not None:
+                e = CARRY * (1 - math.exp(-s.since / CARRY))
+                o.from_u, o.from_f, s.pu[i], s.pf[i] = s.fu[i] + s.vu[i] * e, s.ff[i] + s.vf[i] * e, m.tu, m.tf
+            o.w_u, o.w_f = swing(s.t / .85, st), swing((s.t - .1) / .9, st)
             o.kind, o.x, o.y, o.anchor, o.along, o.outward = h.kind, h.x, h.y, h.anchor, h.along, h.outward
             q = g.feet[i]
             q.dx, q.dy, q.tilt = v[7 + i] * U, -s.lift[i] * U, 0.0
             q.planted = 1 - (min(1.0, s.lift[i] / .05) if s.lift[i] > 0 else 0.0)
             o.upper, o.flex = h.upper, h.flex
             o.contact = s.ca[i] + (h.contact - s.ca[i]) * k
-            o.turn = s.ta[i] + (h.turn - s.ta[i]) * k
+            o.turn = s.ta[i] + (h.turn - s.ta[i]) * kw
             o.blend = s.t
+        s.last_dt = dt

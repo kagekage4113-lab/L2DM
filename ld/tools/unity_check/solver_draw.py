@@ -96,7 +96,7 @@ def main(out):
     ps, rows = Q.load(R.POSES), []
     for name in ('悩む', '腕組み'):
         s, g = V.Solver(bones), V.Goal()
-        pl, r = Q.Player(s, g), []
+        pl, r = Q.Player(s, g, Q.load_motions(R.POSES)), []
         pl.play(Q.find(ps, name))
         for f in range(49):
             if f % 8 == 0:
@@ -110,7 +110,7 @@ def main(out):
         r = []
         for p in ps:
             s, g = V.Solver(R.skeleton(**k)['bones']), V.Goal()
-            pl = Q.Player(s, g)
+            pl = Q.Player(s, g, Q.load_motions(R.POSES))
             pl.play(p)
             for _ in range(90):
                 pl.update(R.DT)
@@ -141,7 +141,7 @@ def chars(ps, out):
             b['head'], b['tail'] = [v * f for v in b['head']], [v * f for v in b['tail']]
         for t in ('', '腰を下げる', '悩む', '腕組み', '腰に手', 'しょんぼり', '照れる'):
             s, g = V.Solver(r['bones']), V.Goal()
-            pl = Q.Player(s, g)
+            pl = Q.Player(s, g, Q.load_motions(R.POSES))
             pl.play(Q.find(ps, t))
             for _ in range(90):
                 pl.update(R.DT)

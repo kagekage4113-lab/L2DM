@@ -146,7 +146,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     float[] rot, scale, jx, jy, tx, ty, world; double hipX, hipY; LDRigPlane[] D;
     readonly HashSet<Transform> bentParts = new HashSet<Transform>();   // 体と同じしなりで曲げている絵(置き場所は腰に付ける)
     readonly List<Wrap> wraps = new List<Wrap>(); readonly List<Moved> moved = new List<Moved>(); readonly List<Layer> layers = new List<Layer>(); readonly List<Shown> hidden = new List<Shown>();
-    sealed class Fore { public Layer l; public int side; public float[] ax = new float[2]; public float ex, ey, len, turn; }   // ひじから先だけの絵。ex,ey: 切り口の真ん中、ax: 手の方、len: しなる長さ、turn: 今の角度(外がプラス、ラジアン)
+    sealed class Fore { public Layer l; public int side; public float[] ax = new float[2]; public float ex, ey, len, turn; public double mean; public bool aimed; }   // ひじから先だけの絵。ex,ey: 切り口の真ん中、ax: 手の方、len: しなる長さ、turn: 今の角度(外がプラス、ラジアン)、mean: 手先の向きの、最近の平均
     readonly List<Fore> fores = new List<Fore>(); string armNote = "";
     readonly Arm[] arms = new Arm[2]; readonly bool[] legFree = new bool[2];
     Transform bodyPivot, headPivot, neckPivot; Vector3 bodyPos, headPos; Quaternion bodyRot = Quaternion.identity, headRot = Quaternion.identity;
@@ -676,8 +676,12 @@ public sealed class LDRigPlayer : MonoBehaviour
             if (a != null && h.kind == 4 && foreSwing > 0f)
             {
                 double max = foreSwingMax * LDRigSolverMath.DEG;
-                want = LDRigSolverMath.Clamp((h.upper - a.RestUpper) * LDRigSolverMath.DEG * foreSwing, -.4 * max, max) * LDRigSolverMath.Smooth01(h.blend);
+                // 上腕の上げ下げに、手先の振り(前腕の画面での向きが、ふだんの所から動いた分)を足す。上限の近くでも振りが止まらないように、だんだん効きを弱める
+                double dir = h.upper - h.flex; if (!f.aimed) f.mean = dir; f.aimed = true; f.mean += LDRigSolverMath.Ease(dt, .5) * (dir - f.mean);
+                double w = ((h.upper - a.RestUpper) + (dir - f.mean)) * LDRigSolverMath.DEG * foreSwing, cap = w > 0 ? max : .4 * max;
+                want = cap * Math.Tanh(w / cap) * LDRigSolverMath.Smooth01(h.blend);
             }
+            else f.aimed = false;
             f.turn += (float)(LDRigSolverMath.Ease(dt, .06) * (want - f.turn)); if (want == 0 && Mathf.Abs(f.turn) < 1e-4f) f.turn = 0f;
         }
     }

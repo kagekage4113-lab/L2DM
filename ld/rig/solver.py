@@ -85,13 +85,14 @@ class HandGoal:
     """手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1) 4=腕の角度を直に(upper: 真下から外へ、flex: ひじの曲げ。マイナスで前腕を外から上へ。度)
     contact: 目標に当てる所(0=手首 1=指先)。turn: 手首の返し(度、親指側が正)。
     blend が 1 より小さい間は、from(胸に付いた点)から目標へ移る途中。"""
-    __slots__ = ('kind', 'x', 'y', 'anchor', 'along', 'outward', 'contact', 'turn', 'from_x', 'from_y', 'blend', 'upper', 'flex', 'mix', 'from_u', 'from_f')
+    __slots__ = ('kind', 'x', 'y', 'anchor', 'along', 'outward', 'contact', 'turn', 'from_x', 'from_y', 'blend', 'upper', 'flex', 'mix', 'from_u', 'from_f', 'w_u', 'w_f')
 
     def __init__(s, kind=0, x=0.0, y=0.0, anchor='', along=0.0, outward=0.0, contact=0.0, turn=0.0, upper=0.0, flex=0.0):
         s.kind, s.x, s.y, s.anchor, s.along, s.outward, s.contact, s.turn = kind, x, y, anchor, along, outward, contact, turn
         s.from_x = s.from_y = 0.0
         s.blend, s.upper, s.flex = 1.0, upper, flex
-        s.mix, s.from_u, s.from_f = False, 0.0, 0.0      # mix: 角度で動かしていた腕から移る時は、角度のままでつなぐ
+        s.mix, s.from_u, s.from_f = False, 0.0, 0.0      # mix: 手の位置ではなく、腕の角度のままでつなぐ
+        s.w_u = s.w_f = 1.0                              # 上腕とひじの、移った割合(0〜1、少し行き過ぎてもよい)
 
 
 class FootGoal:
@@ -211,16 +212,18 @@ class Arm:
         """描かれた姿勢の、上腕の向き(真下から外へ、度)と、ひじの曲げ(度)"""
         return s.au0 / DEG - 90, s.f0w / DEG
 
-    def step_angles(s, upper, flex, turn_goal, blend, from_u, from_f, dt):
+    def between(s, u, f, w_u, w_f, from_u, from_f):
+        """前の角度から今の目標へ移る途中。行き過ぎても、可動域からは出さない"""
+        return clamp(from_u + (u - from_u) * w_u, s.lo, s.hi), s.f0w - clamp(s.f0w - (from_f + (f - from_f) * w_f), min(s.flo, -s.P['elbow_up'] * DEG), s.fhi)
+
+    def step_angles(s, upper, flex, turn_goal, w_u, w_f, from_u, from_f, dt):
         """腕の角度を直に決めて1コマ進める。前腕は、体の前へも、外から上へも曲がる"""
         P, s.direct = s.P, True
         if s.lock:
             return
         u = clamp((90 + upper) * DEG - s.au0, s.lo, s.hi)
         f = s.f0w - clamp(flex * DEG, min(s.flo, -P['elbow_up'] * DEG), s.fhi)
-        w = smooth01(blend)
-        if w < 1:                                        # 前の姿勢の角度から移る
-            u, f = from_u + (u - from_u) * w, from_f + (f - from_f) * w
+        u, f = s.between(u, f, w_u, w_f, from_u, from_f)      # 前の姿勢の角度から移る
         k = 1 - math.exp(-dt / P['direct_follow'])
         lim = P['arm_speed'] * DEG * dt if P['arm_speed'] > 0 else 1e9
         s.tu += clamp(k * (u - s.tu), -lim, lim)
@@ -228,12 +231,12 @@ class Arm:
         s.tk += k * (1 - s.tk)
         s.turn += k * (clamp(turn_goal, s.hlo, s.hhi) - s.turn)
 
-    def step(s, tx, ty, turn_goal, dt, mix=1.0, from_u=0.0, from_f=0.0):
-        P, s.direct = s.P, mix < 1
+    def step(s, tx, ty, turn_goal, dt, mix=False, w_u=1.0, w_f=1.0, from_u=0.0, from_f=0.0):
+        P, s.direct = s.P, bool(mix)
         if math.hypot(tx - s.S[0], ty - s.S[1]) >= 1e-6:
             u, f, k1 = s.angles(tx, ty)
-            if mix < 1:
-                u, f = from_u + (u - from_u) * mix, from_f + (f - from_f) * mix
+            if mix:
+                u, f = s.between(u, f, w_u, w_f, from_u, from_f)
             lim = P['arm_speed'] * DEG * dt if P['arm_speed'] > 0 else 1e9
             k = 1 - math.exp(-dt / P['arm_follow']) if P['arm_follow'] > 0 else 1.0
             s.tu += clamp(k * wrap(u - s.tu), -lim, lim)
@@ -766,9 +769,9 @@ class Solver:
                 s.arms[i].body_goal = g.hands[i].kind == 2
                 h = g.hands[i]
                 if h.kind == 4:
-                    s.arms[i].step_angles(h.upper, h.flex, -h.turn * DEG, h.blend, h.from_u, h.from_f, dt)
+                    s.arms[i].step_angles(h.upper, h.flex, -h.turn * DEG, h.w_u, h.w_f, h.from_u, h.from_f, dt)
                 else:
-                    s.arms[i].step(tg[i][0], tg[i][1], -h.turn * DEG, dt, smooth01(h.blend) if h.mix and h.blend < 1 else 1.0, h.from_u, h.from_f)
+                    s.arms[i].step(tg[i][0], tg[i][1], -h.turn * DEG, dt, h.mix and h.blend < 1, h.w_u, h.w_f, h.from_u, h.from_f)
         for i in range(2):
             L, f = s.legs[i], g.feet[i]
             if L is None:

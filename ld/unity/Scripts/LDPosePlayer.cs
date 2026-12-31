@@ -14,6 +14,8 @@ public sealed class LDPosePlayer : MonoBehaviour
     [Tooltip("オン: 始まる時に poses.json を読み、下の一覧を置き換えます。Inspector で直した値を使う時はオフにします。")]
     [LDLabel("始まる時に JSON を読む")] public bool loadOnStart = true;
     [LDLabel("姿勢")] public LDPoseData[] poses = new LDPoseData[0];
+    [Tooltip("人の動きの記録から写した、腕と体の動き。姿勢の「使う動きの名前」で選びます。")]
+    [LDLabel("人の動きの記録")] public LDPoseMotion[] motions = new LDPoseMotion[0];
 
     [Header("感情とのつなぎ")]
     [Tooltip("オン: 感情が変わったら、同じ名前の姿勢へ移ります。その名前の姿勢が無い感情では、ふだんの姿勢へ戻します。")]
@@ -47,10 +49,10 @@ public sealed class LDPosePlayer : MonoBehaviour
     {
         var f = posesJson != null ? JsonUtility.FromJson<LDPoseFile>(posesJson.text) : null;
         if (f == null || f.schema != 1 || f.poses == null) { Debug.LogWarning("LD 姿勢: poses.json の形が違います。", this); return; }
-        poses = f.poses;
+        poses = f.poses; motions = f.motions ?? new LDPoseMotion[0]; if (blend != null) blend.motions = motions;
     }
     [ContextMenu("姿勢を JSON にして Console に出す")]
-    void Dump() { Debug.Log(JsonUtility.ToJson(new LDPoseFile { poses = poses }, true), this); }
+    void Dump() { Debug.Log(JsonUtility.ToJson(new LDPoseFile { poses = poses, motions = motions }, true), this); }
 
     public LDPoseData Find(string key) { if (poses != null) foreach (var p in poses) if (p != null && p.Matches(key)) return p; return null; }
 
@@ -62,7 +64,7 @@ public sealed class LDPosePlayer : MonoBehaviour
     bool Ready()
     {
         if (solver == null || solver.Core == null) return false;
-        if (core != solver.Core) { core = solver.Core; blend = new LDPoseBlend(core, solver.Goal); solver.posed = true; }   // 骨を読み直した時は作り直す
+        if (core != solver.Core) { core = solver.Core; blend = new LDPoseBlend(core, solver.Goal); blend.motions = motions; solver.posed = true; }   // 骨を読み直した時は作り直す
         return true;
     }
 

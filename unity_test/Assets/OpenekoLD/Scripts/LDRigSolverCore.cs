@@ -35,7 +35,7 @@ public class LDRigSolverHand
 {
     public int kind; public double x, y; public string anchor = ""; public double along, outward, contact, turn;
     public double fromX, fromY, blend = 1, upper, flex;
-    public bool mix; public double fromU, fromF;   // mix: 角度で動かしていた腕から移る時。手の位置ではなく、角度のままでつなぐ(ひじの曲がる側が急に入れ替わらないように)
+    public bool mix; public double fromU, fromF, wU = 1, wF = 1;   // mix: 手の位置ではなく、腕の角度のままでつなぐ(手先が弧をえがき、ひじの曲がる側も急に入れ替わらない)。wU・wF: 上腕とひじの、移った割合(0〜1、少し行き過ぎてもよい)
 }
 
 /// <summary>足の目標。dx,dy: 元の足首からのずれ(画素)。tilt: 足の傾き(度)。planted: 地面に残す強さ(0=上げた足。腰を引き止めない)。</summary>
@@ -150,28 +150,35 @@ public class LDRigSolverArm
         k = b; AnglesAt(tx, ty, L1 * k, out u, out f);
     }
 
+    // 前の角度から今の目標へ移る途中。行き過ぎても、可動域からは出さない
+    void Between(ref double u, ref double f, double wU, double wF, double fromU, double fromF)
+    {
+        u = LDRigSolverMath.Clamp(fromU + (u - fromU) * wU, lo, hi);
+        f = f0w - LDRigSolverMath.Clamp(f0w - (fromF + (f - fromF) * wF), Math.Min(flo, -P.elbowUp * LDRigSolverMath.DEG), fhi);
+    }
+
     /// <summary>描かれた姿勢の、上腕の向き(真下から外へ、度)と、ひじの曲げ(度)。</summary>
     public double RestUpper { get { return au0 / LDRigSolverMath.DEG - 90; } }
     public double RestFlex { get { return f0w / LDRigSolverMath.DEG; } }
     /// <summary>手首の目標ではなく、角度で動かしているか。</summary>
     public bool direct;
     /// <summary>腕の角度を直に決めて1コマ進める。前腕は、体の前へも、外から上へも曲がる。</summary>
-    public void StepAngles(double upper, double flex, double turnGoal, double blend, double fromU, double fromF, double dt)
+    public void StepAngles(double upper, double flex, double turnGoal, double wU, double wF, double fromU, double fromF, double dt)
     {
         const double D = LDRigSolverMath.DEG; direct = true; if (locked) return;
         double u = LDRigSolverMath.Clamp((90 + upper) * D - au0, lo, hi), f = f0w - LDRigSolverMath.Clamp(flex * D, Math.Min(flo, -P.elbowUp * D), fhi);
-        double w = LDRigSolverMath.Smooth01(blend), k = LDRigSolverMath.Ease(dt, P.directFollow), lim = P.armSpeed > 0 ? P.armSpeed * D * dt : 1e9;
-        if (w < 1) { u = fromU + (u - fromU) * w; f = fromF + (f - fromF) * w; }   // 前の姿勢の角度から移る
+        double k = LDRigSolverMath.Ease(dt, P.directFollow), lim = P.armSpeed > 0 ? P.armSpeed * D * dt : 1e9;
+        Between(ref u, ref f, wU, wF, fromU, fromF);   // 前の姿勢の角度から移る
         tu += LDRigSolverMath.Clamp(k * (u - tu), -lim, lim); tf += LDRigSolverMath.Clamp(k * (f - tf), -lim, lim); tk += k * (1 - tk); turn += k * (LDRigSolverMath.Clamp(turnGoal, hlo, hhi) - turn);
     }
 
-    public void Step(double tx, double ty, double turnGoal, double dt, double mix = 1, double fromU = 0, double fromF = 0)
+    public void Step(double tx, double ty, double turnGoal, double dt, bool mix = false, double wU = 1, double wF = 1, double fromU = 0, double fromF = 0)
     {
-        direct = mix < 1;
+        direct = mix;
         if (LDRigSolverMath.Hyp(tx - Sx, ty - Sy) >= 1e-6)
         {
             Angles(tx, ty, out double u, out double f, out double k1);
-            if (mix < 1) { u = fromU + (u - fromU) * mix; f = fromF + (f - fromF) * mix; }
+            if (mix) Between(ref u, ref f, wU, wF, fromU, fromF);
             double lim = P.armSpeed > 0 ? P.armSpeed * LDRigSolverMath.DEG * dt : 1e9, k = LDRigSolverMath.Ease(dt, P.armFollow);
             tu += LDRigSolverMath.Clamp(k * LDRigSolverMath.Wrap(u - tu), -lim, lim);
             tf += LDRigSolverMath.Clamp(k * (f - tf), -lim, lim);
@@ -605,7 +612,7 @@ public class LDRigSolverCore
             if (h.blend < 1 && !h.mix) { double t = LDRigSolverMath.Smooth01(h.blend); At(ns, h.fromX, h.fromY, out double fx, out double fy); px = fx + (px - fx) * t; py = fy + (py - fy) * t; }
             ToArm(i, px, py, out tgX[i], out tgY[i]);
         }
-        for (int i = 0; i < 2; i++) if (arms[i] != null) { var h = g.hands[i]; var a = arms[i]; a.bodyGoal = h.kind == 2; if (h.kind == 4) a.StepAngles(h.upper, h.flex, -h.turn * DEG, h.blend, h.fromU, h.fromF, dt); else a.Step(tgX[i], tgY[i], -h.turn * DEG, dt, h.mix && h.blend < 1 ? LDRigSolverMath.Smooth01(h.blend) : 1, h.fromU, h.fromF); }
+        for (int i = 0; i < 2; i++) if (arms[i] != null) { var h = g.hands[i]; var a = arms[i]; a.bodyGoal = h.kind == 2; if (h.kind == 4) a.StepAngles(h.upper, h.flex, -h.turn * DEG, h.wU, h.wF, h.fromU, h.fromF, dt); else a.Step(tgX[i], tgY[i], -h.turn * DEG, dt, h.mix && h.blend < 1, h.wU, h.wF, h.fromU, h.fromF); }
         for (int i = 0; i < 2; i++)
         {
             var l = legs[i]; var f = g.feet[i]; if (l == null) continue;

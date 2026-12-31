@@ -1,0 +1,7 @@
+{
+ "motions": [
+  {"name": "両手を振る", "file": "143/143_25.bvh", "source": "CMU mocap 143_25 (Waving)", "from": 3.0, "to": 4.35, "loop": [3.35, 4.2], "wrist": 0.6, "near": 2, "smooth": 0.02},
+  {"name": "手を振る", "file": "143/143_25.bvh", "source": "CMU mocap 143_25 (Waving)", "from": 0.45, "to": 3.0, "loop": [1.4, 2.85], "mirror": true, "wrist": 0.6, "smooth": 0.012, "near": 3},
+  {"name": "ダンス", "file": "111/111_05.bvh", "source": "CMU mocap 111_05 (Dance)", "from": 0.3, "to": 5.3, "loop": [0.55, 5.0], "swap": true, "feet": 0.21, "beats": 20, "smooth": 0.02}
+ ]
+}

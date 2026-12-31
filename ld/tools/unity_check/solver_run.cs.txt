@@ -19,6 +19,7 @@ namespace UnityEngine {
   public static class Debug { public static void Log(object o, Object c){} public static void LogWarning(object o, Object c){ Console.WriteLine("   警告: "+o); } }
   public class PropertyAttribute : Attribute {}
   public class HeaderAttribute : Attribute { public HeaderAttribute(string s){} }
+  public class HideInInspector : Attribute {}
   public class TooltipAttribute : Attribute { public TooltipAttribute(string s){} }
   public class LDArmMesh : MonoBehaviour { public Transform shoulder; public bool Built, hinge; public float SafeUpperScale(float[] us, float[] fs, float kMin) { return kMin; } }
   public class ContextMenu : Attribute { public ContextMenu(string s){} }
@@ -76,11 +77,11 @@ class P {
     var pf=JsonUtility.FromJson<LDPoseFile>(File.ReadAllText(poses)); var o=new StreamWriter(dir+"/cs.txt"); var l=new List<LDRigSolverPose>();
     LDRigSolverCore c=null; LDRigSolverGoal g=null; LDPoseBlend b=null; const double DT=1/60.0; int n=0; var sw=new System.Diagnostics.Stopwatch();
     foreach(var line in File.ReadAllLines(dir+"/in.txt")){ var t=line.Split(' ');
-      if(t[0]=="rig"||t[0]=="pose"){ c=Load(dir+"/rig_"+t[1]+".json"); g=new LDRigSolverGoal(); b=new LDPoseBlend(c,g); continue; }
+      if(t[0]=="rig"||t[0]=="pose"){ c=Load(dir+"/rig_"+t[1]+".json"); g=new LDRigSolverGoal(); b=new LDPoseBlend(c,g); b.motions=pf.motions; continue; }
       if(t[0]=="play"){ LDPoseData p=null; foreach(var x in pf.poses) if(x.Matches(t[1])) p=x; if(p==null&&t[1]!="-") throw new Exception("姿勢が無い "+t[1]); b.Play(p,t[2]=="1",float.Parse(t[3],ci)); continue; }
       if(t[0]=="step"){ int k=1; Func<double> N=()=>D(t[k++]);
         g.headX=N(); g.headY=N(); g.headPosW=N(); g.headRoll=N(); g.headRollW=N(); g.yaw=N(); g.pitch=N(); g.hipsDx=N(); g.hipsDy=N(); g.hipsW=N(); g.hipsRoll=N(); g.hipsRollW=N(); g.lean=N(); g.leanW=N();
-        foreach(var h in g.hands){ h.kind=(int)N(); h.x=N(); h.y=N(); h.anchor=t[k++]; h.along=N(); h.outward=N(); h.contact=N(); h.turn=N(); h.fromX=N(); h.fromY=N(); h.blend=N(); h.upper=N(); h.flex=N(); h.mix=N()>0; h.fromU=N(); h.fromF=N(); }
+        foreach(var h in g.hands){ h.kind=(int)N(); h.x=N(); h.y=N(); h.anchor=t[k++]; h.along=N(); h.outward=N(); h.contact=N(); h.turn=N(); h.fromX=N(); h.fromY=N(); h.blend=N(); h.upper=N(); h.flex=N(); h.mix=N()>0; h.fromU=N(); h.fromF=N(); h.wU=N(); h.wF=N(); }
         foreach(var f in g.feet){ f.dx=N(); f.dy=N(); f.tilt=N(); f.planted=N(); } }
       else b.Update(DT);
       sw.Start(); c.Step(g,DT); sw.Stop(); n++; Write(o,c,l); }

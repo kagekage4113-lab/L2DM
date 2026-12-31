@@ -139,6 +139,7 @@ def goals(R, s, frames):
             o.blend = h[8]
             o.upper, o.flex = L(h[5], k[5]) * 100 + 30, L(h[4], k[4]) * 160 - 90
             o.mix = h[6] == 1
+            o.w_u, o.w_f = min(1.08, 1.1 * t) if o.mix or h[0] == 4 else 1.0, V.smooth01(t) if o.mix or h[0] == 4 else 1.0
             o.from_x, o.from_y = nx, ny + U * .5
             q = a['feet'][i]
             g.feet[i] = V.FootGoal(*q)
@@ -149,7 +150,7 @@ def goals(R, s, frames):
 def pack(g):
     v = [g.head_x, g.head_y, g.head_pos_w, g.head_roll, g.head_roll_w, g.yaw, g.pitch, g.hips_dx, g.hips_dy, g.hips_w, g.hips_roll, g.hips_roll_w, g.lean, g.lean_w]
     for h in g.hands:
-        v += [h.kind, h.x, h.y, h.anchor or '-', h.along, h.outward, h.contact, h.turn, h.from_x, h.from_y, h.blend, h.upper, h.flex, int(h.mix), h.from_u, h.from_f]
+        v += [h.kind, h.x, h.y, h.anchor or '-', h.along, h.outward, h.contact, h.turn, h.from_x, h.from_y, h.blend, h.upper, h.flex, int(h.mix), h.from_u, h.from_f, h.w_u, h.w_f]
     for f in g.feet:
         v += [f.dx, f.dy, f.tilt, f.planted]
     return ' '.join(x if isinstance(x, str) else repr(float(x)) for x in v)
@@ -218,14 +219,14 @@ def _walk(job):
             ans.append(answer(s))
     else:                                       # 途中で別の姿勢へ・左右の入れ替え・ふだんへ戻す
         ps, g = Q.load(POSES), V.Goal()
-        pl = Q.Player(s, g)
+        pl = Q.Player(s, g, Q.load_motions(POSES))
         lines.append('pose %d' % i)
         for _ in range(12):
             p = R.choice(ps + [None])
-            mi, sec = R.random() < .4, R.choice([None, .2])
+            mi, sec = R.random() < .4, R.choice([None, .25])
             pl.play(p, mi, sec)
             lines.append('play %s %d %s' % (p['name'] if p else '-', mi, -1 if sec is None else sec))
-            for _ in range(R.choice([10, 40, 300]) if p and p.get('beats') else R.choice([10, 40])):   # くり返す動きは1回り(4秒)より長くも見る
+            for _ in range(R.choice([10, 40, 300]) if p and (p.get('beats') or p.get('motion')) else R.choice([10, 40])):   # くり返す動きは1回り(4秒)より長くも見る
                 b = rule.keep(s)
                 pl.update(DT)
                 s.step(g, DT)

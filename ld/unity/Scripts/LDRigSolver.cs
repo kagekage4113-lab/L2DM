@@ -214,7 +214,7 @@ public sealed class LDRigSolver : MonoBehaviour
         var h = Goal.hands[i];
         if (t == null || w <= 0f) { if (!posed) { h.kind = 0; h.contact = h.turn = 0; h.blend = 1; } return; }
         var a = Core.arms[i]; if (a == null) return;
-        var p = ToImage(t.position); h.kind = 1; h.x = p.x; h.y = p.y; h.contact = 0; h.turn = 0; h.blend = w;
+        var p = ToImage(t.position); h.kind = 1; h.x = p.x; h.y = p.y; h.contact = 0; h.turn = 0; h.blend = w; h.mix = false;
         h.fromX = Core.m[i] * a.Wx; h.fromY = a.Wy;   // 強さが 1 より小さい時は、ふだんの手首の位置との間
     }
 
