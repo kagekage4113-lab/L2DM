@@ -58,6 +58,7 @@ namespace Openeko
         bool smile;
         readonly Dictionary<SpriteRenderer, Vector3[]> lashBase = new Dictionary<SpriteRenderer, Vector3[]>();
         bool busy, gliding;
+        [System.NonSerialized] public System.Func<float> blinkWait;   // 次のまばたきまでの秒数を決める物(LDLively が入れる。無ければ上の範囲から)
         float nextAt;
         float restValue;                      // 開いているときの、まぶたの段階(0=ふつう 1=少し下がる 2=半分 3=ほとんど閉じる)。小数も使う
         float lidValue;                       // いま見えているまぶたの位置(0=開き 〜 4=閉じ)
@@ -198,7 +199,7 @@ namespace Openeko
         {
             if (eyes != null) foreach (var e in eyes) BuildWarp(e);
             lidValue = 0f; ShowValue(0f);
-            nextAt = Time.time + UnityEngine.Random.Range(interval.x, interval.y);
+            nextAt = Time.time + (blinkWait != null ? blinkWait() : UnityEngine.Random.Range(interval.x, interval.y));
         }
 
         void Update()
@@ -244,7 +245,7 @@ namespace Openeko
             ApplySmile();
             if (smile) { StopGlide(); lidValue = 4f; ShowValue(4f); }
             else { ShowValue(lidValue); GlideTo(hold ? 4f : restValue, seconds < 0f ? lidGlideSeconds : seconds); }
-            nextAt = Time.time + UnityEngine.Random.Range(interval.x, interval.y);
+            nextAt = Time.time + (blinkWait != null ? blinkWait() : UnityEngine.Random.Range(interval.x, interval.y));
         }
 
         void StopGlide() { if (glideCo != null) { StopCoroutine(glideCo); glideCo = null; } gliding = false; }
@@ -281,7 +282,7 @@ namespace Openeko
                 yield return Once();
             }
             busy = false;
-            nextAt = Time.time + UnityEngine.Random.Range(interval.x, interval.y);
+            nextAt = Time.time + (blinkWait != null ? blinkWait() : UnityEngine.Random.Range(interval.x, interval.y));
         }
 
         IEnumerator Once()

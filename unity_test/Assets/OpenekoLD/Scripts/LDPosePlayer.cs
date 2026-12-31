@@ -28,6 +28,8 @@ public sealed class LDPosePlayer : MonoBehaviour
 
     LDPoseBlend blend; LDRigSolverCore core; string lastEmotion;
 
+    /// <summary>姿勢を始めた・やめた回数(同じ姿勢をもう一度呼んだ時も増える)。</summary>
+    public int Started { get; private set; }
     public LDPoseData Current { get { return blend != null ? blend.Current : null; } }
 
     void OnEnable()
@@ -53,9 +55,9 @@ public sealed class LDPosePlayer : MonoBehaviour
     public LDPoseData Find(string key) { if (poses != null) foreach (var p in poses) if (p != null && p.Matches(key)) return p; return null; }
 
     /// <summary>名前・別名で姿勢へ移る。見つからなければ何もせず false。</summary>
-    public bool Play(string key) { var p = Find(key); if (p == null || !Ready()) return false; blend.Play(p, mirror); return true; }
+    public bool Play(string key) { var p = Find(key); if (p == null || !Ready()) return false; blend.Play(p, mirror); Started++; return true; }
     /// <summary>ふだんの姿勢へ戻す。</summary>
-    public void Release() { if (Ready() && blend.Current != null) blend.Play(null); }
+    public void Release() { if (Ready() && blend.Current != null) { blend.Play(null); Started++; } }
 
     bool Ready()
     {

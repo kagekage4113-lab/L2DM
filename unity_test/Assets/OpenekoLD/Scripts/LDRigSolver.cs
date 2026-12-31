@@ -200,11 +200,11 @@ public sealed class LDRigSolver : MonoBehaviour
         else if (!posed) g.hipsW = 0;
     }
     /// <summary>カメラや録画した演技が、姿勢の上に足す分(LDFaceDrive が毎コマ入れる。度、画面の右へ傾くのが正。強さ 0 なら今までと同じ)。</summary>
-    [NonSerialized] public float driveHead, driveLean, driveWeight;
+    [NonSerialized] public float driveHead, driveLean, driveWeight, driveHeadWeight;
     void AddDrive()
     {
-        if (driveWeight <= 0f) return; var g = Goal; if (!posed) g.lean = 0;
-        g.headRoll += driveHead; g.headRollW = Math.Max(g.headRollW, driveWeight); g.lean += driveLean; g.leanW = Math.Max(g.leanW, driveWeight);
+        var g = Goal; if (driveHeadWeight > 0f) { g.headRoll += driveHead; g.headRollW = Math.Max(g.headRollW, driveHeadWeight); }
+        if (driveWeight <= 0f) return; if (!posed) g.lean = 0; g.lean += driveLean; g.leanW = Math.Max(g.leanW, driveWeight);
     }
     /// <summary>LDPosePlayer が姿勢を書いている間は true(腰の強さを消さない)。</summary>
     [NonSerialized] public bool posed;

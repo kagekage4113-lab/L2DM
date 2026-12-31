@@ -105,6 +105,8 @@ public sealed class LDRigPlayer : MonoBehaviour
     // ---------------------------------------------------------------- 外から使う
     /// <summary>全身リグが今動いているか。</summary>
     public bool Running { get { return on; } }
+    /// <summary>足先が絵に無い(脚が絵の下で切れている)キャラか。</summary>
+    public bool FeetCut { get { return core != null && (core.legs[0] == null || core.legs[0].locked) && (core.legs[1] == null || core.legs[1].locked); } }
     /// <summary>動かせなかった時の理由・止めてある所(日本語)。</summary>
     public string Status { get; private set; } = "";
     /// <summary>骨の集まり(rig.json。腕の支点はシーンの腕に合わせた物)。</summary>

@@ -54,6 +54,10 @@ public class LDPoseData
     [LDLabel("右手(骨の名前が Right の側)")] public LDPoseHand right = new LDPoseHand();
     [LDLabel("左手(骨の名前が Left の側)")] public LDPoseHand left = new LDPoseHand();
 
+    [Tooltip("この姿勢が始まる時に、放物線で跳ねる回数。0 で跳ねない。高さや長さは LDLively で変えられます。")]
+    [LDLabel("跳ねる回数", 0f, 8f)] public int hops;
+    [LDLabel("跳ねる高さ(1 が標準)", 0f, 2f)] public float hopHeight = 1f;
+
     [Header("くり返す動き(ダンスなど。拍が空なら、止まった姿勢)")]
     [Tooltip("1拍ごとの体の形。拍の頭でその形を通るように、止まらない1本のなめらかな線でつなぎ、最後の拍の次は最初の拍へ戻ります(足だけは、拍ごとに置いて止めます)。入れると、上の頭・背骨・腰・手の値は使いません。")]
     [LDLabel("拍ごとの形")] public LDPoseBeat[] beats = new LDPoseBeat[0];

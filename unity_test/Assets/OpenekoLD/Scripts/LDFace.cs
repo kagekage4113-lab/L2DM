@@ -163,11 +163,14 @@ namespace OpenekoLD
         public float mouseRange = 0.5f;       // 画面の高さの何割マウスが離れたら、視線が最大になるか
         public float gazeSmooth = 0.12f;      // 視線が追いつく遅さ(秒)
         Vector2 mouseGaze, mouseVel;
+        /// <summary>いま目が追っている向き(-1〜1、右と上が正)。表情で動く分は入れない。</summary>
+        public Vector2 Look { get { return Vector2.ClampMagnitude((mouseGaze + gaze) / Mathf.Max(.01f, gazeLimit), 1f); } }
 
         // ---- まばたき ----
         public bool autoBlink = true;
         public Vector2 blinkInterval = new Vector2(2.5f, 6f);
         [Range(0f, 1f)] public float doubleBlinkChance = 0.15f;
+        [System.NonSerialized] public System.Func<float> blinkWait;   // 次のまばたきまでの秒数を決める物(LDLively が入れる。無ければ上の範囲から)
         public float closeSeconds = 0.08f, openSeconds = 0.12f;
 
         // ---- 仕上がり ----
@@ -216,7 +219,7 @@ namespace OpenekoLD
                 mats[10 + s] = Bind(s == 0 ? browL : browR, 5, curveTex[2 + s], b.w, b.h);
             }
             surpriseIris = surpriseIrisSize; cur = Preset(expression); vel = default(Pose);
-            blinkTimer = Random.Range(blinkInterval.x, blinkInterval.y);
+            blinkTimer = (blinkWait != null ? blinkWait() : Random.Range(blinkInterval.x, blinkInterval.y));
             Apply();
         }
 
@@ -279,7 +282,7 @@ namespace OpenekoLD
                     {
                         blink = 0;
                         if (twice) { twice = false; blinkPhase = 0; }
-                        else { blinkPhase = -1; blinkTimer = Random.Range(blinkInterval.x, blinkInterval.y); }
+                        else { blinkPhase = -1; blinkTimer = (blinkWait != null ? blinkWait() : Random.Range(blinkInterval.x, blinkInterval.y)); }
                     }
                 }
             }

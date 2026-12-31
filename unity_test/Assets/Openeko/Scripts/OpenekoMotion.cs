@@ -109,6 +109,10 @@ namespace Openeko
         [NonSerialized] public float driveNod;      // うつむき(1=頷きのいちばん下、マイナス=上を向く)
         [NonSerialized] public float driveCalm;     // 1 で、自分で勝手にする頭のゆれと首かしげを止める
 
+        // 生きて見える動き(LDLively が毎コマ入れる。live が 0 なら今までの正弦波)
+        [NonSerialized] public float live, liveSway, liveIdle;   // くり返さない体の揺れ・頭の揺れ(度)
+        [NonSerialized] public float liveVelY;                    // 跳ねている時の、体の上下の速さ(髪が遅れて振れる)
+
         // 外から呼べる: 首をかしげる(度数, 秒数 0 なら戻すまで保持)
         public void SetTilt(float deg) { tiltTargetDeg = deg; tiltReleaseAt = -1f; }
 
@@ -167,7 +171,7 @@ namespace Openeko
             if (bodyPivot != null)
             {
                 bodyPivot.localPosition = new Vector3(bodyBasePos.x, bodyY, bodyBasePos.z);
-                float sway = Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, swaySeconds)) * swayDeg - tiltCurrent * bodyLeanRatio + driveSway;
+                float sway = (live > 0f ? liveSway : Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, swaySeconds)) * swayDeg) - tiltCurrent * bodyLeanRatio + driveSway;
                 bodyPivot.localRotation = bodyBaseRot * Quaternion.Euler(0f, 0f, sway);
             }
 
@@ -187,7 +191,7 @@ namespace Openeko
             // 頭
             if (headPivot != null)
             {
-                float idle = Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, headIdleSeconds)) * headIdleDeg * (1f - driveCalm);
+                float idle = (live > 0f ? liveIdle : Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, headIdleSeconds)) * headIdleDeg) * (1f - driveCalm);
                 tiltCurrent = Mathf.SmoothDamp(tiltCurrent, tiltTargetDeg + autoTilt, ref tiltVel, headTiltSmooth);
                 float nod = breath * breathHeadDeg;
                 float tilt = tiltCurrent + driveTilt;
@@ -258,7 +262,7 @@ namespace Openeko
                     float ambient = Mathf.Sin(t * 1.7f + h.phase) * h.ambientDeg
                                   + Mathf.Sin(t * 0.9f + h.phase * 1.7f) * h.ambientDeg * 0.5f;
                     float target = -headAngVel * h.inertiaGain - prevHeadZ * h.gravityFollow
-                                   - (bodyVelY + headVelY) * 20f * h.inertiaGain + ambient;
+                                   - (bodyVelY + headVelY + liveVelY) * 20f * h.inertiaGain + ambient;
                     h.angle = Mathf.SmoothDamp(h.angle, target, ref h.vel, Mathf.Max(0.01f, h.smoothTime));
                     h.pivot.localRotation = Quaternion.Euler(0f, 0f, h.angle);
                 }

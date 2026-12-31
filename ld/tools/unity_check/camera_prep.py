@@ -23,6 +23,8 @@ rep('public static string ToJson(object o,bool b=false)=>"";', 'public static st
 rep('public class TextAsset : Object { ', 'public class TextAsset : Object { public byte[] bytes; ')
 rep('public static float Dot(Vector2 a,Vector2 b)', 'public void Normalize(){ float m=magnitude; if(m>1e-5f){ x/=m; y/=m; } else x=y=0; } public static Vector2 SmoothDamp(Vector2 c,Vector2 t,ref Vector2 v,float s)=>new Vector2(Mathf.SmoothDamp(c.x,t.x,ref v.x,s),Mathf.SmoothDamp(c.y,t.y,ref v.y,s)); public static Vector2 ClampMagnitude(Vector2 a,float m)=>a.sqrMagnitude>m*m?a*(m/a.magnitude):a; public static float Dot(Vector2 a,Vector2 b)')
 rep('var a)) return null; var q=', 'var a)) return t==typeof(Shader)?Shader.Find("LD/FaceLayer"):null; var q=')
+rep('public static float PerlinNoise(float a,float b)=>.5f;', 'public static float PerlinNoise(float a,float b)=>MorePerlin.At(a,b);')
+rep('namespace UnityEngine.SceneManagement { ', 'namespace UnityEngine.SceneManagement { public enum LoadSceneMode { Single, Additive } public static class SceneManager { public static event Action<Scene,LoadSceneMode> sceneLoaded; public static void Loaded(){ var e=sceneLoaded; if(e!=null) e(default(Scene),LoadSceneMode.Single); } } ')
 # 本物の Unity は、設定が付いていない時は空にして返す
 rep('{ if(blk!=null) o.tex=blk.tex; }', '{ o.tex=blk!=null?blk.tex:null; }')
 # 目・眉の層は、普通の絵の読み方の代わりに、シェーダーの式で色を決める

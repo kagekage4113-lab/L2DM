@@ -34,10 +34,10 @@ public static class LDCameraSetup
         Debug.Log("[LD カメラ] " + copy + " に付けました。再生すると、ブラウザにカメラの画面が開きます。", link);
     }
 
-    /// <summary>アバターに3つの部品を付ける(もうあれば、つなぎ先だけを入れ直す)</summary>
+    /// <summary>アバターに部品を付ける(もうあれば、つなぎ先だけを入れ直す)</summary>
     public static LDCameraLink Attach(GameObject avatar)
     {
-        var d = Get<LDFaceDrive>(avatar); var a = Get<LDActor>(avatar); var l = Get<LDCameraLink>(avatar); a.drive = d; l.drive = d; l.actor = a;
+        var d = Get<LDFaceDrive>(avatar); var a = Get<LDActor>(avatar); var l = Get<LDCameraLink>(avatar); a.drive = d; l.drive = d; l.actor = a; Get<LDLively>(avatar);
         EditorUtility.SetDirty(d); EditorUtility.SetDirty(a); EditorUtility.SetDirty(l); return l;
     }
     static T Get<T>(GameObject g) where T : MonoBehaviour, new() { var c = g.GetComponent<T>(); return c != null ? c : g.AddComponent<T>(); }

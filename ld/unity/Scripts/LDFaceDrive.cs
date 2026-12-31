@@ -39,6 +39,11 @@ namespace Openeko
         [LDLabel("うつむきがいっぱいになる角度(度)", 5f, 45f)] public float pitchFull = 20f;
         [LDLabel("上を向く時の上限(うつむきを1とした割合)", 0f, 1f)] public float lookUpMax = .5f;
 
+        [Header("笑った口のちらつき止め")]
+        [LDLabel("笑った口にする所(口の形)", 0f, 1f)] public float smileOn = .45f;
+        [Tooltip("「笑った口にする所」より小さくします。間が広いほど、切り替わりにくくなります。")]
+        [LDLabel("元の口に戻す所(口の形)", 0f, 1f)] public float smileOff = .28f;
+
         [Header("なめらかさ")]
         [Tooltip("カメラの値は1秒に30回ほど届きます。その間をつなぐ時間です。長くするとなめらかになり、遅れて動きます。")]
         [LDLabel("カメラの値に追いつく時間(秒)", 0f, .3f)] public float follow = .035f;
@@ -54,12 +59,16 @@ namespace Openeko
         public float[] CameraNow { get { return cam; } }
         /// <summary>カメラの強さ(0〜1)。</summary>
         public float CameraWeight { get { return camW; } }
+        /// <summary>見ている方へ頭が追う分(度。右・上・左かしげが正。LDLively が毎コマ入れる)。目・口・体の揺れは変えない。</summary>
+        [NonSerialized] public float addYaw, addPitch, addRoll;
+        /// <summary>カメラと演技で動かしている強さ(0〜1)。</summary>
+        public float Weight { get; private set; }
         /// <summary>カメラと演技を重ねた、今コマの値。</summary>
         public float[] Now { get { return now; } }
         /// <summary>このキャラで動かない所・弱めている所(日本語)。</summary>
         public string Status { get; private set; } = "";
 
-        readonly float[] cam = LDFaceValues.New(), now = LDFaceValues.New(); float camW; string vowel = ""; bool given; float browA;
+        readonly float[] cam = LDFaceValues.New(), now = LDFaceValues.New(); float camW; string vowel = ""; bool given, smiling; float browA;
         OpenekoMotion motion; OpenekoHeadTurn turn; LDFaceTurn faceTurn; LDFace face; OpenekoLipSync lip; OpenekoBlink blink; OpenekoGaze gaze; LDRigPlayer rig; Transform browL, browR;
 
         void Awake() { Find(); }
@@ -87,17 +96,17 @@ namespace Openeko
             camW = Mathf.MoveTowards(camW, live ? 1f : 0f, dt / Mathf.Max(.05f, live ? .2f : letGo)); if (camW <= 0f && !live) LDFaceValues.Reset(cam);
             LDFaceValues.Reset(now); float a = use ? Mathf.Clamp01(actingWeight) : 0f, w = Ease(camW);
             LDFaceValues.Layer(now, Acting, a); LDFaceValues.Layer(now, cam, w);
-            float all = 1f - (1f - a) * (1f - w); if (all <= 0f && !given) { Say(); return; }
-            Give(now, all); given = all > 0f; Say();
+            float all = 1f - (1f - a) * (1f - w); Weight = all; bool extra = use && (addYaw != 0f || addPitch != 0f || addRoll != 0f); if (all <= 0f && !given && !extra) { Say(); return; }
+            Give(now, all); given = all > 0f || extra; Say();
         }
         static float Ease(float t) { return t * t * (3f - 2f * t); }
-        void OnDisable() { cameraOn = false; actingWeight = camW = 0f; LDFaceValues.Reset(now); LDFaceValues.Reset(cam); Give(now, 0f); given = false; }
+        void OnDisable() { cameraOn = false; actingWeight = camW = addYaw = addPitch = addRoll = Weight = 0f; LDFaceValues.Reset(now); LDFaceValues.Reset(cam); Give(now, 0f); given = false; }
 
         // 1つにした値を、キャラの部品へ渡す。w: 自分で勝手にする動き(首かしげ・まばたき・マウスを追う目)を止める強さ
         void Give(float[] v, float w)
         {
-            float roll = v[LDFaceValues.AngleZ] * rollGain, lean = v[LDFaceValues.BodyZ] * bodyGain, yaw = v[LDFaceValues.AngleX] * yawGain, pitch = v[LDFaceValues.AngleY] * pitchGain; bool r = Rig, art = Art;
-            if (rig != null && rig.solver != null) { rig.solver.driveHead = r ? -Soft(roll, rollMaxRig) : 0f; rig.solver.driveLean = r ? -Soft(lean, leanMaxRig) : 0f; rig.solver.driveWeight = r ? w : 0f; }   // 解きは右へ傾くのが正
+            float roll = v[LDFaceValues.AngleZ] * rollGain + addRoll, lean = v[LDFaceValues.BodyZ] * bodyGain, yaw = v[LDFaceValues.AngleX] * yawGain + addYaw, pitch = v[LDFaceValues.AngleY] * pitchGain + addPitch; bool r = Rig, art = Art;
+            if (rig != null && rig.solver != null) { rig.solver.driveHead = r ? -Soft(roll, rollMaxRig) : 0f; rig.solver.driveLean = r ? -Soft(lean, leanMaxRig) : 0f; rig.solver.driveWeight = r ? w : 0f; rig.solver.driveHeadWeight = r ? (addRoll != 0f ? 1f : w) : 0f; }   // 解きは右へ傾くのが正
             Vector2 up = art ? faceTurn.RangeY : Vector2.zero; bool artY = up.y - up.x > 0f;
             if (motion != null)
             {
@@ -112,7 +121,7 @@ namespace Openeko
             if (face != null)
             {
                 face.driveWeight = w; face.driveOpenL = v[LDFaceValues.EyeL]; face.driveOpenR = v[LDFaceValues.EyeR]; face.driveGaze = look; face.driveBrow = px; face.driveSmile = v[LDFaceValues.EyeSmile];
-                face.driveVowel = vowel; face.driveSmileMouth = form > .4f;
+                face.driveVowel = vowel; smiling = w > 0f && form > (smiling ? Mathf.Min(smileOff, smileOn) : smileOn); face.driveSmileMouth = smiling;
             }
             if (lip != null) { lip.driveWeight = w; lip.driveOpen = open; lip.driveVowel = vowel; }
             if (blink != null) { blink.driveWeight = w; blink.driveOpenL = v[LDFaceValues.EyeL]; blink.driveOpenR = v[LDFaceValues.EyeR]; }
