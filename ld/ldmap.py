@@ -61,7 +61,7 @@ def prompt(spec):
             '- 見えている所だけを塗る。隠れている所を想像して広げない。\n'
             f'- 背景は、緑 {hexs(GREEN)} のまま。腕と体の間など、背景が見えているすき間も緑のまま。\n\n'
             '【色の決まり】(この色だけを使う)\n' + '\n'.join(rows) + '\n\n'
-            '髪は、前髪・後ろ髪' + ('・左右の横髪' if any(c[0] == 'R06L' for c in C) else '') + 'を、必ず別の色に分ける。同じ画素を2つの部品にしない。立ち絵に無い物の色は使わない。立ち絵の中に、塗り残しを作らない。\n'
+            '髪は、前髪・後ろ髪' + ('・左右の横髪' if any(c[0] == 'R06L' for c in C) else '') + 'を、必ず別の色に分ける。同じ画素を2つの部品にしない。立ち絵に無い物の色は使わない。白は、顔と首の肌だけに使う。白い服や白いフリルは、それが付いている部品の色で塗る。髪に付いている筒・リボン・紐は、付いている髪と同じ色で塗る(上で色を決めた飾りは除く)。立ち絵の中に、塗り残しを作らない。\n'
             '画像を1枚だけ出してください。')
 
 def cards(spec, rows):
@@ -166,6 +166,18 @@ def _islands(l, op, n, px):
         if bad: hole |= np.isin(lb, bad); cnt += len(bad)
     l = l.copy(); q = _nearest(np.where(hole, 0, l), hole | ((l == 0) & op)); l[hole] = q[hole]; l[~op] = 0; return l, cnt
 
+def _keep_skin(rgb, l0, l, fi, k):
+    """髪のすき間に見える耳や頬(肌に近い色の小島)は、小島の片づけで髪に入れられても、顔へ戻す"""
+    f = l0 == fi; q = f & (l != l0); core = f & (_dt(f) > 3 * k)
+    if not q.any() or not core.any(): return l
+    sm = cv2.blur(rgb.astype(np.float32), (3, 3)); skin = np.median(rgb[core], 0); n_, lb = cv2.connectedComponents(q.astype(np.uint8), connectivity=8); l = l.copy()
+    for j in range(1, n_):
+        t = lb == j
+        if t.sum() <= 12 * k * k: continue
+        o = l0 == np.bincount(l[t]).argmax(); c = np.median(sm[t], 0)
+        if o.any() and np.abs(c - skin).max() < .38 and np.abs(c - skin).max() < .8 * np.abs(c - np.median(rgb[o], 0)).max(): l[t] = fi
+    return l
+
 def read(path, ref, spec, problems, log, body=None):
     """図 → 番号の地図(立ち絵の大きさ)。problems に頼み直しの理由、log に測った値。body: 体の絵(C1)の不透明度(あれば)"""
     C = classes(spec); cols = [c[2] for c in C]; n = len(C); H, W = ref.H, ref.W; op = ref.opaque; k = W / 864
@@ -185,22 +197,40 @@ def read(path, ref, spec, problems, log, body=None):
     if rec['塗り残し'] > .04: problems.append(f"M01: 塗り残しが {rec['塗り残し'] * 100:.0f}% あります。近くの部品に入れました。頼み直すと良くなります")
     if rec['べた塗りでない所'] > .12: problems.append(f"M01: 決めた色でない所が {rec['べた塗りでない所'] * 100:.0f}% あります(影や線が残っています)。頼み直すと良くなります")
     l = _nearest(np.where(op, l, 0), ~op | miss); l[~op] = 0
+    def pieces(q, first=()):                            # 塗り違いのまとまりごとに、いちばん長く接している部品へ入れる(first に接していれば、そちらを先に)
+        nonlocal l
+        n_, lb, st, _ = cv2.connectedComponentsWithStats(q.astype(np.uint8), connectivity=8); moved = 0
+        for j in range(1, n_):
+            if st[j, 4] <= 30 * k * k: continue
+            x, y, w, h = st[j, :4]; b_ = np.s_[max(0, y - 4):y + h + 4, max(0, x - 4):x + w + 4]; t = lb[b_] == j; ring = (cv2.dilate(t.astype(np.uint8), np.ones((2 * round(2 * k) + 1,) * 2, np.uint8)) > 0) & ~t; c = np.bincount(l[b_][ring], minlength=n); c[0] = 0; c[l[b_][t][0]] = 0
+            f_ = [i for i in first if c[i] > 4 * k]; to = max(f_, key=lambda i: c[i]) if f_ else int(c.argmax())
+            if c[to]: l[b_][t] = to; moved += int(t.sum())
+        return moved
+    if 'FACE' in ids:                                   # 図で「顔」の色でも、顔とつながっていない所(白いフリルや白い服)は、接している部品へ
+        fi = ids.index('FACE'); n_, lb, st, ce = cv2.connectedComponentsWithStats((l == fi).astype(np.uint8), connectivity=8)
+        if n_ > 2:
+            hy = np.nonzero(l == ids.index('R05'))[0].mean() if 'R05' in ids and (l == ids.index('R05')).any() else 0; big = [i for i in range(1, n_) if st[i, 4] > .15 * st[1:, 4].max()]; main = min(big, key=lambda i: abs(ce[i][1] - hy)); far_ = (l == fi) & (lb != main) & (np.arange(H)[:, None] > st[main, 1] + 1.3 * st[main, 3])
+            m_ = pieces(far_) if far_.any() else 0
+            if m_: rec['顔の色になっていた別の部品を直した'] = m_
+    if body is not None:                                # 図で「体」なのに体の絵(C1)に無い所は、塗り違い。このままだと消えるので、となりの部品に入れる(横髪に付いた筒やリボンは、横髪へ)
+        b = ids.index('BODY'); q = (l == b) & ~(cv2.dilate((body > .3).astype(np.uint8), np.ones((2 * round(4 * k) + 1,) * 2, np.uint8)) > 0)
+        if q.any() and q.sum() < .3 * (l == b).sum():
+            side_ = [i for i, x in enumerate(ids) if x in ('R06L', 'R06R')]; m_ = pieces(q, side_)
+            if m_: rec['体の絵に無いので、となりの部品に入れた'] = m_
     src = ref.rgb * ref.rgba[..., 3:]; raw = l
     for r_, a_ in ((5, 10), (4, 8)): l = snap(src, l, op, n, max(2, round(r_ * k)), max(3, round(a_ * k)))
     l = by_colour(src, l, op, n, 6 * k, 9 * k)
     rec['境目を線に合わせて動いた画素'] = round(float((l != raw)[op].mean()), 4)
-    l, rec['まわりへ返した小島'] = _islands(l, op, n, 60 * k * k)
+    l0 = l; l, rec['まわりへ返した小島'] = _islands(l, op, n, 60 * k * k); l = l.copy()
+    if 'FACE' in ids: l = _keep_skin(src, l0, l, ids.index('FACE'), k)
     area = [int((l == i).sum()) for i in range(n)]; rec['部品の画素'] = {names[i]: area[i] for i in range(1, n)}
     for i in range(1, n):
         if C[i][0][:3] in ('R04', 'R06') and area[i] < .002 * op.sum(): problems.append(f'M01: {names[i]}の色({C[i][3]})がほとんどありません。立ち絵にその髪があるのに別の色になっていたら、頼み直すと良くなります。髪型に無ければ、このままで大丈夫です')
         elif area[i] < 40 * k * k: problems.append(f'M01: {names[i]}の色({C[i][3]})が見つかりません。絵に無い部品なら設定から外し、あるなら頼み直してください')
-    if body is not None:                                # 図で「体」なのに体の絵(C1)に無い所は、塗り違い。このままだと消えるので、となりの部品に入れる
-        b = ids.index('BODY'); q = (l == b) & ~(cv2.dilate((body > .3).astype(np.uint8), np.ones((2 * round(4 * k) + 1,) * 2, np.uint8)) > 0); n_, lb, st, _ = cv2.connectedComponentsWithStats(q.astype(np.uint8), connectivity=8); q = np.isin(lb, [j for j in range(1, n_) if st[j, 4] > 30 * k * k])
-        if q.any() and q.sum() < .3 * (l == b).sum(): rec['体の絵に無いので、となりの部品に入れた'] = int(q.sum()); l = np.where(q, _nearest(np.where(l == b, 0, l), (l == 0) | (l == b)), l)
     if 'FACE' in ids and 'R05' in ids:                  # 顔の手前に見えている髪は、後ろ髪ではない(still2rig-psd の、形で確かめる決まりの考え方)
         f = l == ids.index('FACE'); w = f.sum(1); top = w.argmax() if f.any() else 0; low = top + int(np.argmax(w[top:] < .7 * w.max())) if f.any() else 0
         if low > top:
-            up = f.copy(); up[low:] = False; q = (l == ids.index('R04')) & _hull(up) & (_dt(~up) < .25 * w.max()); rec['顔の手前の髪を後ろ髪から移した'] = int(q.sum())
+            up = f.copy(); up[low:] = False; q = (l == ids.index('R04')) & _hull(up) & (_dt(~up) < .25 * w.max()); q &= cv2.dilate(cv2.morphologyEx(q.astype(np.uint8), cv2.MORPH_OPEN, np.ones((round(2 * k) + 1,) * 2, np.uint8)), np.ones((3, 3), np.uint8)) > 0; rec['顔の手前の髪を後ろ髪から移した'] = int(q.sum())
             if q.any(): keep = np.isin(l, [i for i, x in enumerate(ids) if x in ('R05', 'R06L', 'R06R')]); l = np.where(q, _nearest(np.where(keep, l, 0), ~keep), l)
     if 'R06L' in ids:                                   # 画面の左右を取り違えた時は、入れ替える
         a, b = ids.index('R06L'), ids.index('R06R'); xa, xb = (np.nonzero(l == i)[1] for i in (a, b))
@@ -276,7 +306,7 @@ def parts(l, ids, ref, spec, log, back=None):
         sm = cv2.blur(rgb, (3, 3)); skin, w = _local(rgb, f & (_dt(f) > 2 * k), 12 * k); own, w2 = _local(rgb, front & (_dt(front) > 2 * k), 8 * k); a_, b_ = np.abs(sm - skin).max(-1), np.abs(sm - own).max(-1); q = front & near(f, 9 * k) & (w > 1e-3) & (a_ < .06) & (a_ < .4 * b_)
         n_, lb = cv2.connectedComponents((q | f).astype(np.uint8), connectivity=8); q &= np.isin(lb, np.unique(lb[f])); l = np.where(q, I['FACE'], l)
     cover = [a['id'] for a in spec.get('accessories', []) if a.get('cover_head') or a.get('part') == 'hat']
-    l = _ink(l, ids, rgb, {a: 3 if kind.get(a) == 'skirt' else v for a, v in order.items()}, k); l, _ = _islands(l, ref.opaque, len(ids), 150 * k * k); l = _rim(l, ra, k); M = {n: l == i for n, i in I.items()}; no = np.zeros((H, W), bool); g = lambda n: M.get(n, no); hair = g('R05') | g('R04') | g('R06L') | g('R06R')
+    l = _ink(l, ids, rgb, {a: 3 if kind.get(a) == 'skirt' else v for a, v in order.items()}, k); l0 = l; l, _ = _islands(l, ref.opaque, len(ids), 150 * k * k); l = _keep_skin(rgb, l0, l, I['FACE'], k); l = _rim(l, ra, k); M = {n: l == i for n, i in I.items()}; no = np.zeros((H, W), bool); g = lambda n: M.get(n, no); hair = g('R05') | g('R04') | g('R06L') | g('R06R')
     face = g('FACE'); fy, fx = np.nonzero(face if face.any() else g('R05')); fw = float(np.percentile(fx, 98) - np.percentile(fx, 2)); eye = float(np.percentile(fy, 35)); out = {}; add = {}
     def higher(n): return np.isin(l, [I[x] for x in ids[1:] if order[x] > order[n]])
     def make(n, grow, deeper=2.2, soft=3.):
