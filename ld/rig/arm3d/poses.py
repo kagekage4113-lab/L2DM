@@ -7,11 +7,11 @@
   grip       手のどこを当てるか(0=手首、1=指の付け根。手のひらの側)
   f・p       指先の向き・手のひらの向き(手首の曲がりと腕のひねりは、ここから自動で決まる)
   shape      指の形(下の SHAPES)
-  hand       手首から先を替える絵の名前(ld_arm3d_hands.json)。絵が無ければ、立体の手のまま
+  hand       手首から先を替える絵の名前(ld_arm3d_hands.json)。絵に指の関節の場所があれば、立体の指の形と向きも、その絵に合わせた物に自動で替わる(f・p・shape は絵が無い時に使う)
 指の形は、右手の関節ごとの回転(度)。親指3つ・人さし指・中指・薬指・小指(付け根・中・先)の順。
 元: H0541yomi/pink-vtuber の手の身ぶり(CC0)を、MakeHuman の手に合わせて直した物。親指と、指のそろえ方は作り直した。
 fist・peace・good・ok・hearts は、この網目の手で指先のすき間と指どうしのめり込みを測りながら角度を詰め直した物。point は fist の親指と3本の指を使う。"""
-import json
+import json, os
 
 
 def flat(a, b, c, k=1.):
@@ -44,7 +44,7 @@ UP = dict(u=(.42, -.85, .35), l=(.05, .93, .45))
 POSES = [
     dict(name='wave', keys=['手を振る'], right=dict(u=(.45, -.85, .3), l=(.3, .93, .3), f=(.18, 1, .12), p=(0, -.1, 1), shape='open', hand='open'), swing=20, hz=1.35),
     dict(name='peace', keys=['ピース'], right=dict(UP, f=(-.12, 1, .05), p=(-.1, 0, 1), shape='peace', hand='peace')),
-    dict(name='good', keys=['いいね', 'goodwink', 'ウインク'], right=dict(u=(.5, -.82, .2), l=(-.58, .62, .45), f=(-.65, .1, .75), p=(-.75, 0, -.65), shape='good', hand='good')),
+    dict(name='good', keys=['いいね', 'goodwink', 'ウインク'], right=dict(u=(.3, -.9, .32), l=(.6, .66, .4), f=(.6, .75, .1), p=(-.1, 0, 1), shape='good', hand='good')),
     dict(name='heart', keys=['指ハート'], right=dict(u=(.42, -.85, .35), l=(.1, .97, .2), f=(0, .74, -.67), p=(.12, .67, .74), shape='heart', hand='heart')),
     dict(name='point', keys=['指さす'], right=dict(UP, f=(.05, 1, .1), p=(-.8, 0, .6), shape='point', hand='point')),
     dict(name='ok', keys=['オーケー'], right=dict(u=(.45, -.85, .35), l=(.1, .93, .4), f=(.05, 1, .1), p=(-.1, 0, 1), shape='ok', hand='ok')),
@@ -65,8 +65,20 @@ def side(d):
     return {k: (v if isinstance(v, str) else v if isinstance(v, (int, float)) else [round(float(x), 4) for x in v]) for k, v in (d or {}).items()}
 
 
+def drawn(d, pics):
+    """絵の手に合わせた指の形と向き。絵は前腕が真下へ伸びる向きなので、画面での前腕の傾きだけ回す"""
+    h = pics.get((d or {}).get('hand'))
+    if not h or 'rot' not in h: return d
+    d = dict(d, shape='絵_' + h['name'])
+    if 'at' in d or 'l' not in d: return d      # 手を当てる姿勢は、当てる向きを守る
+    x, y = d['l'][0], d['l'][1]; n = (x * x + y * y) ** .5; c, s = y / n, -x / n; turn = lambda v: (c * v[0] - s * v[1], s * v[0] + c * v[1], v[2])
+    return dict(d, f=turn([-h['finger'][0], *h['finger'][1:]]), p=turn([-h['palm'][0], *h['palm'][1:]]))
+
+
 def write(path):
+    hp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ld_arm3d_hands.json'); pics = {h['name']: h for h in json.load(open(hp, encoding='utf-8'))['hands']} if os.path.exists(hp) else {}
+    SHAPES.update({'絵_' + h['name']: [h['rot'][3 * i:3 * i + 3] for i in range(15)] for h in pics.values() if 'rot' in h})
     out = dict(schema=1, shapes=[dict(name=k, rot=[round(float(x), 2) for j in v for x in j]) for k, v in SHAPES.items()], poses=[])
     for s in out['shapes']: assert len(s['rot']) == 45, s['name']
-    for p in POSES: out['poses'].append(dict(name=p['name'], keys=p.get('keys', []), right=side(p['right']), left=side(p['right'] if p.get('both') else p.get('left')), swing=p.get('swing', 0), pump=p.get('pump', 0), hz=p.get('hz', 1)))
+    for p in POSES: out['poses'].append(dict(name=p['name'], keys=p.get('keys', []), right=side(drawn(p['right'], pics)), left=side(drawn(p['right'] if p.get('both') else p.get('left'), pics)), swing=p.get('swing', 0), pump=p.get('pump', 0), hz=p.get('hz', 1)))
     json.dump(out, open(path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1); print(len(out['shapes']), '種の指の形、', len(out['poses']), '個の姿勢 →', path)

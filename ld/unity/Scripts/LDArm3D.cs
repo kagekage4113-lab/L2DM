@@ -22,7 +22,7 @@ public sealed class LDArm3D : MonoBehaviour
     [Header("腕の形と太さ")]
     [Tooltip("腕の太さ。1 で、元の3Dの形をそのままの割合で使います。")]
     [LDLabel("腕の太さ", .5f, 1.5f)] public float thickness = .86f;
-    [LDLabel("手の大きさ", .6f, 1.4f)] public float handSize = .95f;
+    [LDLabel("手の大きさ", .6f, 1.4f)] public float handSize = 1f;
 
     [Header("動き")]
     [Tooltip("目標の姿勢へ追いつく速さ。大きいほどきびきび動きます。")]
@@ -58,13 +58,13 @@ public sealed class LDArm3D : MonoBehaviour
     [Header("手の絵(ピース・いいね など。絵が無ければ立体の手)")]
     [Tooltip("オンで、ピースやいいねなどの手首から先を、描いた絵に替えます。オフで、いつも立体の手です。")]
     [LDLabel("手の絵を使う")] public bool useHandArt = true;
-    [LDLabel("絵の手の大きさ", .6f, 1.6f)] public float handArtSize = 1f;
-    [Tooltip("立体の手から絵の手へ替わる時間。0 で、1コマで替わります(手が二重に見えません)。")]
-    [LDLabel("絵の手へ替わる時間(秒)", 0f, .3f)] public float handArtFade = 0f;
-    [Tooltip("目標の向きまで、あとこの角度になった時に絵の手へ替えます。大きいほど早く替わります。")]
-    [LDLabel("絵の手へ替わる所(残りの角度)", 5f, 90f)] public float handArtAt = 24f;
-    [Tooltip("姿勢が終わって腕が動き出した後、この角度まで絵の手のままにします。")]
-    [LDLabel("絵の手から戻る所(動いた角度)", 0f, 60f)] public float handArtKeep = 24f;
+    [LDLabel("絵の手の大きさ", .6f, 1.6f)] public float handArtSize = .94f;
+    [Tooltip("立体の手と絵の手が入れ替わる時間。この間、2つの手は同じ形に重なっています。")]
+    [LDLabel("絵の手と入れ替わる時間(秒)", 0f, .4f)] public float handArtFade = .12f;
+    [Tooltip("立体の指の形が、絵の指の形へなじむ時間。")]
+    [LDLabel("絵の指の形へなじむ時間(秒)", .01f, .6f)] public float handArtMorph = .16f;
+    [Tooltip("指の関節が、絵の形からどれだけずれている間まで絵の手を使うか(手首の太さが1)。大きいほど、早くから絵の手になり、絵の指が大きく動きます。")]
+    [LDLabel("絵の指が動いてよい大きさ", .1f, 1.5f)] public float handArtMove = .6f;
 
     [Header("試す")]
     [Tooltip("姿勢の名前(wave・前ならえ・両手でハート など)を入れると、その形を続けます。空で、いつもの動きです。")]
@@ -103,7 +103,7 @@ public sealed class LDArm3D : MonoBehaviour
     {
         public LDArm3DLimb limb; public LDArm3DSpring spring; public LDM3[] goal = new LDM3[LDArm3DLimb.Bones], flat = new LDM3[LDArm3DLimb.Bones]; public LDArmIK ik; public Transform root, node; public int order; public float sx, unit, tilt; public Vector3 s0; public double wristRest; public Texture2D tex;
         public Mesh skin, cloth; public Vector3[] sv, sn, cv, cn; public Vector2[] s2, c2, cu; public float[] uvs; public Material skinM, clothM, skinL, clothL; public MeshRenderer skinR, clothR, skinLR, clothLR; public bool high, front; public double settle;
-        public LDArm3DHandPic art; public float artOn; public bool cut; public int[] triCut; public Mesh hand; public Material handM; public MeshRenderer handR; public Vector3[] hv; public Vector2[] hu, h2; public double artWide, artHeld; public LDM3 artAt; public readonly List<Renderer> hidden = new List<Renderer>();
+        public LDArm3DHandPic art; public float artOn; public bool cut; public int[] triCut; public Mesh hand; public Material handM; public MeshRenderer handR; public Vector3[] hv; public Vector2[] hu, h2; public double artWide, artFace; public readonly LDM3[] aim = new LDM3[LDArm3DLimb.Bones]; public readonly double[] now20 = new double[40], aim20 = new double[40], bend = new double[40], warp = new double[40]; public bool aimed, bent; public readonly List<Renderer> hidden = new List<Renderer>();
     }
     readonly Side3[] sides = new Side3[2]; bool on, failed, madeArms; LDArm3DFile file; LDArm3DMesh mesh; LDArm3DPoses poses; LDArm3DHands hands; LDRigPlayer player; LDPosePlayer posePlayer; float builtT, builtH;
     LDArm3DPose pose; bool swap; double poseTime; double clock; int frontOrder; double chin; Vector4 canvas; LDArmOverlap overlap; bool overlapOn;
@@ -241,7 +241,7 @@ public sealed class LDArm3D : MonoBehaviour
         for (int i = 0; i < 2; i++)
         {
             var s = sides[i]; if (s.ik == null || s.node == null) { on = false; failed = true; return; }
-            Clavicle(s); Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.Pose(s.spring.Now); Draw(s); HandArt(s, (float)dt); Orders(s); Hide(s); if (looks) Look(s);
+            Clavicle(s); Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.Pose(s.spring.Now); HandArt(s, dt); Draw(s); if (s.artOn > 0f) DrawHand(s); Orders(s); Hide(s); if (looks) Look(s);
         }
     }
 
@@ -276,7 +276,7 @@ public sealed class LDArm3D : MonoBehaviour
         var q = SideOf(s); var m = s.limb;
         s.settle -= Time.deltaTime; if (q == null) { Flat(s); Array.Copy(s.flat, s.goal, s.goal.Length); return; }
         double w = 2 * Math.PI * pose.hz * Math.Max(0, poseTime - .3), on_ = Math.Min(1, Math.Max(0, (poseTime - .3) / .35)) * swingSize, k = Math.PI / 180;
-        m.Solve(q, ShapeOf(q.shape), From(q, m), m.sg * pose.swing * k * on_ * Math.Sin(w), pose.pump * k * on_ * Math.Sin(w), s.goal);
+        m.Solve(q, ShapeOf(q.shape), From(q, m), 0, 0, s.aim); m.Solve(q, ShapeOf(q.shape), From(q, m), m.sg * pose.swing * k * on_ * Math.Sin(w), pose.pump * k * on_ * Math.Sin(w), s.goal);
         // じっとしている姿勢も、ほんの少し揺らす
         double e = idle * .6 * k; s.goal[0] = LDM3.Axis(new LDV3(0, 0, 1), e * Math.Sin(clock * 1.5 + (m.right ? 0 : .7))) * s.goal[0]; s.goal[1] = s.goal[1] * LDM3.Exp(new LDV3(0, e * .8 * Math.Sin(clock * 1.9 + 1), e * Math.Sin(clock * 1.3)));
     }
@@ -328,7 +328,7 @@ public sealed class LDArm3D : MonoBehaviour
     static void Flatten(Mesh m) { var b = m.bounds; b.center = new Vector3(b.center.x, b.center.y, 0f); b.size = new Vector3(b.size.x * 1.1f, b.size.y * 1.1f, .2f); m.bounds = b; }
 
     // ---------------------------------------------------------------- 手の絵
-    const int HandRows = 22, HandLow = 8, HandCols = 5;   // 絵の手の網目: 行の数、そのうち手首より下、列の数
+    const int HandRows = 32, HandLow = 8, HandCols = 17;   // 絵の手の網目: 行の数、そのうち手首より下、列の数
     void MakeHand(Side3 s)
     {
         s.art = null; s.artOn = 0f; s.cut = false; if (hands == null || hands.hands == null || hands.hands.Length == 0) return; if (handShader == null) handShader = Shader.Find("LD/Arm3DHand"); if (handShader == null) return;
@@ -340,28 +340,27 @@ public sealed class LDArm3D : MonoBehaviour
     /// <summary>今、絵の手がどれだけ見えているか(0〜1。確かめ用)。</summary>
     public float HandArtOn(int i) { return on && sides[i] != null ? sides[i].artOn : 0f; }
 
-    // 目標の姿勢に近づいたら、手首から先を絵に替える。離れる時は、すぐ立体の手へ戻す
-    void HandArt(Side3 s, float dt)
+    // 立体の手と絵の手を、同じ形に重ねたまま入れ替える。
+    //   絵にも立体の手にも、指の関節の20点がある。絵の姿勢になった時の立体の手の20点と絵の20点の差(bend)だけ、立体の手を画面の中で絵の形へ寄せる。
+    //   絵の手は、いつも「今の立体の手の20点」に合わせて曲げて描く。だから、入れ替わる前も後も指は同じ所にあり、腕が動いている間は絵の指も一緒に動く。
+    void HandArt(Side3 s, double dt)
     {
-        if (s.handR == null) return; var q = SideOf(s); var want = useHandArt && q != null ? PicOf(q.hand) : null; var x = new LDV3(s.limb.sg, 0, 0); var now = s.limb.World(LDArm3DLimb.Lower); var turn = s.limb.World(LDArm3DLimb.Hand);
-        Func<LDV3, LDV3, double> ang = (a, b) => Math.Acos(Math.Max(-1, Math.Min(1, a.Unit.Dot(b.Unit)))) * 180 / Math.PI;
-        if (want != null)
-        {
-            var lg = s.goal[0] * s.goal[1]; double err = Math.Max(ang(now * x, lg * x), (turn.T * (lg * s.goal[2])).Log.Length * .7 * 180 / Math.PI);
-            if (err > (s.art == want && s.artOn > 0f ? Math.Max(handArtAt * 2f, 55f) : handArtAt)) want = null;
-        }
-        // 姿勢が終わっても、腕がまだ動いていない間は絵のまま(上げた所で立体の手が見えないように)
-        if (want != null) { s.artAt = turn; s.artHeld = 0; } else if (useHandArt && s.art != null && s.artOn >= 1f) { s.artHeld += dt; if (s.artHeld < .6 && ang(turn * x, s.artAt * x) < handArtKeep && (turn.T * s.artAt).Log.Length * 180 / Math.PI < handArtKeep * 1.8) want = s.art; }
-        float step = handArtFade <= 0f ? 1f : dt / handArtFade; if (want != null && (s.artOn <= 0f || s.art == want || handArtFade <= 0f)) { s.art = want; s.artOn = Mathf.Min(1f, s.artOn + step); } else s.artOn = Mathf.Max(0f, s.artOn - step);
-        bool cut = s.artOn >= 1f; if (cut != s.cut) { s.cut = cut; s.skin.triangles = cut ? s.triCut : s.limb.tri; } s.handR.enabled = s.artOn > 0f; if (s.artOn > 0f) DrawHand(s);
+        if (s.handR == null) return; var q = SideOf(s); var want = useHandArt && q != null ? PicOf(q.hand) : null; var m = s.limb; double face, face0, far = 0, tip = 0, D = perspective <= 0f ? 1e9 : file.distance / perspective; m.MarksOf(s.spring.Now, s.now20, out face, D, file.center[0], file.center[1]);
+        // 今の絵の姿勢(姿勢が終わった後も、腕が離れるまでは前の姿勢と比べる)
+        if (want != null && (s.art == want || s.artOn <= 0f)) { m.MarksOf(s.aim, s.aim20, out face0, D, file.center[0], file.center[1]); s.art = want; s.artFace = face0; s.aimed = true; } bool same = want != null && s.art == want;
+        if (s.aimed) { for (int i = 0; i < 20; i++) { double g = Math.Sqrt(Sq(s.now20[2 * i] - s.aim20[2 * i]) + Sq(s.now20[2 * i + 1] - s.aim20[2 * i + 1])) / s.artWide; far += g / 20; tip = Math.Max(tip, g); } far = Math.Max(far, .5 * tip); if (Math.Abs(face - s.artFace) > .55) far = 9; }
+        bool show = s.aimed && useHandArt && far < handArtMove * (same && s.artOn > 0f ? 1.5 : same ? 1 : .42); bool pts = s.art != null && s.art.marks != null && s.art.marks.Length == 40;
+        double k = s.art != null ? s.artWide / s.art.width * handArtSize : 1, t = 1 - Math.Exp(-dt / Math.Max(.01, handArtMorph * .5)), big = 0; for (int i = 0; i < 40; i++) { double to = show && pts ? s.art.marks[i] * k - s.aim20[i] : 0; s.bend[i] += (to - s.bend[i]) * t; big = Math.Max(big, Math.Abs(s.bend[i])); }
+        float step = handArtFade <= 0f ? 1f : (float)(dt / handArtFade); s.artOn = Mathf.Clamp01(s.artOn + (show ? step : -1.3f * step)); if (s.artOn <= 0f && !same) s.aimed = false;
+        bool cut = s.artOn >= 1f; if (cut != s.cut) { s.cut = cut; s.skin.triangles = cut ? s.triCut : m.tri; } s.handR.enabled = s.artOn > 0f; if (big > .002 * s.artWide || s.artOn > 0f) m.Bend(s.bend, .1 * s.artWide * Ease(s.artOn * 2 - 1));
+        for (int i = 0; i < 40; i++) s.warp[i] = pts ? s.now20[i] + s.bend[i] - s.art.marks[i] * k : 0;
     }
+    static double Sq(double v) { return v * v; }
 
     void DrawHand(Side3 s)
     {
         var m = s.limb; var h = s.art; var e = m.Joint(LDArm3DLimb.Lower); var w = m.Joint(LDArm3DLimb.Hand); double dx = w.x - e.x, dy = w.y - e.y, len = Math.Sqrt(dx * dx + dy * dy), full = (w - e).Length; if (len < .2 * full) { dx = 0; dy = 1; len = full; } else { dx /= len; dy /= len; }
         double k = s.artWide / h.width * handArtSize, low = Math.Min(h.wrist[1] * k, .5 * len), flip = m.right ? 1 : -1, line = lineWidth;
-        // 手を振る時だけ、手首も少し返す
-        double bend = 0; if (pose != null && pose.swing > 0) { var f = m.World(LDArm3DLimb.Hand) * new LDV3(m.sg, 0, 0); bend = Math.Atan2(f.y, f.x) - Math.Atan2(dy, dx); bend -= 2 * Math.PI * Math.Floor((bend + Math.PI) / (2 * Math.PI)); bend = Math.Max(-.35, Math.Min(.35, bend)); }
         double lo, hi, deep, most = 0; var wl = new double[HandLow]; var wr = new double[HandLow];
         for (int r = 0; r < HandLow; r++)
         {
@@ -369,15 +368,15 @@ public sealed class LDArm3D : MonoBehaviour
             double q = 1 - r / (HandLow - 1.0), pl = h.edges[2 * r] * k, pr = h.edges[2 * r + 1] * k; if (flip < 0) { double t = pl; pl = -pr; pr = -t; } m.Girth(2 - low * q / len, dx, dy, out lo, out hi, out deep); most = Math.Max(most, deep); double g = hi - lo < .2 * s.artWide ? 0 : 1; if (r > 0 && q < .28) { wl[r] = wl[r - 1]; wr[r] = wr[r - 1]; continue; }
             wl[r] = pl == 0 ? 1 : 1 + ((lo - line) / pl - 1) * g; wr[r] = pr == 0 ? 1 : 1 + ((hi + line) / pr - 1) * g;
         }
-        double cover = m.src.sleeveEnd > m.lu + .6 * m.ll ? .5 : 1.12, z = w.z + most * cover + 2; double D = perspective <= 0f ? 1e9 : file.distance / perspective; float u = s.unit; double x0 = -h.wrist[0] * k, x1 = (h.rect[2] - h.wrist[0]) * k; if (flip < 0) { double t = x0; x0 = -x1; x1 = -t; }
-        double px = w.x - dx * low, py = w.y - dy * low, v = -low, top = (h.rect[3] - h.wrist[1]) * k, a0 = Math.Atan2(dy, dx), W = s.artWide;
+        double cover = m.src.sleeveEnd > m.lu + .6 * m.ll ? .5 : 1.12, z = w.z + most * cover + 2, zf = s.artOn < 1f ? Math.Max(z, m.HandFront + 2) : z; var pm = new double[40]; bool warp = h.marks != null && h.marks.Length == 40; if (warp) for (int i = 0; i < 40; i++) pm[i] = h.marks[i] * k; double D = perspective <= 0f ? 1e9 : file.distance / perspective; float u = s.unit; double x0 = -h.wrist[0] * k, x1 = (h.rect[2] - h.wrist[0]) * k; if (flip < 0) { double t = x0; x0 = -x1; x1 = -t; }
+        double top = (h.rect[3] - h.wrist[1]) * k, W = s.artWide, nx = dy, ny = -dx;
         for (int r = 0; r < HandRows; r++)
         {
-            double to = r < HandLow ? -low + low * r / (HandLow - 1) : r < HandRows - 1 ? 1.1 * W * (r - HandLow + 1) / (HandRows - HandLow - 1) : top; double mid = (v + to) / 2, am = a0 + bend * Ease((mid + .25 * W) / (.9 * W)); if (r > 0) { px += Math.Cos(am) * (to - v); py += Math.Sin(am) * (to - v); } v = to;
-            double a = a0 + bend * Ease((v + .25 * W) / (.9 * W)), nx = Math.Sin(a), ny = -Math.Cos(a), g = 1 - Ease(v / (.9 * W)), kl = r < HandLow ? wl[r] : 1 + (wl[HandLow - 1] - 1) * g, kr = r < HandLow ? wr[r] : 1 + (wr[HandLow - 1] - 1) * g, zz = z + (v < 0 ? (e.z - w.z) * (-v / len) : 0);
+            double v = r < HandLow ? -low + low * r / (HandLow - 1) : top * (r - HandLow + 1) / (HandRows - HandLow), g = 1 - Ease(v / (.9 * W)), kl = r < HandLow ? wl[r] : 1 + (wl[HandLow - 1] - 1) * g, kr = r < HandLow ? wr[r] : 1 + (wr[HandLow - 1] - 1) * g, zz = z + (v < 0 ? (e.z - w.z) * (-v / len) : (zf - z) * Ease(v / (.4 * W)));   // 入れ替わる間だけ、絵の手を立体の指より手前に置く(袖口より下はそのまま)
             for (int c = 0; c < HandCols; c++)
             {
-                double t = c / (HandCols - 1.0), x = t < .5 ? x0 * (1 - 2 * t) : x1 * (2 * t - 1), off = x * (x < 0 ? kl : kr), X = px + nx * off, Y = py + ny * off, p = D / Math.Max(D * .2, D - w.z); X = file.center[0] + (X - file.center[0]) * p; Y = file.center[1] + (Y - file.center[1]) * p; int i = HandCols * r + c;
+                double t = c / (HandCols - 1.0), x = t < .5 ? x0 * (1 - 2 * t) : x1 * (2 * t - 1), off = x * (x < 0 ? kl : kr), up = v, ox = 0, oy = 0; if (warp) LDArm3DLimb.Warp(pm, s.warp, W, flip * x, v, out ox, out oy); off += flip * ox; up += oy;
+                double X = w.x + nx * off + dx * up, Y = w.y + ny * off + dy * up, p = D / Math.Max(D * .2, D - w.z); X = file.center[0] + (X - file.center[0]) * p; Y = file.center[1] + (Y - file.center[1]) * p; int i = HandCols * r + c;
                 s.hv[i] = new Vector3((float)((X - m.S.x) * u), (float)((Y - m.S.y) * u), (float)zz); s.h2[i] = new Vector2((float)X, (float)Y); s.hu[i] = new Vector2((float)((h.rect[0] + h.wrist[0] + flip * x / k) / hands.width), (float)((h.rect[1] + h.wrist[1] + v / k) / hands.height));
             }
         }

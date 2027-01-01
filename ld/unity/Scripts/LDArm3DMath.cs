@@ -72,7 +72,7 @@ public class LDArm3DPoses { public int schema; public LDArm3DShape[] shapes = ne
 [Serializable]
 public class LDArm3DHandPic
 {
-    public string name = ""; public float[] rect = new float[0], wrist = new float[0], edges = new float[0]; public float width, line;   // rect: 左下と大きさ、wrist: 左下から見た手首、edges: 下の端から手首までの左右のふち(8か所、手首の真ん中から)
+    public string name = ""; public float[] rect = new float[0], wrist = new float[0], edges = new float[0], marks = new float[0]; public float width, line;   // marks: 指の関節20点(手首から見た右・上。親指から小指、付け根から先)、rect: 左下と大きさ、wrist: 左下から見た手首、edges: 下の端から手首までの左右のふち(8か所、手首の真ん中から)
 }
 [Serializable]
 public class LDArm3DHands { public int schema, width, height; public LDArm3DHandPic[] hands = new LDArm3DHandPic[0]; }
@@ -194,6 +194,51 @@ public sealed class LDArm3DLimb
         sleeveTri = (int[])s.tri.Clone(); int best = -1; double far = double.MinValue; for (int i = 0; i < sleeveTri.Length; i += 3) { double z = cloth[sleeveTri[i]].z + cloth[sleeveTri[i + 1]].z + cloth[sleeveTri[i + 2]].z; if (z > far) { far = z; best = i; } }
         if (best >= 0 && (cloth[sleeveTri[best + 1]] - cloth[sleeveTri[best]]).Cross(cloth[sleeveTri[best + 2]] - cloth[sleeveTri[best]]).z > 0) for (int i = 0; i < sleeveTri.Length; i += 3) { int t = sleeveTri[i + 1]; sleeveTri[i + 1] = sleeveTri[i + 2]; sleeveTri[i + 2] = t; }
         Pose(restPose);
+    }
+    // ---------------------------------------------------------------- 手の関節の20点(絵の手と重ねるのに使う)
+    public const int Marks = 20; LDV3[] tips; int[] mk; float[] mw;      // mk・mw: 手の点ごとに、どの点の動きをどれだけ受けるか(6つずつ)
+    /// <summary>姿勢 r の時の、手の関節20点の場所。手首から見て、画面で前腕の向きを上、右手として見た時の右を右にする。facing: 手のひらがどれだけ手前を向くか(-1〜1)。D・cx・cy: 遠近の距離と画面の真ん中(手前の指ほど、真ん中から外へずれて見える)。</summary>
+    public void MarksOf(LDM3[] r, double[] o, out double facing, double D = 1e9, double cx = 0, double cy = 0)
+    {
+        if (tips == null) Tips(); var Rl = r[Upper] * r[Lower]; var H = Rl * r[Hand]; double dx, dy; Up(Rl * (jp[Hand] - jp[Lower]), out dx, out dy); facing = (H * new LDV3(0, -1, 0)).z; double f = right ? 1 : -1; var w = JointOf(r, Hand); double near = Math.Max(D * .2, D - w.z);
+        for (int i = 0; i < 5; i++) { int b = Finger + 3 * i; var R = H; var p = H * (jp[b] - jp[Hand]); for (int j = 0; j < 4; j++) { int k = 2 * (4 * i + j); double g = near / Math.Max(D * .2, D - w.z - p.z), x = p.x * g + (w.x - cx) * (g - 1), y = p.y * g + (w.y - cy) * (g - 1); o[k] = f * (x * dy - y * dx); o[k + 1] = x * dx + y * dy; if (j < 3) { R = R * r[b + j]; p += R * ((j < 2 ? jp[b + j + 1] : tips[i]) - jp[b + j]); } } }
+    }
+    /// <summary>前腕の、画面での向き。画面へまっすぐ向いている時は、上とみなす。</summary>
+    public static double Up(LDV3 v, out double dx, out double dy) { double l = Math.Sqrt(v.x * v.x + v.y * v.y), a = v.Length; if (l < .2 * a) { dx = 0; dy = 1; return a; } dx = v.x / l; dy = v.y / l; return l; }
+    void Tips()
+    {
+        tips = new LDV3[5]; for (int i = 0; i < 5; i++) { int b = Finger + 3 * i + 2; double far = 0; for (int q = 0; q < 2; q++) { var c = new LDV3(); int n = 0; for (int v = 0; v < rest.Length; v++) { double w = 0; for (int j = 0; j < 4; j++) if (bi[4 * v + j] == b) w += bw[4 * v + j]; if (w <= .5) continue; double d = (rest[v] - jp[b]).Length; if (q == 0) far = Math.Max(far, d); else if (d > far * .93) { c += rest[v]; n++; } } if (q == 1) tips[i] = jp[b] + (c * (1.0 / Math.Max(1, n)) - jp[b]) * .93; } }
+        mk = new int[6 * rest.Length]; mw = new float[6 * rest.Length]; var sum = new double[Marks];
+        for (int v = 0; v < rest.Length; v++)
+        {
+            Array.Clear(sum, 0, Marks);
+            for (int j = 0; j < 4; j++)
+            {
+                int b = bi[4 * v + j]; double w = bw[4 * v + j]; if (w <= 0 || b < Hand) continue;
+                if (b == Hand) { double t = 0; var k = new double[6]; for (int i = 0; i < 6; i++) { var d = rest[v] - (i < 5 ? jp[Finger + 3 * i] : jp[Hand]); t += k[i] = 1 / (d.Dot(d) + .01 * palm * palm); } for (int i = 0; i < 5; i++) sum[4 * i] += w * k[i] / t; }
+                else { int i = (b - Finger) / 3, q = (b - Finger) % 3; var d = (q < 2 ? jp[b + 1] : tips[i]) - jp[b]; double t = Clamp((rest[v] - jp[b]).Dot(d) / d.Dot(d)); sum[4 * i + q] += w * (1 - t); sum[4 * i + q + 1] += w * t; }
+            }
+            for (int q = 0; q < 6; q++) { int m = 0; for (int i = 1; i < Marks; i++) if (sum[i] > sum[m]) m = i; mk[6 * v + q] = m; mw[6 * v + q] = (float)sum[m]; sum[m] = 0; }
+        }
+    }
+    /// <summary>立体の手を、画面の中で d(20点のずれ、MarksOf と同じ向き)だけ形を変える。thin だけ細くする(絵の手の下からはみ出さないように)。Pose の後に呼ぶ。</summary>
+    public void Bend(double[] d, double thin = 0)
+    {
+        if (tips == null) Tips(); double dx, dy; Up(at[Hand] - at[Lower], out dx, out dy); double f = right ? 1 : -1;
+        for (int v = 0; v < skin.Length; v++) { if (mw[6 * v] <= 0) continue; double x = 0, y = 0; for (int q = 6 * v; q < 6 * v + 6; q++) { double w = mw[q]; if (w <= 0) break; x += w * d[2 * mk[q]]; y += w * d[2 * mk[q] + 1]; } x *= f; double t = thin * Clamp((along_[v] - 1.97) / .06); skin[v] += new LDV3(x * dy + y * dx - skinN[v].x * t, -x * dx + y * dy - skinN[v].y * t, 0); }
+    }
+    /// <summary>手の一番手前の奥行き。</summary>
+    public double HandFront { get { double z = at[Hand].z; for (int v = 0; v < skin.Length; v++) if (along_[v] > 1.9) z = Math.Max(z, skin[v].z); return z; } }
+    /// <summary>絵の中の点 (x, y) が、20点のずれ d でどれだけ動くか。m: 絵の20点。w: 手首の太さ。近い指の骨に付いて動き、手首より下は動かない。</summary>
+    public static void Warp(double[] m, double[] d, double w, double x, double y, out double ox, out double oy)
+    {
+        double e = .05 * w * w, sum = 0; ox = oy = 0;
+        for (int i = -1; i < 5; i++) for (int j = i < 0 ? 0 : -1; j < (i < 0 ? 1 : 3); j++)
+        {
+            int a = 2 * (4 * i + j), b = a + 2; bool root = j < 0; double ax = i < 0 || root ? 0 : m[a], ay = i < 0 ? -1.5 * w : root ? 0 : m[a + 1], bx = i < 0 ? 0 : m[b], by = i < 0 ? 0 : m[b + 1], ux = bx - ax, uy = by - ay, t = Clamp(((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy + 1e-9)), qx = x - ax - t * ux, qy = y - ay - t * uy, k = 1 / (qx * qx + qy * qy + e); k *= k; sum += k; if (i < 0) continue;
+            ox += k * ((root ? 0 : d[a] * (1 - t)) + d[b] * t); oy += k * ((root ? 0 : d[a + 1] * (1 - t)) + d[b + 1] * t);
+        }
+        ox /= sum; oy /= sum;
     }
     /// <summary>手の先を除いた肌の三角形(絵の手を付けている時)。</summary>
     public int[] TriWithout(double from) { var o = new List<int>(); for (int i = 0; i < tri.Length; i += 3) if (along_[tri[i]] < from && along_[tri[i + 1]] < from && along_[tri[i + 2]] < from) { o.Add(tri[i]); o.Add(tri[i + 1]); o.Add(tri[i + 2]); } return o.ToArray(); }
