@@ -109,10 +109,12 @@ class Hand:
     def fit(self, P, seen, back, start, big=1.08):
         """P: 手首から見た20点(手首の太さが1、右・上)。返り値: 指の角度、指先と手のひらの向き、20点"""
         from scipy.optimize import least_squares
-        f0, p0, x0, d0 = np.array([0, 1, 0.]), np.array([0, 0, -1. if back else 1.]), np.array([-1, 0, 0.]), np.array([0, -1, 0.]); H0 = np.c_[f0, p0, np.cross(f0, p0)] @ np.c_[x0, d0, np.cross(x0, d0)].T; lo, hi = np.array(LOW, float), np.array(HIGH, float); s = np.array(start, float).ravel().clip(lo + .1, hi - .1); w = np.array(seen, float); P = np.array(P, float); un = lambda q: (cv2.Rodrigues(q[:3])[0] @ H0, q[3:5], q[5:].reshape(15, 3)); g = .25; hid = [(i, a) for i in range(20) if 0 < w[i] < 1 for a in range(19) if a % 4 < 3 and a // 4 != i // 4 and w[a] >= 1 and w[a + 1] >= 1]
+        f0, p0, x0, d0 = np.array([0, 1, 0.]), np.array([0, 0, -1. if back else 1.]), np.array([-1, 0, 0.]), np.array([0, -1, 0.]); H0 = np.c_[f0, p0, np.cross(f0, p0)] @ np.c_[x0, d0, np.cross(x0, d0)].T; lo, hi = np.array(LOW, float), np.array(HIGH, float); s = np.array(start, float).ravel().clip(lo + .1, hi - .1); w = np.array(seen, float); P = np.array(P, float); un = lambda q: (cv2.Rodrigues(q[:3])[0] @ H0, q[3:5], q[5:].reshape(15, 3)); g = .25; hid = [(i, a) for i in range(20) if 0 < w[i] < 1 for a in range(19) if a % 4 < 3 and a // 4 != i // 4 and w[a] >= 1 and w[a + 1] >= 1]; top = [a for a in range(4, 19) if a % 4 < 3 and max(w[a], w[a + 1]) >= 1] if w[3] >= 1 else []
         def over(p):      # 絵で見えない関節は、その上に描かれた指より奥
             o = []
             for i, a in hid: d = P[a + 1] - P[a]; t = np.clip((P[i] - P[a]) @ d / (d @ d), 0, 1); near = 1 - smooth(np.linalg.norm(P[i] - P[a] - t * d) / .5); o.append(near * max(0., p[i, 2] - p[a, 2] * (1 - t) - p[a + 1, 2] * t + .3) * 5)
+            for i in (2, 3):      # 見えている親指の先が、見えている指と重なる所では、親指が手前(指にめり込むと、先の線が消える)
+                for a in top: d = P[a + 1] - P[a]; t = np.clip((P[i] - P[a]) @ d / (d @ d), 0, 1); near = 1 - smooth((np.linalg.norm(P[i] - P[a] - t * d) - .12) / .25); o.append(near * max(0., p[a, 2] * (1 - t) + p[a + 1, 2] * t + .31 - p[i, 2]) * 7)
             return o
         def cost(q): H, o, r = un(q); q3 = self.points(H, r) * big / self.wide; p = q3[:, :2] + o; return np.concatenate([over(q3), ((p - P) * w[:, None]).ravel() * 10.2, (r.ravel() - s) / EASY * g, q[:3] / np.radians([12, 8, 12]) * g * 1.5, o * 10.2, (r[5::3, 2] - .6 * r[4::3, 2]) / 25 * g])
         q = least_squares(cost, np.r_[np.zeros(5), s], bounds=(np.r_[-np.radians([35] * 3), -.3, -.3, lo], np.r_[np.radians([35] * 3), .3, .3, hi]), max_nfev=200).x; H, o, r = un(q); return r, H @ x0, H @ d0, self.points(H, r)[:, :2] * big / self.wide + o

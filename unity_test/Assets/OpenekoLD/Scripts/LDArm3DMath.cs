@@ -132,14 +132,14 @@ public struct LDM3
 }
 
 /// <summary>1本の腕。</summary>
-public sealed class LDArm3DLimb
+public sealed partial class LDArm3DLimb
 {
     public const int Upper = 0, Lower = 1, Hand = 2, Finger = 3, Bones = 18;
     public static int Parent(int b) { return b < 3 ? b - 1 : (b - 3) % 3 == 0 ? Hand : b - 1; }
     const double DEG = Math.PI / 180;
 
     public readonly bool right; public readonly double sg, lu, ll; public readonly LDV3 S, E, W; public readonly LDArm3DSleeve src;
-    readonly LDV3[] rest, nrm, jp = new LDV3[Bones]; readonly int[] bi; readonly float[] bw; public readonly int[] tri, sleeveTri; public readonly float[] hollow;
+    readonly LDV3[] rest, nrm, jp = new LDV3[Bones]; int[] bi; float[] bw; public readonly int[] tri, sleeveTri; public readonly float[] hollow;
     /// <summary>曲げた後の点と面の向き(腕・袖)。</summary>
     public readonly LDV3[] skin, skinN, cloth, clothN; public readonly double[] fore, hand;   // fore: ひじより先か(0〜1)、hand: 手首より先か(0〜1)
     readonly LDV3 d1, d2; readonly double ln; readonly double[] along_; public double along(int i) { return along_[i]; }               // along: 上腕 0〜1・前腕 1〜2 の場所
@@ -158,7 +158,7 @@ public sealed class LDArm3DLimb
     /// <summary>立ち姿の、関節ごとの回転(親から見た値)。</summary>
     public readonly LDM3[] restPose = new LDM3[Bones];
 
-    public LDArm3DLimb(LDArm3DMesh m, LDArm3DSleeve s, double thick, double handSize)
+    public LDArm3DLimb(LDArm3DMesh m, LDArm3DSleeve s, double thick, double handSize, double fold = 0, double node = 0, double bone = 0)
     {
         src = s; right = s.side == "right"; sg = right ? -1 : 1; S = P2(s.shoulder); E = P2(s.elbow); W = P2(s.wrist); lu = (E - S).Length; ll = (W - E).Length;
         for (int b = 0; b < Bones; b++) jp[b] = new LDV3(m.joint[3 * b] * (right ? 1 : -1), m.joint[3 * b + 1], m.joint[3 * b + 2]);
@@ -176,13 +176,14 @@ public sealed class LDArm3DLimb
             double thin = 1 - Clamp((end - 4 - t) / 20) * .24; q.y *= thin; q.z *= thin; rest[i] = q; along_[i] = t < lu ? t / lu : 1 + (t - lu) / ll; fore[i] = Smooth((t - lu) / (.35 * ll));
         }
         for (int b = 0; b < Bones; b++) jp[b] = fit(jp[b]);
-        // 手の面の向きを、まわりとならす(関節のしわごとに影が縞にならず、描いた絵のような大きな影になる)
+                // 手の面の向きを、まわりとならす(関節のしわごとに影が縞にならず、描いた絵のような大きな影になる)
         hand = new double[n]; for (int i = 0; i < n; i++) hand[i] = Smooth((along_[i] - 1.93) / .1);
         for (int it = 0; it < 14; it++)
         {
             var a = new LDV3[n]; for (int i = 0; i < m.tri.Length; i += 3) { int p0 = m.tri[i], p1 = m.tri[i + 1], p2 = m.tri[i + 2]; if (hand[p0] + hand[p1] + hand[p2] <= 0) continue; var c = nrm[p0] + nrm[p1] + nrm[p2]; a[p0] += c; a[p1] += c; a[p2] += c; }
             for (int i = 0; i < n; i++) if (hand[i] > 0 && a[i].Length > 1e-9) nrm[i] = (nrm[i] * (1 - hand[i]) + a[i].Unit * hand[i]).Unit;
         }
+        if (fold > 0) Joints(m, fold, node, bone);
         var list = new List<int>(); for (int i = 0; i < m.tri.Length; i += 3)
         {
             int p = m.tri[i], q = m.tri[i + 1], r = m.tri[i + 2]; if (rest[p].x * sg < end - 40 && rest[q].x * sg < end - 40 && rest[r].x * sg < end - 40) continue;   // 袖に隠れる所は描かない
@@ -333,6 +334,7 @@ public sealed class LDArm3DLimb
             }
             skin[i] = v; skinN[i] = n.Unit;
         }
+        Knuckles();
         // ひじを深く曲げた角を、まわりの点とならして丸める。細くなった分は面の向きへ戻す
         double g = Clamp(((world[Upper].T * world[Lower]).Log.Length / DEG - 50) / 70);
         if (g > 0)
