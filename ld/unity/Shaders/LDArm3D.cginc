@@ -3,7 +3,7 @@
 #include "UnityCG.cginc"
 sampler2D _MainTex, _Depth; float4 _CanvasST, _Tip; float _Range, _Band, _DepthMax, _Width, _Shift, _Px, _MinPx;
 struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float2 canvas : TEXCOORD1; float2 more : TEXCOORD2; };
-struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 n : TEXCOORD1; float3 canvas : TEXCOORD2; float ink : TEXCOORD3; };
+struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 n : TEXCOORD1; float3 canvas : TEXCOORD2; float ink : TEXCOORD3; float hand : TEXCOORD4; };
 float4 LDClip(float2 xy, float z)
 {
     float4 p = UnityObjectToClipPos(float4(xy, 0, 1)); float d = saturate(.5 + z / (2 * _Range));
@@ -23,7 +23,7 @@ float LDWide()
 // grow: ふくらませる幅(1 で線の太さ)、shift: ずらす量(腕の座標)、bias: 手前へ寄せる画素
 v2f LDVert(appdata v, float grow, float2 shift, float bias)
 {
-    v2f o; float wide = LDWide(); o.ink = wide > 0 ? pow(saturate(_Width / wide), .6) : 1;   // 太くした分は、線を薄くして、もとの太さの線を縮めた時と同じ濃さにする
+    v2f o; float wide = LDWide(); o.hand = saturate(v.more.x); o.ink = wide > 0 ? pow(saturate(_Width / wide), .6) : 1;   // 太くした分は、線を薄くして、もとの太さの線を縮めた時と同じ濃さにする
     float2 w = (v.normal.xy + _Tip.xy * v.more.x * 1.2) * wide * grow + shift; o.pos = LDClip(v.vertex.xy + w, v.vertex.z + bias); o.uv = v.uv; o.n = v.normal;
     o.canvas = float3((v.canvas + w / _Px) * _CanvasST.xy + _CanvasST.zw, v.vertex.z); return o;
 }

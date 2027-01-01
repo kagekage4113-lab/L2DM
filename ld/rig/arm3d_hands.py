@@ -5,7 +5,7 @@
 
 絵の決まり: 右手が1つ、背景は白、腕は画像の端まで続く。ファイル名は NAMES のどれかを含む(01_peace.png など)。
 marks.json(絵のフォルダに置く。無ければ ld/rig/arm3d/hand_marks.json): 指の関節の場所。立体の指と絵の指を重ねて、なめらかに替えるのに使う。無い絵は、形を変えずに重ねて替わるだけ。
-  {"01_peace.png": {"back": 手の甲が見える絵か, "left": 左手の絵か, "points": [[x, y, 見えるか(1/0)], …]}}  点は 親指・人さし指・中指・薬指・小指 の順に、付け根・2つ目・3つ目・指先 の20個。元の絵の画素。分からない点は null
+  {"01_peace.png": {"back": 手の甲が見える絵か, "left": 左手の絵か, "points": [[x, y, 見えるか(1=見える、0=見えない、.9=見えるが重なった指の奥)], …]}}  点は 親指・人さし指・中指・薬指・小指 の順に、付け根・2つ目・3つ目・指先 の20個。元の絵の画素。分からない点は null
 出す物: ld_arm3d_hands.png(赤=影、緑=線、透明度=形)と ld_arm3d_hands.json(手首の場所・太さ・指の関節・その形をする立体の指の角度)。
 やること: 背景を抜く → 腕の向きを測って、腕が真下へ伸びる向きに回す → 一番細い所を手首とする → 手首のふちの段をならす → 並べる → 立体の手の関節を、人の指が曲がる範囲の中で絵の指に合わせる。"""
 import glob, json, math, os, sys
@@ -97,7 +97,7 @@ class Hand:
     def __init__(self, path):
         D = json.load(open(path, encoding='utf-8')); J = np.array(D['joint']).reshape(-1, 3); X = np.array(D['x']).reshape(-1, 3); B = np.array(D['bone']).reshape(-1, 4); W = np.array(D['weight']).reshape(-1, 4); k = -np.sign(J[2, 0]); self.J = J * [k, 1, 1]; X = X * [k, 1, 1]; self.tip = []
         for f in range(5): b = 5 + 3 * f; v = X[(W * (B == b)).sum(1) > .5]; d = np.linalg.norm(v - self.J[b], axis=1); self.tip.append(self.J[b] + (v[d > d.max() * .93].mean(0) - self.J[b]) * .93)
-        a, b = -self.J[1, 0], -self.J[2, 0]; at = np.abs((-X[:, 0] - a) / (b - a) - .98) < .035; self.wide = max(np.ptp(X[at, 1]), np.ptp(X[at, 2]))
+        a, b = -self.J[1, 0], -self.J[2, 0]; at = np.abs((-X[:, 0] - a) / (b - a) - .98) < .035; self.wide = np.linalg.norm(self.J[9] - self.J[2]) * .481      # 手の長さから決める手首の太さ(網目の手首の太さに左右されない)
 
     def points(self, H, rot):
         o = []
@@ -120,7 +120,7 @@ class Hand:
 
 def main(src, out):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arm3d')); import poses
-    cells = []; here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arm3d'); mk = src + '/marks.json'; mk = mk if os.path.exists(mk) else here + '/hand_marks.json'; marks = json.load(open(mk, encoding='utf-8')) if os.path.exists(mk) else {}; hand = Hand(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arm3d', 'ld_arm3d.json')) if marks else None
+    cells = []; here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arm3d'); mk = src + '/marks.json'; mk = mk if os.path.exists(mk) else here + '/hand_marks.json'; marks = json.load(open(mk, encoding='utf-8')) if os.path.exists(mk) else {}; hand = Hand(os.environ.get('ARM3D_MESH') or here + '/ld_arm3d.json') if marks else None
     for f in sorted(glob.glob(src + '/*.png') + glob.glob(src + '/*.jpg')):
         name = next((v for k, v in sorted(NAMES.items(), key=lambda q: -len(q[0])) if k in os.path.basename(f)), None)
         if name is None: print('名前が分からないので飛ばす:', f); continue
@@ -132,9 +132,10 @@ def main(src, out):
         pic = cv2.resize(np.dstack([sh, li, np.zeros_like(sh), al])[t:cut, l:r], None, fx=HALF, fy=HALF, interpolation=cv2.INTER_AREA); k = HALF
         cells.append(dict(name=name, pic=pic, wrist=[(mid - l) * k, (cut - y0) * k], width=w * k, edges=[(np.median(E[max(0, y - 2):y + 3, c]) - mid) * k for y in np.linspace(cut - 3, y0, ROWS).round().astype(int) for c in (0, 1)], line=th * k))
         if mark:
-            q = np.array([[0, 0] if p is None else M @ [p[0], p[1], 1] for p in pts]); P = np.c_[q[:, 0] - mid, y0 - q[:, 1]] / w; seen = [0 if p is None else 1 if p[2] else .15 for p in pts]; start = [list(v) for v in poses.SHAPES[name if name in poses.SHAPES else 'fist']]
+            q = np.array([[0, 0] if p is None else M @ [p[0], p[1], 1] for p in pts]); P = np.c_[q[:, 0] - mid, y0 - q[:, 1]] / w; seen = [0 if p is None else p[2] or .15 for p in pts]; start = [list(v) for v in poses.SHAPES[name if name in poses.SHAPES else 'fist']]
             for j in range(3, 15, 3):
-                if start[j][2] > 20 and start[j + 1][2] > 25: start[j:j + 3] = poses.SHAPES['fist'][j:j + 3]      # 曲げた指は、しっかり握った形から始める
+                q = j // 3 * 4; folded = pts[q + 3] is None or pts[q + 1] is not None and P[q + 3, 1] < P[q + 1, 1]
+                if folded and start[j][2] > 20 and start[j + 1][2] > 25: start[j:j + 3] = poses.SHAPES['fist'][j:j + 3]      # 曲げた指は、しっかり握った形から始める
             r, fd, pd, fit = hand.fit(P, seen, mark.get('back', False), start); good = np.array(seen) >= 1; P = np.where(good[:, None], P, fit); cells[-1].update(marks=(P * w * k).ravel(), rot=np.ravel(r), finger=fd, palm=pd); print(f'   立体の指との外れ: 平均 {np.linalg.norm(fit - P, axis=1)[good].mean():.3f}(手首の太さが1)')
         print(f'{os.path.basename(f)} → {name}: 腕の傾き {ang:.1f}度、手首の太さ {w:.0f}px、線 {th:.1f}px、肌 {skin.round().astype(int).tolist()}')
     W = 1024; x = y = h = 0; at = []

@@ -12,6 +12,8 @@ Shader "LD/Arm3D"
         _Light ("Light", Vector) = (-.35,.55,.76,0)
         _ShadeAt ("Shade start", Float) = .12
         _ShadeSoft ("Shade softness", Float) = .1
+        _HandLight ("Hand light", Vector) = (-.22,.28,.93,0)
+        _HandShadeAt ("Hand shade start", Float) = .45
         _Cloth ("Cloth", Float) = 0
         _Width ("Line width", Float) = .017
         _MinPx ("Min line width (screen px)", Float) = 1.1
@@ -33,12 +35,14 @@ Shader "LD/Arm3D"
             #pragma vertex vert
             #pragma fragment frag
             #include "LDArm3D.cginc"
-            fixed4 _Base, _Shade; float4 _Light, _Hollow; float _ShadeAt, _ShadeSoft, _Cloth;
+            fixed4 _Base, _Shade; float4 _Light, _Hollow, _HandLight; float _ShadeAt, _ShadeSoft, _HandShadeAt, _Cloth;
             v2f vert (appdata v) { return LDVert(v, 0, 0, 0); }
             fixed4 frag (v2f i) : SV_Target
             {
                 LDBehind(i); if (_Cloth > .5) { fixed4 c = tex2D(_MainTex, i.uv); return fixed4(c.rgb * _Base.rgb, 1); }
-                float s = smoothstep(-_ShadeSoft, _ShadeSoft, dot(normalize(i.n), _Light.xyz) - _ShadeAt); return fixed4(lerp(_Shade.rgb, _Base.rgb, s) * (1 - saturate(i.uv.x) * _Hollow.xyz), 1);
+                // 手は、見ている側からの光で塗る(手がどちらを向いても影が少なく、描いた絵の手と同じ平らな塗りになる)
+                float3 n = normalize(i.n); float s = smoothstep(-_ShadeSoft, _ShadeSoft, dot(n, _Light.xyz) - _ShadeAt), h = smoothstep(-.06, .06, dot(n, _HandLight.xyz) - _HandShadeAt);
+                return fixed4(lerp(_Shade.rgb, _Base.rgb, lerp(s, h, i.hand)) * (1 - saturate(i.uv.x) * (1 - i.hand) * _Hollow.xyz), 1);
             }
             ENDCG
         }
