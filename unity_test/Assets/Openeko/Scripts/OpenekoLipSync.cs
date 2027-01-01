@@ -46,6 +46,12 @@ namespace Openeko
         [System.NonSerialized] public float driveWeight, driveOpen;
         [System.NonSerialized] public string driveVowel = "";
 
+        // 会話のプログラムから届いた口(LDTalk が毎コマ入れる)。talkOn の間は、開きをこの値にする。talkVowel が空なら、母音は今までどおり uLipSync が聞き分けた物
+        [System.NonSerialized] public bool talkOn, talkQuiet;      // talkQuiet: 声を途中で止めた後に、uLipSync に残った最後の音の大きさで口が開いたままになるのを防ぐ
+        [System.NonSerialized] public AudioSource talkSource;       // ここがまた鳴り始めたら、talkQuiet は自分で切れる
+        [System.NonSerialized] public float talkOpen;
+        [System.NonSerialized] public string talkVowel = "";
+
         // 口の形を LDMouth が作っている間は true。絵の重ね替えと大きさの変更をやめ、下の4つを渡すだけにする
         [System.NonSerialized] public bool shaped;
         /// <summary>いま出す口の絵・喋っていない時の口の絵</summary>
@@ -146,17 +152,22 @@ namespace Openeko
             float dt = Time.deltaTime;
 
             // 音の大きさをなめらかに追う(開くときは速く、閉じるときはゆっくり)
+            if (talkQuiet && (talkSource == null || talkSource.isPlaying)) talkQuiet = false;
+            float targetVolume = talkOn || talkQuiet ? 0f : this.targetVolume;
             smooth = Mathf.Lerp(smooth, targetVolume, Follow(targetVolume > smooth ? attackSeconds : releaseSeconds, dt));
 
             Sprite rest = restSprite != null ? restSprite : closed;
             float open01 = Mathf.Clamp01((smooth - closeVolume) / Mathf.Max(0.0001f, fullVolume - closeVolume));
 
             // カメラの口: 声が鳴っていない時だけ
-            bool byFace = driveWeight > 0.01f && smooth <= closeVolume;
+            bool byFace = !talkOn && driveWeight > 0.01f && smooth <= closeVolume;
             if (byFace) open01 = string.IsNullOrEmpty(driveVowel) ? 0f : Mathf.Clamp01(driveOpen);
 
+            if (talkOn) open01 = Mathf.Clamp01(talkOpen);
+
             // 母音の形は、最短の間隔を空けて替える
-            var v = byFace ? VowelSprite(driveVowel) : VowelSprite();
+            var v = byFace ? VowelSprite(driveVowel) : talkOn && !string.IsNullOrEmpty(talkVowel) ? VowelSprite(talkVowel) : VowelSprite();
+            if (talkOn && v == null && vowelSprite == null) v = a;      // まだ母音が分からない、話し始め
             if (v != null && v != vowelSprite && Time.time - lastChange >= minHoldSeconds)
             {
                 vowelSprite = v;

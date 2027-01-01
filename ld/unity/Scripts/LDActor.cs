@@ -154,6 +154,8 @@ namespace Openeko
             if (faceOn || noFace || face == null || ExpressionName != "" || word == null) return; LDFace.Expression pick; if (!Expression(word.expression, out pick)) return;
             faceWas = face.expression; powerWas = face.expressionStrength; keepWas = rig != null && rig.keepExpression; faceOn = true; face.expression = pick; face.expressionStrength = Mathf.Clamp01(word.expressionStrength); if (rig != null) rig.keepExpression = true;
         }
+        /// <summary>借りている表情を、今すぐ返す(LDTalk が、話す前の表情を覚える時に使う)。</summary>
+        public void ReturnFace() { LetFace(); noFace = true; }
         void LetFace() { if (!faceOn) return; faceOn = false; if (face != null) { face.expression = faceWas; face.expressionStrength = powerWas; } if (rig != null) rig.keepExpression = keepWas; }
         static bool Expression(string name, out LDFace.Expression pick)
         {

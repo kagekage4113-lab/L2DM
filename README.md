@@ -54,6 +54,7 @@ GetComponent<LDRigPlayer>().SetEmotion("うなずく");  // 言葉で足した�
 | 腕はどこまで動くか、次に何が要るか | [腕の今と、次の案](docs/使い方/5_腕.md) |
 | コードを直す（守ること・検査・ブランチ） | [コードを直す人へ](docs/使い方/6_コードを直す人へ.md) |
 | カメラで自分の顔に合わせて動かす、演技を録画する、OBS に映す | [カメラで動かす](docs/使い方/8_カメラで動かす.md) |
+| AI の会話プログラムとつないで、おしゃべりする | [会話とつなぐ](docs/使い方/10_会話とつなぐ.md) |
 | 顔の向きのしくみ、ほかの無料の道具との比べ | [絵1枚のまま顔を向ける](LD_claude/Rig/one_picture/README.md)・[6つの道具との比べ](LD_claude/Rig/one_picture/6つの道具.md) |
 | ほかの作品と比べて、どこを入れ替えたか | [ほかの作品との比べ](LD_claude/Rig/best_parts/README.md) |
 | 未確認の所、足りない絵 | [まだ無いもの・未確認](docs/使い方/7_まだ無いもの.md) |
@@ -76,6 +77,7 @@ GetComponent<LDRigPlayer>().SetEmotion("うなずく");  // 言葉で足した�
 | [目の動き9つ](docs/使い方/3_姿勢・表情・ダンス.md)（動く物を追う・瞳孔・瞳の光・考える時に目をそらす など） | 全キャラ（再生すると自動で付く） | Unity 未確認 |
 | [光と気持ちの目の反応](docs/使い方/3_姿勢・表情・ダンス.md#光と気持ちの目の反応)（照れて目をそらす・まぶしがる・眠くなる・瞳に映る・涙がたまる） | 全キャラ（再生すると自動で付く） | Unity 未確認 |
 | カメラで動かす、演技の録画、動きと表情を別々に選ぶ | 11体の `scene_camera`。新しいキャラはメニュー LD > 18 | Unity・カメラ 未確認 |
+| [会話のプログラムから、声・感情・「考え中」を受けて話す](docs/使い方/10_会話とつなぐ.md)（自作の Python・AITuber OnAir） | 11体の `scene_camera`。ほかはメニュー LD > 23 | Unity・AITuber OnAir 未確認 |
 | キャラメイク（目・眉・口・色） | 霊夢・魔理沙・オペねこ全身で最後まで通した | ブラウザ未確認 |
 | 今の絵から腕を自動で切り離す | 6体 | 試作。**平たく見えるので Unity には入れない** |
 
@@ -88,6 +90,7 @@ GetComponent<LDRigPlayer>().SetEmotion("うなずく");  // 言葉で足した�
 | iki・[Anime2.5DRig](https://github.com/852wa/Anime2.5DRig)（Copyright (c) 2026 hakoniwa） | 口の開き方、あご、息 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面、言葉で足す動きの点検と点のつなぎ方 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
 | [still2rig-psd](https://github.com/shinshin86/still2rig-psd)（Copyright (c) 2026 Yuki Shindo） | 色分けの図で切り分ける・隠れた髪の描き足し・届いた絵の点検・PSD の受け渡しの考え方 | MIT License（[条文](LD_claude/Rig/still2rig/LICENSE-still2rig-psd.txt)） |
+| [AITuber OnAir](https://github.com/shinshin86/aituber-onair)（Copyright (c) 2025 Yuki Shindo） | 声から1音ごとの口の開きを作る計算、感情ごとの揺れ、言葉から表情を選ぶ決まり | MIT License（[条文](LD_claude/Rig/talk/LICENSES.txt)） |
 | [uLipSync](https://github.com/hecomi/uLipSync)（hecomi） | 声に合わせた口パク | MIT License |
 
 ## フォルダ

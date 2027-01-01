@@ -1,0 +1,5 @@
+// talk_check.sh 用: メニュー(LDTalkSetup)の組み立てに要る、仮の UnityEditor の型だけ
+using System; using UnityEngine;
+public static class OpenekoRoot { public static string AvatarName="Avatar_LD"; }
+namespace UnityEditor { public class MenuItem : Attribute { public MenuItem(string s,bool v,int p){} } public static class EditorUtility { public static void SetDirty(UnityEngine.Object o){} public static bool DisplayDialog(string a,string b,string c)=>true; } public static class Undo { public static T AddComponent<T>(GameObject g) where T:Component,new()=>g.AddComponent<T>(); } public static class Selection { public static GameObject activeGameObject; } }
+namespace UnityEditor.SceneManagement { public static class EditorSceneManager { public static bool MarkSceneDirty(UnityEngine.SceneManagement.Scene s)=>true; } }

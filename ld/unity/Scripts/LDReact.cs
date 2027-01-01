@@ -96,6 +96,8 @@ namespace Openeko
         [NonSerialized] public bool calm;
         /// <summary>眠気を覚ます(話しかけられた時など)。</summary>
         public void Wake() { woken = true; }
+        /// <summary>見る方向をほかが決めている間は true(LDTalk の視線)。照れて目をそらさない</summary>
+        [NonSerialized] public bool led;
 
         LDFace face; LDEyes eyes; LDFaceDrive drive; LDPosePlayer poses; OpenekoLipSync lip; bool given;
 
@@ -143,7 +145,7 @@ namespace Openeko
         int shyStep; float met, limit, apart, patience = 1f, shyFor, shyLid, shyVel; bool peeked, tryShy; float shySide = 1f;
         void Shy(float dt, float self)
         {
-            bool can = shy && !calm && self > .5f && eyes != null && eyes.use && eyes.isActiveAndEnabled && !eyes.InThought && Drowsy < .2f && glare < .2f; if (!can && shyStep != 0) { shyStep = 0; met = 0f; }
+            bool can = shy && !calm && !led && self > .5f && eyes != null && eyes.use && eyes.isActiveAndEnabled && !eyes.InThought && Drowsy < .2f && glare < .2f; if (!can && shyStep != 0) { shyStep = 0; met = 0f; }
             bool meet = can && face.Look.magnitude < shyRange; if (limit <= 0f) limit = Limit();
             if (shyStep == 0)
             {
