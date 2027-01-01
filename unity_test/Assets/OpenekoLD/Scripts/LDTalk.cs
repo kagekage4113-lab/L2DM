@@ -1,7 +1,7 @@
 // 会話の入口: 外の会話プログラム(自作の Python、AITuber OnAir など)から、声・感情・字幕・「考え中」を受け取って、キャラを動かす。
 //   使い方: LDCameraLink のある場面(scene_camera)では、再生すると自動で付く。ほかの場面では、メニュー LD > 23 で付ける。「使う」を切ると、受け口も開かず、前と同じ。
 //   受け口は2つ。どちらも、このパソコンの中からだけ:
-//     http://127.0.0.1:50120/talk … JSON を POST する(中身は docs/使い方/9_会話とつなぐ.md。Python の見本は ld/tools/talk/ld_talk.py)
+//     http://127.0.0.1:50120/talk … JSON を POST する(中身は docs/使い方/10_会話とつなぐ.md。Python の見本は ld/tools/talk/ld_talk.py)
 //     50007 番                     … 前からの VoiceReceiver と同じ形(LDTalkWire)。今までの Python は、そのままつながる
 //   声の鳴らし方も2つ:
 //     LD が鳴らす  … WAV を送る。順番に鳴らし、母音は今までどおり uLipSync が聞き分ける。口の開きは、1音ごとに開いて閉じる形にする(LDTalkVoice)

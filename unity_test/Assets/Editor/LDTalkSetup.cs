@@ -14,6 +14,6 @@ public static class LDTalkSetup
         if (avatar == null) { EditorUtility.DisplayDialog("LD 会話", "シーンにアバターがありません。キャラのシーン(例: Assets/LD/OpenekoFull/scene_camera.unity)を開いてから押してください。", "OK"); return; }
         var t = avatar.GetComponent<LDTalk>(); if (t == null) t = Undo.AddComponent<LDTalk>(avatar);
         EditorUtility.SetDirty(t); EditorSceneManager.MarkSceneDirty(avatar.scene); Selection.activeGameObject = avatar;
-        Debug.Log("[LD 会話] 付けました。再生すると、http://127.0.0.1:" + t.port + "/talk で声と感情を受けます。使い方は docs/使い方/9_会話とつなぐ.md。", t);
+        Debug.Log("[LD 会話] 付けました。再生すると、http://127.0.0.1:" + t.port + "/talk で声と感情を受けます。使い方は docs/使い方/10_会話とつなぐ.md。", t);
     }
 }
