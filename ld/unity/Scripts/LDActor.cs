@@ -145,7 +145,7 @@ namespace Openeko
         public void StopMotion() { if (word == null) return; Hand(); EndWord(); Version++; }
         void EndWord()
         {
-            if (word == null) return; LetFace(); word = null; if (wordPose != null && rig != null && rig.Running && rig.poses != null && rig.poses.Current == wordPose) rig.SetEmotion("");
+            if (word == null) return; LetFace(); word = null; if (wordPose != null && rig != null && rig.Running && rig.poses != null && rig.poses.Current != null && rig.poses.Current.name == wordPose.name) rig.SetEmotion("");
             wordPose = null; if (body != null) body.driveTurnSpeed = 0f; if (react != null) { react.moreBlush = 0f; react.calm = false; }
         }
         // 表情を借りる・返す。SetExpression で選んだ表情がある間と、途中で別の感情が呼ばれた後(noFace)は、借りない
