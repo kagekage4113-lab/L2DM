@@ -83,7 +83,7 @@ class Char:
     """組み立て済みのキャラ(out/unity の Parts と Layout)"""
 
     def __init__(self, d):
-        self.dir = Path(d); u = self.dir / 'out/unity'
+        self.dir = Path(d); u = self.dir if (self.dir / 'Parts').is_dir() else self.dir / 'out/unity'      # Unity の Assets/LD/<名前> をそのまま渡してもよい
         L = json.loads((u / 'Layout/rough_layout.json').read_text('utf-8'))
         rig = u / 'Layout/ld_rig.json'; rig = json.loads(rig.read_text('utf-8')) if rig.exists() else {}
         self.w, self.h, self.pivots = int(L['canvasW']), int(L['canvasH']), L.get('pivots') or {}
@@ -713,7 +713,7 @@ def covered(ch):
     return c[..., 3] > .995
 
 
-def fill(rig, i, whole, steps=10):
+def fill(rig, i, whole, steps=10, over=3.):
     """重なっていた物(帽子と頭・リボンと頭・髪と首など)が離れて開くすき間を、一番奥に敷く「続きの絵」で埋める。
 
     正面で隠れている所にだけ描き、全部の部品の奥に置くので、0度の見た目は変わらない。色は、立ち絵にあればそこから、無ければその部品の内側の色。"""
@@ -739,7 +739,7 @@ def fill(rig, i, whole, steps=10):
         for a, bg, (gs, pos, ys, xs) in zip(at, bgs, gap):
             q = rig.move(g, p, a, 0.); gm = np.zeros((ch.h, ch.w), np.uint8); gm[ys, xs] = 1; k = kf.grab(bg.astype(np.float32), q) > .5; z = kf.grab(cv2.dilate(gm, np.ones((5, 5), np.uint8)).astype(np.float32), q) > .5
             good += np.bincount(lb[y[k & z], x[k & z]], minlength=n); bad += np.bincount(lb[y[k & ~z], x[k & ~z]], minlength=n)
-        off = np.nonzero(bad > 3 * good)[0]; m[np.isin(lb, off[off > 0])] = 0; drop += len(off)
+        off = np.nonzero(bad > over * good)[0]; m[np.isin(lb, off[off > 0])] = 0; drop += len(off)
     if drop and W is None:
         rig.fills[i] = [f for f in (_fill_image(rig, i, g, m, cov, W) for g, m in sorted(need.items()) if m.any()) if f]
     return rig.fills[i]
@@ -817,7 +817,7 @@ class Rig:
                 continue
             k = self.keys[ax][i]; dk = k['groups'][g]['lat'].sample(p)
             w, c = kf.turn_weights(a, k['angle'])
-            if g == 'neck':
+            if g == 'neck' or k.get('held'):                        # held: 髪の外の形を動かさないキー(onepic.py)
                 c = 0.
             v = ax == 'pitch'; e = dk * w; j = 1 if v else 0
             e[..., j] += (p[..., j] - (self.ch.ay if v else self.ch.ax)) * c * (0 if v and g == 'neck' else 1)
@@ -971,14 +971,15 @@ def export(rig, out):
                 d = dict(group=g, source=v['source'], hit=v['fit']['hit'], err=v['fit']['err'], x0=round(L.x0, 3), y0=round(L.y0, 3), step=round(L.step, 4), nx=L.nx, ny=L.ny,
                          d=[round(float(z), 3) for z in L.d.reshape(-1)])
                 gs.append(d)
-                (out / f'{g}.{name}.mesh.json').write_text(json.dumps(dict(schema=SCHEMA, key=name, at=round(k['angle'], 2), axis=ax, **d), ensure_ascii=False), 'utf-8')
+                if not k.get('held'):                                 # 絵1枚から作る物(onepic.py)は faceturn.json だけで足りる
+                    (out / f'{g}.{name}.mesh.json').write_text(json.dumps(dict(schema=SCHEMA, key=name, at=round(k['angle'], 2), axis=ax, **d), ensure_ascii=False), 'utf-8')
             imgs = []
             for p, b in rig.baked.get((ax, n), {}).items():
                 kf.imwrite(out / f'{p}.{name}.png', b['img']); imgs.append(dict(name=p, png=f'{p}.{name}', x=b['x'], y=b['y'], w=b['img'].shape[1], h=b['img'].shape[0], **(dict(mixFrom=b['mix'][0], mixTo=b['mix'][1]) if b.get('mix') else {})))
             fl = []
             for f in rig.fills.get(n, []) if ax == 'yaw' else []:
                 kf.imwrite(out / f'{f["name"]}.{name}.png', f['img']); fl.append(dict(name=f['name'], group=f['group'], png=f'{f["name"]}.{name}', order=f['order'], x=f['x'], y=f['y'], w=f['img'].shape[1], h=f['img'].shape[0]))
-            doc['keys'].append(dict(name=name, axis=ax, at=round(k['angle'], 3), mirrored=k.get('mirrored', False), groups=gs, images=imgs, fills=fl, orders=[dict(name=g, **o) for g, o in rig.orders.get(n, {}).items()] if ax == 'yaw' else []))
+            doc['keys'].append(dict(name=name, axis=ax, at=round(k['angle'], 3), mirrored=k.get('mirrored', False), held=k.get('held', False), groups=gs, images=imgs, fills=fl, orders=[dict(name=g, **o) for g, o in rig.orders.get(n, {}).items()] if ax == 'yaw' else []))
     (out / 'faceturn.json').write_text(json.dumps(doc, ensure_ascii=False), 'utf-8')
     return doc
 
@@ -1030,7 +1031,8 @@ def make(ch, src, log=print, mirror=True):
 
 def install(ch, gen, unity):
     """Unity のプロジェクトの Assets/LD/<名前>/ へ入れる(メニュー LD > 17 が読む)"""
-    dst = Path(unity) / 'Assets/LD' / ch.dir.name
+    spec = ch.dir / 'spec.json'; name = json.loads(spec.read_text('utf-8-sig')).get('name') if spec.exists() else None
+    dst = Path(unity) / 'Assets/LD' / (name or ch.dir.name)
     if not dst.exists():
         raise SystemExit(f'先に ld.py install で {ch.dir.name} を入れてください: {dst}')
     (dst / 'Layout/ld_faceturn.json').write_text((Path(gen) / 'faceturn.json').read_text('utf-8'), 'utf-8')

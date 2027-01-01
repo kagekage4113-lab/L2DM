@@ -36,6 +36,13 @@ def bbox(a, th=0.1):
 
 # ---------------------------------------------------------------- 緑抜き・位置合わせ
 def key(path, W, H, **kw):
+    im = Image.open(path)
+    if im.mode in ('RGBA', 'LA') or 'transparency' in im.info:       # 背景が初めから透明な絵(See-through など)は、緑を抜かずにそのまま使う
+        x = np.array(im.convert('RGBA')).astype(np.float32) / 255
+        if (x[..., 3] < .98).mean() > .02:
+            if x.shape[:2] != (H, W):
+                x[..., :3] *= x[..., 3:]; x = cv2.resize(x, (W, H), interpolation=cv2.INTER_AREA if x.shape[1] > W else cv2.INTER_LINEAR); x[..., :3] /= np.maximum(x[..., 3:], 1e-4)
+            return np.clip(x, 0, 1)
     return clean_fringe(key_unmix(np.array(Image.open(path).convert('RGB')), W, H, **kw).astype(np.float32) / 255)
 
 def clean_fringe(k, solid=.95, lift=.18):

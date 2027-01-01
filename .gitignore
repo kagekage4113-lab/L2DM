@@ -11,6 +11,7 @@ __pycache__/
 /unity_test/Logs/
 /unity_test/obj/
 /unity_test/UserSettings/
+/LD_Stream/
 /unity_test/*.sln
 /unity_test/*.csproj
 .vs/

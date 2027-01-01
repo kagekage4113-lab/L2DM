@@ -1,6 +1,7 @@
 """Unity の部品(LDFaceTurn・LDKeyformMesh)を mono で動かし、描く網の頂点・描く順・濃さが Python と同じか比べる。
 
   python unity_check.py キャラ [pair|whole] [角度]      作り物の組から作ったデータで比べる
+  python unity_check.py キャラ onepic                   絵1枚から作ったデータ(rig/onepic.py)で、左右・上下・斜めを比べる
 本物の Unity では動かしていない(仮の型の上で、同じ C# を動かしている)。"""
 import json
 import subprocess
@@ -33,15 +34,19 @@ def read(p):
 
 def main():
     name, mode, ang = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'pair', float(sys.argv[3]) if len(sys.argv) > 3 else 30.
-    ch, T, src, rig = synth.run(name, mode, ang, log=lambda *_: None)
+    if mode == 'onepic':
+        from rig import onepic
+        ch = ft.Char(ROOT / 'chars' / name); rig = onepic.make(ch, log=lambda *_: None)
+    else:
+        ch, T, src, rig = synth.run(name, mode, ang, log=lambda *_: None)
     w = Path(tempfile.mkdtemp()); ft.export(rig, w / 'gen'); compile_(w); k0 = rig.keys['yaw']
-    angs = [f'{k["angle"] * t:.4f}:0' for k in k0 for t in np.linspace(.1, 1, 10)] + ['0:0']; bad = 0
+    angs = [f'{k["angle"] * t:.4f}:0' for k in k0 for t in np.linspace(.1, 1, 10)] + ['0:0'] + [f'{x}:{k["angle"] * t:.4f}' for k in rig.keys.get('pitch', []) for t in (.3, .7, 1) for x in (0, 11)]; bad = 0
     lay = str(ch.dir / 'out/unity/Layout/rough_layout.json')
     for md in ('rest', 'tilt', 'sway'):
         print(md, subprocess.run(['mono', str(w / 'r.exe'), lay, str(w / 'gen/faceturn.json'), str(w / f'{md}.txt'), md] + angs, capture_output=True, text=True, env={'LANG': 'C.UTF-8', 'PATH': '/usr/bin:/bin'}).stdout.strip())
     C = read(w / 'rest.txt'); mx = mu = 0.; n = 0
     for a in angs:
-        y = float(a.split(':')[0]); got = dict(C[a]); L = rig.layers(y, 0.); seen = {}
+        y, pt = map(float, a.split(':')); got = dict(C[a]); L = rig.layers(y, pt); y = y or pt; seen = {}
         for it, q, t, uv, pm, al in L:
             if it['group'] not in ch.groups or al < .004:
                 continue

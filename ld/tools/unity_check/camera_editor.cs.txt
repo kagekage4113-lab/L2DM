@@ -1,0 +1,9 @@
+// camera_check.sh 用: 仮の UnityEditor に足す物(メニュー LD > 19 配信用のアプリにする、の型)。組み立てが通るかだけを見る
+using UnityEngine;
+namespace UnityEditor {
+  public static class PlayerSettings { public static FullScreenMode fullScreenMode; public static int defaultScreenWidth, defaultScreenHeight; public static bool runInBackground, resizableWindow, useFlipModelSwapchain; public static string productName; }
+  public enum BuildTarget { StandaloneWindows64 } public enum BuildOptions { None } public static class BuildPipeline { public static Build.Reporting.BuildReport BuildPlayer(string[] s,string p,BuildTarget t,BuildOptions o)=>null; }
+  public class SerializedObject { public SerializedObject(UnityEngine.Object o){} public SerializedProperty FindProperty(string s)=>null; public bool ApplyModifiedProperties()=>true; }
+  public class SerializedProperty { public int arraySize; public UnityEngine.Object objectReferenceValue; public SerializedProperty GetArrayElementAtIndex(int i)=>null; public void InsertArrayElementAtIndex(int i){} }
+}
+namespace UnityEditor.Build.Reporting { public enum BuildResult { Unknown, Succeeded } public struct BuildSummary { public BuildResult result; } public class BuildReport { public BuildSummary summary; } }

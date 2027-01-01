@@ -19,7 +19,16 @@ if sys.argv[3] == 'exact':
     n = sum(x != y for k in a for x, y in zip(a[k], b[k])) + sum(len(a[k]) != len(b[k]) for k in a); lines = sum(len(v) for v in a.values())
     print(f'   切ったまま動かす: {len(a)} コマ・{lines} 行のうち、違う行 {n}  ' + ('合格(変化 0)' if n == 0 else '不合格')); bad = n
 else:
-    k = max(a); shape = len(a[k]) != len(b[k]); m = 0.
+    def drop(rows):
+        """顔の向き(LDFaceTurn)が一度使った網目「○○ (向き)」は、隠したまま次の時のために残る。隠れている物だけを、部品の数から除く"""
+        off = {l.split(' C MeshRenderer')[0] for l in rows if ' (向き) C MeshRenderer on=False' in l}; home = {q.rsplit('/', 1)[0] for q in off}; out = []
+        for l in rows:
+            if any(l.startswith(q + ' ') for q in off): continue
+            q = l.split(' T ')[0]
+            if ' T ' in l and q in home: l = re.sub(r'/(\d+)\s*$', lambda m: f'/{int(m.group(1)) - 1} ', l)
+            out.append(l.rstrip())
+        return out
+    k = max(a); a[k], b[k] = drop(a[k]), drop(b[k]); shape = len(a[k]) != len(b[k]); m = 0.
     for x, y in zip(a[k], b[k]):
         if x == y: continue
         if num.sub('#', x) != num.sub('#', y): shape = True; print('   違う:', x[:160], '\n      ', y[:160]); continue

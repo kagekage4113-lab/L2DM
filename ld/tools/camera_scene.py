@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """カメラで動かすシーン(scene_camera.unity)を、Unity を使わずに作る。メニュー「LD > 18 カメラで動かす」と同じ物を入れる。
-  python ld/tools/camera_scene.py [<キャラ> ...]          例: python ld/tools/camera_scene.py OpenekoFull Reimu Youmu04
+  python ld/tools/camera_scene.py [<キャラ> ...]          名前を書かなければ、顔の向きのデータがあるキャラ全部
 元のシーン(scene.unity。全身リグ付きの scene_rig.unity があればそちら)を写し、アバターに次を付ける。元のシーンは変えない。
   - 全身リグ(chars/<キャラ>/rig/rig.json がある時)と、分けた脚の絵
-  - 顔の向き(Layout/ld_faceturn.json がある時)
-  - LDCameraLink・LDActor・LDFaceDrive・LDLively(生きて見える動き)・LDEyes(目の動き)
+  - 顔の向き(Layout/ld_faceturn.json がある時。python -m rig.onepic で、絵1枚から作れる)
+  - LDCameraLink・LDActor・LDFaceDrive・LDLively(生きて見える動き)・LDEyes(目の動き)・LDStream(配信用の背景)
   - 口の差分(LDFace の「口の差分」が空の時)
 どのキャラも同じ決まり。無い物は付けないで、できる所だけにする。"""
 import hashlib, json, os, re, shutil, sys
@@ -63,6 +63,7 @@ def build(c):
         add('LDRigPlayer', f'  useRig: 1\n  rig: {{fileID: 0}}\n  rigJson: {T(r + "/rig.json")}\n  solver: {{fileID: {s}}}\n  poses: {{fileID: {q}}}\n{f}  showButtons: 0\n'); say.append('全身リグ')
     ft = d + '/Layout/ld_faceturn.json'
     if os.path.exists(ft) and find(S + 'LDFaceTurn.cs') is None:
+        meta(ft, TEXT)
         names = [i['png'] for k in json.load(open(ft, encoding='utf-8-sig'))['keys'] for i in (k.get('images') or []) + (k.get('fills') or [])]; ims = [f'{d}/Parts/{p}.png' for p in names]; ims = [p for p in ims if os.path.exists(p)]
         like = open(d + '/Parts/body.png.meta', encoding='utf8').read().split('\n', 2)[2]
         for p in ims: meta(p, like)
@@ -74,7 +75,7 @@ def build(c):
         m = next((b for b in blocks if b.startswith('--- !u!1 ') and re.search(r'(?m)^  m_Name: mouth$', b)), None); ids = re.findall(r'component: \{fileID: (-?\d+)\}', m or ''); r = next((x for x in ids if any(b.startswith(f'--- !u!212 &{x}\n') for b in blocks)), None)
         if r:
             pic = lambda k: f'{d}/Parts/mouth_{k}.png'; blocks[i] = blocks[i].rstrip('\n') + f'\n  mouthRenderer: {{fileID: {r}}}\n  mouthSprites:\n' + ''.join(f'  - {T(pic(k), 21300000) if k and os.path.exists(pic(k)) else "{fileID: 0}"}\n' for k in MOUTH); say.append('口の差分')
-    dr = add('LDFaceDrive', '  use: 1\n'); ac = add('LDActor', f'  drive: {{fileID: {dr}}}\n'); add('LDCameraLink', f'  drive: {{fileID: {dr}}}\n  actor: {{fileID: {ac}}}\n'); add('LDLively', '  use: 1\n'); add('LDEyes', '  use: 1\n')
+    dr = add('LDFaceDrive', '  use: 1\n'); ac = add('LDActor', f'  drive: {{fileID: {dr}}}\n'); add('LDCameraLink', f'  drive: {{fileID: {dr}}}\n  actor: {{fileID: {ac}}}\n'); add('LDLively', '  use: 1\n'); add('LDEyes', '  use: 1\n'); add('LDStream', '  back: 0\n')
     parts = list(re.finditer(r'(?m)^  - component: \{fileID: -?\d+\}\n', blocks[go])); e = parts[-1].end(); blocks[go] = blocks[go][:e] + ''.join(f'  - component: {{fileID: {i}}}\n' for i in added) + blocks[go][e:]
     # SceneRoots(!u!1660057539)は最後に置く決まり
     last = [b for b in blocks if b.startswith('--- !u!1660057539')]; blocks[:] = [b for b in blocks if b not in last] + last
@@ -84,4 +85,5 @@ def build(c):
 
 
 if __name__ == '__main__':
-    for c in sys.argv[1:] or ['OpenekoFull', 'Reimu', 'Youmu04']: build(c)
+    every = [c for c in sorted(os.listdir(A + '/LD')) if os.path.exists(f'{A}/LD/{c}/Layout/ld_faceturn.json') and os.path.exists(f'{A}/LD/{c}/scene.unity')]
+    for c in sys.argv[1:] or every: build(c)

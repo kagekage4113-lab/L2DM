@@ -1,6 +1,7 @@
 // 顔を横・上下へ向ける(LD リグ R4)。正面の絵と向き別の絵の間を、網目でつないで動かす。
 //   「左右の向き」「上下の向き」(度)を動かすだけ。Live2D の角度X・角度Y と同じで、右(画面の右)と上がプラス。
-//   データは ld/rig/faceturn.py が作る ld_faceturn.json(メニュー LD > 17 で付く)。向きの絵が無いキャラには付かない(今の OpenekoHeadTurn のまま)。
+//   データは ld_faceturn.json(メニュー LD > 17 で付く)。向きの絵があるキャラは ld/rig/faceturn.py、絵1枚だけのキャラは ld/rig/onepic.py が作る。形はどちらも同じ。
+//   held のキー(onepic.py)は、髪の外の形を動かさない作りなので、間の向きで軸からの距離の直し(c)を足さない。
 //   正面(0度)では何も描き替えない。元の絵と揺れの網がそのまま出る。
 //   テスト: , (カンマ)=左 / . (ピリオド)=右 / / (スラッシュ)=正面
 using System.Collections.Generic;
@@ -14,7 +15,7 @@ namespace OpenekoLD
     public sealed class LDFaceTurn : MonoBehaviour
     {
         [System.Serializable] class Part { public string name = null, group = null; public int order = 0; public float x = 0, y = 0, w = 0, h = 0; }
-        [System.Serializable] public class Key { public string name, axis; public float at; public bool mirrored; public LDKeyformGrid[] groups; public LDKeyformImage[] images; public LDKeyformImage[] fills; public LDKeyformOrder[] orders; }
+        [System.Serializable] public class Key { public string name, axis; public float at; public bool mirrored, held; public LDKeyformGrid[] groups; public LDKeyformImage[] images; public LDKeyformImage[] fills; public LDKeyformOrder[] orders; }
         [System.Serializable] class Doc { public int schema = 0; public float[] canvas = null; public float axisX = 0, axisY = 0, radius = 0; public float[] mix = null; public float fade = .2f, orderFade = .12f; public Key[] keys = null; public Part[] parts = null; }
 
         [Header("向き(度)")]
@@ -159,7 +160,7 @@ namespace OpenekoLD
             float wx = 0, cx = 0, wy = 0, cy = 0, tx = 0;
             if (kx != null) { float l = Mathf.Abs(kx.at); x = Mathf.Clamp(x, -l, l); LDKeyformMath.TurnWeights(x, kx.at, out wx, out cx); tx = Mathf.Abs(x) / l; }
             if (ky != null) { float l = Mathf.Abs(ky.at); y = Mathf.Clamp(y, -l, l); LDKeyformMath.TurnWeights(y, ky.at, out wy, out cy); } Shown = new Vector2(kx != null ? x : 0f, ky != null ? y : 0f);
-            foreach (var kv in poses) { var p = kv.Value; p.yaw = Find(kx, kv.Key); p.pitch = Find(ky, kv.Key); p.wx = wx; p.cx = cx; p.wy = wy; p.cy = cy; }
+            foreach (var kv in poses) { var p = kv.Value; p.yaw = Find(kx, kv.Key); p.pitch = Find(ky, kv.Key); p.wx = wx; p.cx = kx != null && kx.held ? 0f : cx; p.wy = wy; p.cy = ky != null && ky.held ? 0f : cy; }
             foreach (var q in fills) if (useFills && q.key == kx) q.Draw(pixelsPerUnit, Mathf.Max(3, step), plain); else q.Hide();
             foreach (var it in items)
             {

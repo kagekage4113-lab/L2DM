@@ -1,5 +1,5 @@
 // メニュー「LD > 17 顔を横に向ける」: 顔の向きのデータ(Layout/ld_faceturn.json)があるキャラに LDFaceTurn を付ける。
-//   データは python -m rig.faceturn chars/<名前> --install <Unityプロジェクト> で入る。無いキャラには付けない(今の OpenekoHeadTurn のまま)。
+//   データは ld.py install で、絵1枚から自動で入る(向きの違う絵があれば、その絵から作る)。無いキャラには付けない(今の OpenekoHeadTurn のまま)。
 //   何度押してもよい(角度・なめらかさなど、手で直した値は残る)。
 using System.Collections.Generic;
 using UnityEditor;
@@ -21,7 +21,7 @@ public static class LDFaceTurnSetup
         string dir = OpenekoRoot.Dir; var json = AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "/Layout/ld_faceturn.json");
         if (json == null)
         {
-            EditorUtility.DisplayDialog("LD", "このキャラには、向きの違う絵から作ったデータ(Layout/ld_faceturn.json)がまだありません。\n今までの「少し横を向く」動きのままにします。", "OK"); return;
+            EditorUtility.DisplayDialog("LD", "このキャラには、顔の向きのデータ(Layout/ld_faceturn.json)がまだありません。\n「python ld.py install」をやり直すと、絵から自動で作って入ります。\n今は、今までの「少し横を向く」動きのままにします。", "OK"); return;
         }
         var t = avatar.GetComponent<LDFaceTurn>(); if (t == null) t = Undo.AddComponent<LDFaceTurn>(avatar);
         Undo.RecordObject(t, "LD 顔の向き"); t.json = json; t.shadowShader = Shader.Find("LD/ShadowTurn");

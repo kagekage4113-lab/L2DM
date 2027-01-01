@@ -12,7 +12,7 @@ def rep(a, b, n=1):
 
 
 rep('public class OpenekoGaze : MonoBehaviour { public Vector2 FaceGaze; } public class OpenekoEmotion : MonoBehaviour { [NonSerialized] public string current=""; public void SetEmotion(string s){ current=s; } }', '')
-rep('public static bool isPlaying; public static bool isFocused=true; }', 'public static bool isPlaying; public static bool isFocused=true, runInBackground; public static string streamingAssetsPath=""; public static readonly List<string> opened=new List<string>(); public static void OpenURL(string s){ opened.Add(s); } }')
+rep('public static bool isPlaying; public static bool isFocused=true; }', 'public static bool isPlaying; public static bool isFocused=true, runInBackground, isEditor; public static string dataPath=""; public static string streamingAssetsPath=""; public static readonly List<string> opened=new List<string>(); public static void OpenURL(string s){ opened.Add(s); } }')
 rep('public static class Time { public static float deltaTime=1f/60f, time,', 'public static class Time { static readonly System.Diagnostics.Stopwatch real=System.Diagnostics.Stopwatch.StartNew(); public static bool fake=true; public static float realtimeSinceStartup=>fake?time:(float)real.Elapsed.TotalSeconds; public static float deltaTime=1f/60f, time,')
 rep('enum KeyCode { None,', 'enum KeyCode { None, F1,F2,F3,F4,F5,F6,F7,F8,F9,F10,F11,F12,')
 rep('public class InspectorNameAttribute : Attribute { public InspectorNameAttribute(string s){} }', 'public class InspectorNameAttribute : PropertyAttribute { public readonly string displayName; public InspectorNameAttribute(string s){ displayName=s; } }')
@@ -28,6 +28,11 @@ rep('public static float PerlinNoise(float a,float b)=>.5f;', 'public static flo
 rep('namespace UnityEngine.SceneManagement { ', 'namespace UnityEngine.SceneManagement { public enum LoadSceneMode { Single, Additive } public static class SceneManager { public static event Action<Scene,LoadSceneMode> sceneLoaded; public static void Loaded(){ var e=sceneLoaded; if(e!=null) e(default(Scene),LoadSceneMode.Single); } } ')
 rep('public static Camera main; public bool orthographic=true;', 'public static Camera main; public bool orthographic=true; public CameraClearFlags clearFlags=CameraClearFlags.SolidColor; public Color backgroundColor=new Color(.2f,.2f,.2f,1);')
 rep('public Bounds bounds; public void GetPropertyBlock', 'Bounds own; public Bounds bounds { get{ var s=this as SpriteRenderer; return s!=null&&s.sprite!=null?new Bounds(transform.TransformPoint(s.sprite.bounds.center),s.sprite.bounds.size):own; } set{ own=value; } } public void GetPropertyBlock')
+# 絵を読み取る(LDStream が、キャラの色を調べる時)
+rep('public static RenderTexture active; public static RenderTexture GetTemporary(int w,int h,int d,RenderTextureFormat f,RenderTextureReadWrite r)=>null;', 'internal Color32[] pix; public static RenderTexture active; public static RenderTexture GetTemporary(int w,int h,int d,RenderTextureFormat f,RenderTextureReadWrite r)=>new RenderTexture{width=w,height=h};')
+rep('enum RenderTextureReadWrite { Default }', 'enum RenderTextureReadWrite { Default, sRGB }')
+rep('public static void Blit(Texture a,RenderTexture b){}', 'public static void Blit(Texture a,RenderTexture b){ b.pix=((Texture2D)a).pix; }')
+rep('public void ReadPixels(Rect r,int x,int y){}', 'public void ReadPixels(Rect r,int x,int y){ pix=(Color32[])RenderTexture.active.pix.Clone(); }')
 # 名前の番号を、表で引く(目のアップを描く時に、1画素ごとに何度も呼ぶので)
 rep('static readonly List<string> ids=new List<string>(); public static int PropertyToID(string s){ int i=ids.IndexOf(s); if(i<0){ i=ids.Count; ids.Add(s); } return i; }', 'static readonly Dictionary<string,int> ids=new Dictionary<string,int>(); public static int PropertyToID(string s){ int i; if(!ids.TryGetValue(s,out i)) ids[s]=i=ids.Count; return i; }')
 # 本物の Unity は、設定が付いていない時は空にして返す

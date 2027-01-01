@@ -4,7 +4,7 @@ namespace uLipSync { public struct LipSyncInfo { public string phoneme; public f
 namespace UnityEngine {
   public class SpriteMask : Renderer { public Sprite sprite; } public class AudioClip : Object {} public class AudioSource : Behaviour { public AudioClip clip; public bool isPlaying; public void Play(){} public void Stop(){} }
   public enum ColorSpace { Gamma, Linear } public static class QualitySettings { public static ColorSpace activeColorSpace=ColorSpace.Gamma; } public enum CameraClearFlags { Skybox=1, SolidColor, Depth, Nothing } public static class RenderSettings { public static Color ambientLight=new Color(.2f,.2f,.2f,1); }
-  public class WaitForSeconds { public WaitForSeconds(float s){} }
+  public enum FullScreenMode { ExclusiveFullScreen, FullScreenWindow, MaximizedWindow, Windowed } public class WaitForSeconds { public WaitForSeconds(float s){} }
   public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
   public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad } public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t){} }
   // Mathf.PerlinNoise と同じ種類の揺れ(Perlin の改良版。並びの表は別なので、値そのものは本物と違う)
