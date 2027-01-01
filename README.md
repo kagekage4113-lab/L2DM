@@ -51,6 +51,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | 腕はどこまで動くか、次に何が要るか | [腕の今と、次の案](docs/使い方/5_腕.md) |
 | コードを直す（守ること・検査・ブランチ） | [コードを直す人へ](docs/使い方/6_コードを直す人へ.md) |
 | カメラで自分の顔に合わせて動かす、演技を録画する、OBS に映す | [カメラで動かす](docs/使い方/8_カメラで動かす.md) |
+| 顔の向きのしくみ、ほかの無料の道具との比べ | [絵1枚のまま顔を向ける](LD_claude/Rig/one_picture/README.md)・[6つの道具との比べ](LD_claude/Rig/one_picture/6つの道具.md) |
 | 未確認の所、足りない絵 | [まだ無いもの・未確認](docs/使い方/7_まだ無いもの.md) |
 
 ## 今できること
@@ -70,6 +71,14 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | カメラで動かす、演技の録画、動きと表情を別々に選ぶ | 11体の `scene_camera`。新しいキャラはメニュー LD > 18 | Unity・カメラ 未確認 |
 | キャラメイク（目・眉・口・色） | 霊夢・魔理沙・オペねこ全身で最後まで通した | ブラウザ未確認 |
 | 今の絵から腕を自動で切り離す | 6体 | 試作。**平たく見えるので Unity には入れない** |
+
+## 使わせてもらった物
+
+| 物 | 使っている所 | 条件 |
+|---|---|---|
+| [iki](https://github.com/zeikar/iki)（Copyright (c) 2026 Zeikar） | 絵1枚のまま顔を向ける計算 | MIT License（[条文](LD_claude/Rig/one_picture/LICENSE-iki.txt)） |
+| live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
+| [uLipSync](https://github.com/hecomi/uLipSync)（hecomi） | 声に合わせた口パク | MIT License |
 
 ## フォルダ
 

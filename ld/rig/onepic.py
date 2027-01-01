@@ -32,7 +32,7 @@ except ImportError:
 YAW, DOWN, UP = 20., 14., 12.
 # iki の SHAPE の値(頭の半径 R、目からあごまでの高さ hh に対する割合)
 S = dict(nose=1.25, mouth=.92, nose_skin=.6, front=1.06, eyes=1.35, cheek=.4, chin=.8, jaw_fade=.19, far_hold=.4, lean=1.4, shell=.35, edge_far=.35, edge_near=.1,
-         lock_hang=.45, pivot=.31, nose_nod=1.08, mouth_nod=.88, cheek_down=.55, slant=.4, crown_down=.4, crown_up=1.5, nape=.25, near_from=-.6, dome_min=1.3)
+         lock_hang=.45, pivot=.31, nose_nod=1.08, mouth_nod=.88, cheek_down=.55, slant=.4, crown_down=.4, crown_up=1.5, nape=.25, near_from=-.6, sink=.6, dome_min=1.3)
 CELLS = dict(eye=5, brow=4, mouth=3, default=22)     # 部品の長い辺を何升に割るか
 
 
@@ -312,6 +312,10 @@ def key(ch, H, axis, sign, angle):
                 break
             lat.d = cv2.blur(lat.d, (3, 3), borderType=cv2.BORDER_REPLICATE)
         out[g] = dict(lat=lat, source='onepic', fit=dict(hit=0., err=0., back=0.))
+    if vert and not T.down and 'face' in out:                        # 見上げると頭は後ろへ倒れて沈む。あごが上がった分だけ首が伸びて見えないように、頭ごと下げる(紙の下の端で切れた髪の切り口は動かさない)
+        rise = max(0., -float(out['face']['lat'].sample(np.array([H.ax, ch.chin - 2.]))[1])) * S['sink']
+        for o in out.values():
+            n = o['lat'].nodes(); o['lat'].d = o['lat'].d + np.stack([z0(n[..., 0]), rise * cut(H.ey - n[..., 1])], -1)
     if 'neck' in ch.groups:
         out['neck'] = dict(lat=ft.neck_lattice(ch, out, .3 if not vert else .2), source='between', fit=dict(hit=0., err=0., back=0.))
     return dict(angle=sign * angle, groups=out, held=True)
