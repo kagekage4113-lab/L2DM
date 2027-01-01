@@ -29,7 +29,9 @@ except ImportError:
     import keyform as kf
 
 # 向ける角度(度)。大きくするほど、正面の絵に描かれていない所が足りなくなる
-YAW, DOWN, UP = 20., 14., 12.
+YAW, DOWN, UP = 28., 14., 12.
+# 左右は YAW から始めて、離れて開くすき間か、網目のつぶれが出るキャラだけ、2度ずつ YAW_MIN まで狭める(どこまで崩れないかは、絵によって違う)
+YAW_MIN, GAP, FLAT = 20., 6e-3, .42                     # GAP: すき間の画素数の上限(頭の半径の2乗に対する割合)、FLAT: 升目の面積がここより小さくつぶれたら狭める
 # iki の SHAPE の値(頭の半径 R、目からあごまでの高さ hh に対する割合)
 S = dict(nose=1.25, mouth=.92, nose_skin=.6, front=1.06, eyes=1.35, cheek=.4, chin=.8, jaw_fade=.19, far_hold=.4, lean=1.4, shell=.35, edge_far=.35, edge_near=.1,
          lock_hang=.45, pivot=.31, nose_nod=1.08, mouth_nod=.88, cheek_down=.55, slant=.4, crown_down=.4, crown_up=1.5, nape=.25, near_from=-.6, sink=.6, dome_min=1.3)
@@ -321,14 +323,23 @@ def key(ch, H, axis, sign, angle):
     return dict(angle=sign * angle, groups=out, held=True)
 
 
-def make(ch, rig=None, yaw=YAW, down=DOWN, up=UP, log=print):
+def make(ch, rig=None, yaw=None, down=DOWN, up=UP, log=print):
     """rig = 向き別の絵から作った物(あれば、その軸はそのまま使う)"""
     H = Head(ch); rig = rig or ft.Rig(ch, dict(yaw=[], pitch=[]))
     log(f'  頭の半径 {H.R:.0f}px・目からあご {H.hh:.0f}px・髪の屋根 横{H.rx:.0f} 高さ{H.ry:.0f}px')
     if not rig.keys['yaw']:
-        rig.keys['yaw'] = [key(ch, H, 'yaw', s, yaw) for s in (1, -1)]
-        for i in (0, 1):
-            ft.fill(rig, i, None, over=.5)                          # はみ出して見える方が多い続きの絵は敷かない
+        a = float(yaw or YAW)
+        while True:
+            rig.cache.clear(); rig.keys['yaw'] = [key(ch, H, 'yaw', s, a) for s in (1, -1)]
+            for i in (0, 1):
+                ft.fill(rig, i, None, over=.5)                      # はみ出して見える方が多い続きの絵は敷かない
+            if yaw or a <= YAW_MIN:
+                break
+            gap = max(max(ft.open_gaps(rig, i)) for i in (0, 1)); flat = min(v['min_area'] for v in ft.check(rig).values())
+            if gap <= GAP * H.R ** 2 and flat >= FLAT:
+                break
+            log(f'  左右 {a:.0f}度ではすき間 {gap}px・つぶれ {flat:.2f} なので、狭める'); a = max(YAW_MIN, a - 2.)
+        log(f'  左右 {a:.0f}度まで')
     if not rig.keys['pitch']:
         rig.keys['pitch'] = [key(ch, H, 'pitch', -1, down), key(ch, H, 'pitch', 1, up)]
     rig.cache.clear(); return rig
@@ -336,7 +347,7 @@ def make(ch, rig=None, yaw=YAW, down=DOWN, up=UP, log=print):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('char'); ap.add_argument('--sheet'); ap.add_argument('--install', help='Unity プロジェクトのフォルダ'); ap.add_argument('--out', help='書き出す所(無ければ rig/generated)')
-    ap.add_argument('--yaw', type=float, default=YAW); ap.add_argument('--down', type=float, default=DOWN); ap.add_argument('--up', type=float, default=UP)
+    ap.add_argument('--yaw', type=float, help='左右の角度。書かなければ、崩れない所まで自動で決める'); ap.add_argument('--down', type=float, default=DOWN); ap.add_argument('--up', type=float, default=UP)
     a = ap.parse_args(); ch = ft.Char(a.char); print(ch.dir.name); src = ft.load_sources(ch); rig = ft.make(ch, src) if src else None
     rig = make(ch, rig, a.yaw, a.down, a.up); out = Path(a.out) if a.out else (ch.dir / 'rig/generated' if not (ch.dir / 'Parts').is_dir() else Path(tempfile.mkdtemp())); ft.export(rig, out)
     print('  裏返りの最小の面積・1段の最大の動き:', {**ft.check(rig), **ft.check(rig, 'pitch')}); print('  離れて開いたすき間(左右の端まで10段):', [max(ft.open_gaps(rig, i)) for i in range(len(rig.keys['yaw']))])

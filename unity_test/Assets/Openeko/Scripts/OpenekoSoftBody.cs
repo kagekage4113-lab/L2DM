@@ -130,7 +130,8 @@ namespace Openeko
             Vector3 accLocal = transform.InverseTransformVector(accWorld);
             Vector2 push = new Vector2(accLocal.x, accLocal.y) * (-inertia * 0.0006f);
 
-            float idle = Mathf.Sin(Time.time * Mathf.PI * 2f / Mathf.Max(0.1f, idleSeconds));
+            bool feet = motion != null && motion.isActiveAndEnabled && motion.liveFeet;   // 足をつけて息をする間は、胸も腕も同じ息に合わせる
+            float idle = feet ? motion.Breath : Mathf.Sin(Time.time * Mathf.PI * 2f / Mathf.Max(0.1f, idleSeconds));
             Spring(ref pL, ref vL, push, idle * idleAmount, dt, 0f);
             Spring(ref pR, ref vR, push, idle * idleAmount, dt, 0.4f);
 
@@ -139,7 +140,7 @@ namespace Openeko
             // 肩から肘までを呼吸に合わせてわずかに開く。前腕は肘支点で別に動かす。
             float cycle = Mathf.Max(.1f, motion ? motion.breathSeconds : idleSeconds);
             float amount = motion ? (motion.isActiveAndEnabled ? Mathf.Clamp(motion.breathLift / .012f, -1f, 1f) : 0f) : 1f;
-            float idleA = -Mathf.Sin(Time.time * Mathf.PI * 2f / cycle) * amount * .55f;
+            float idleA = -(feet ? motion.Breath : Mathf.Sin(Time.time * Mathf.PI * 2f / cycle)) * amount * .55f;
             ArmSpring(ref aL, ref avL, armPush, new Vector2(idleA * armIdleAmount, 0f), dt);
             ArmSpring(ref aR, ref avR, armPush, new Vector2(-idleA * armIdleAmount, 0f), dt);
             Vector3 acL = armL != null ? transform.InverseTransformPoint(armL.position) : Vector3.zero;

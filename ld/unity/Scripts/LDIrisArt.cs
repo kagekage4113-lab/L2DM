@@ -162,6 +162,8 @@ namespace OpenekoLD
             if (src == null) return null; LDIrisArt o; if (known.TryGetValue(src, out o)) return o; var px = Read(src); o = px == null || px.Length != src.width * src.height ? null : Split(px, src.width, src.height, QualitySettings.activeColorSpace == ColorSpace.Linear); known[src] = o; return o;
         }
         // 読み書きを許していない絵も、そのまま読めるように、一度描き写してから読む(取り込みの設定は変えない)
+        /// <summary>絵の画素(下の行から)。読み書きを許していない絵でもよい。</summary>
+        public static Color32[] Pixels(Texture2D src) { var p = src != null ? Read(src) : null; return p != null && p.Length == src.width * src.height ? p : null; }
         static Color32[] Read(Texture2D src)
         {
             if (src.isReadable) return src.GetPixels32();

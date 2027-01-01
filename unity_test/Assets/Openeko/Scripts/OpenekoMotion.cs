@@ -89,7 +89,7 @@ namespace Openeko
         float headAngVel;
         float prevBodyY;
         bool ready;
-        Vector3 headBaseScale = Vector3.one;
+        Vector3 headBaseScale = Vector3.one, bodyBaseScale = Vector3.one; bool stretched;
         float nodStart = -100f, nodStrength = 1f;
         int nodTimes = 0;
         float prevHeadNodY;
@@ -97,7 +97,7 @@ namespace Openeko
 
         void Start()
         {
-            if (bodyPivot != null) { bodyBasePos = bodyPivot.localPosition; bodyBaseRot = bodyPivot.localRotation; prevBodyY = bodyBasePos.y; }
+            if (bodyPivot != null) { bodyBasePos = bodyPivot.localPosition; bodyBaseRot = bodyPivot.localRotation; bodyBaseScale = bodyPivot.localScale; prevBodyY = bodyBasePos.y; }
             if (headPivot != null) { headBasePos = headPivot.localPosition; headBaseRot = headPivot.localRotation; prevHeadZ = 0f; headBaseScale = headPivot.localScale; var f = headPivot.Find("Face"); if (f != null) faceOffset = new Vector2(f.localPosition.x, f.localPosition.y); }
             nextTiltAt = Time.time + UnityEngine.Random.Range(randomTiltInterval.x, randomTiltInterval.y);
             ready = true;
@@ -111,6 +111,11 @@ namespace Openeko
 
         // 生きて見える動き(LDLively が毎コマ入れる。live が 0 なら今までの正弦波)
         [NonSerialized] public float live, liveSway, liveIdle;   // くり返さない体の揺れ・頭の揺れ(度)
+        // 足をつけたまま息をし、揺れる(LDLively が毎コマ入れる。liveFeet が false なら今までの、体ごとの上下と、腰を中心にした揺れ)
+        [NonSerialized] public bool liveFeet; [NonSerialized] public float liveBreath, liveRise = 1f, liveLean = 1f;   // 息(-1〜1)・肩が上がる大きさ・揺れの強さ
+        [NonSerialized] public Vector2 liveFoot; [NonSerialized] public float liveTall = 1f;                              // 足元の場所(bodyPivot から見た座標)・足元から肩までの高さ
+        /// <summary>いまの息(-1 = 吐ききった、1 = 吸いきった)。腕と胸も、これに合わせる</summary>
+        public float Breath { get { return liveFeet ? liveBreath : Mathf.Sin(Time.time * Mathf.PI * 2f / Mathf.Max(0.1f, breathSeconds)); } }
         [NonSerialized] public float liveVelY;                    // 跳ねている時の、体の上下の速さ(髪が遅れて振れる)
 
         // 外から呼べる: 首をかしげる(度数, 秒数 0 なら戻すまで保持)
@@ -166,13 +171,26 @@ namespace Openeko
             float headNodY = -nodHeadDrop * nodC;
 
             // 呼吸と体のゆれ
-            float breath = Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, breathSeconds));
-            float bodyY = bodyBasePos.y + breath * breathLift + headNodY * nodBodyFollow;
+            float breath = Breath;
+            float bodyY = bodyBasePos.y + breath * breathLift * (liveFeet ? liveRise : 1f) + headNodY * nodBodyFollow;
             if (bodyPivot != null)
             {
                 bodyPivot.localPosition = new Vector3(bodyBasePos.x, bodyY, bodyBasePos.z);
                 float sway = (live > 0f ? liveSway : Mathf.Sin(t * TwoPi / Mathf.Max(0.1f, swaySeconds)) * swayDeg) - tiltCurrent * bodyLeanRatio + driveSway;
-                bodyPivot.localRotation = bodyBaseRot * Quaternion.Euler(0f, 0f, sway);
+                if (liveFeet)
+                {
+                    // 足元の点を動かさずに、そこから傾け、そこから上へ伸びる(上ほど大きく動く。肩で breathLift * liveRise)
+                    float tall = 1f + breath * breathLift * liveRise / Mathf.Max(0.1f, liveTall);
+                    bodyPivot.localRotation = bodyBaseRot * Quaternion.Euler(0f, 0f, sway * liveLean);
+                    Vector2 f0 = bodyBaseRot * liveFoot, f1 = bodyPivot.localRotation * new Vector2(liveFoot.x, liveFoot.y * tall);
+                    bodyPivot.localPosition = new Vector3(bodyBasePos.x + f0.x - f1.x, bodyBasePos.y + f0.y - f1.y + headNodY * nodBodyFollow, bodyBasePos.z);
+                    bodyPivot.localScale = new Vector3(bodyBaseScale.x, bodyBaseScale.y * tall, bodyBaseScale.z); stretched = true;
+                }
+                else
+                {
+                    bodyPivot.localRotation = bodyBaseRot * Quaternion.Euler(0f, 0f, sway);
+                    if (stretched) { bodyPivot.localScale = bodyBaseScale; stretched = false; }
+                }
             }
 
             // ときどき首をかしげる
