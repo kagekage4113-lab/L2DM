@@ -80,6 +80,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | 物 | 使っている所 | 条件 |
 |---|---|---|
 | [iki](https://github.com/zeikar/iki)（Copyright (c) 2026 Zeikar） | 絵1枚のまま顔を向ける計算 | MIT License（[条文](LD_claude/Rig/one_picture/LICENSE-iki.txt)） |
+| iki | まばたきの、まつ毛の閉じ方 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | iki・[Anime2.5DRig](https://github.com/852wa/Anime2.5DRig)（Copyright (c) 2026 hakoniwa） | 口の開き方、あご、息 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
 | [uLipSync](https://github.com/hecomi/uLipSync)（hecomi） | 声に合わせた口パク | MIT License |

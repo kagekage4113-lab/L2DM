@@ -4,7 +4,7 @@
 //     2 眼輪筋         … 急に明るくなると、下まぶたから目を細めて、顔も少しそむける。目が慣れると戻る
 //     3 眠気(PERCLOS) … 放っておくと、まぶたが8割より閉じている時間がだんだん増え、落ちたらハッと開く。触る・話す・表情を変えると起きる
 //     4 角膜反射       … 見ている物(LDEyes の「目で追う物」か、マウスの下の物)が、黒目に小さく映る
-//     5 涙液メニスカス … 悲しい間、下まぶたのふちに涙の光の帯がたまる。まばたきで少し減る
+//     5 涙液メニスカス … 悲しい間、目の端に涙がたまり、いっぱいになるとほおを伝って落ちる。下まぶたのふちには、ごく薄くたまる
 //   右上のメニューの「(試し)」で、1つずつその場で見られる。
 //   カメラで動かしている間は、本人の目の動きが入っているので、1〜3 は止める(二重にしない)。4・5 はそのまま効く。
 // 実行順 -52: LDLively(-55)の後、LDFaceDrive(-50)・LDEyes(-45)・LDFace(0)の前。
@@ -54,15 +54,23 @@ namespace Openeko
 
         [Header("4 角膜反射(見ている物が、黒目に映る)")]
         [LDLabel("使う")] public bool mirror = true;
-        [LDLabel("映る濃さ", 0f, 1f)] public float mirrorStrength = .75f;
+        [LDLabel("映る濃さ", 0f, 1f)] public float mirrorStrength = .18f;
         [LDLabel("映る大きさ(黒目の幅が 1)", .2f, 1f)] public float mirrorSize = .62f;
         [Tooltip("入れると、見ている物の代わりに、いつもこの絵が映ります(窓や画面の絵など)。空なら、見ている物だけが映り、何も無い所を見ている時は映りません。")]
         [LDLabel("いつも映す絵(空なら、見ている物)")] public Texture mirrorPicture;
         [LDLabel("1秒に描き直す回数", 1f, 60f)] public float mirrorRate = 12f;
 
-        [Header("5 涙液メニスカス(悲しいと、ふちに涙がたまる)")]
+        [Header("5 涙液メニスカス(悲しいと、目の端にたまって、ほおを伝って落ちる)")]
         [LDLabel("使う")] public bool tears = true;
-        [LDLabel("いちばんたまった時の厚さ(目の高さが 1)", 0f, .6f)] public float tearSize = .3f;
+        [LDLabel("目の端にたまる厚さ(目の高さが 1)", 0f, .6f)] public float tearCorner = .3f;
+        [LDLabel("下のふちにたまる厚さ(目の高さが 1)", 0f, .6f)] public float tearLine = .045f;
+        [LDLabel("ほおを伝って落とす")] public bool tearRun = true;
+        [Tooltip("目の端のたまり方(0〜1)が、ここまで来るとこぼれます。大きくすると、しょんぼりの時だけ落ちるようになります(困り顔だけの時は、下の「困り顔だけの時のたまり方」までしかたまりません)。")]
+        [LDLabel("こぼれ始めるたまり方", .1f, 1f)] public float tearSpill = .65f;
+        [LDLabel("こぼれてから、次がこぼれるまで(秒)", .5f, 30f)] public float tearAgain = 5f;
+        [LDLabel("しずくの大きさ(目の高さが 1)", .05f, .4f)] public float tearDrop = .18f;
+        [LDLabel("ほおを伝う時間(秒)", .3f, 6f)] public float tearSlide = 1.5f;
+        [LDLabel("伝った跡が乾くまで(秒)", .1f, 10f)] public float tearTrail = 2.2f;
         [Tooltip("表情「困り」だけの時の量です。姿勢「しょんぼり」の間は 1 までたまります(poses.json の tears)。「悩む」の間はたまりません。")]
         [LDLabel("困り顔だけの時のたまり方", 0f, 1f)] public float tearSad = .7f;
         [LDLabel("ふだんのたまり方", 0f, 1f)] public float tearBase = 0f;
@@ -101,12 +109,12 @@ namespace Openeko
         T Find<T>() where T : Component { var c = GetComponentInChildren<T>(true); return c != null ? c : GetComponentInParent<T>(); }
         void Awake() { face = Find<LDFace>(); poses = Find<LDPosePlayer>(); lip = Find<OpenekoLipSync>(); }
         void OnDisable() { Free(); }
-        void OnDestroy() { if (cheek != null) { Destroy(cheek.sprite.texture); Destroy(cheek.sprite); Destroy(cheek.gameObject); } if (eyeCam != null) Destroy(eyeCam.gameObject); if (view != null) { view.Release(); Destroy(view); } if (sample != null) Destroy(sample); }
+        void OnDestroy() { Wipe(); if (cheek != null) { Destroy(cheek.sprite.texture); Destroy(cheek.sprite); Destroy(cheek.gameObject); } if (eyeCam != null) Destroy(eyeCam.gameObject); if (view != null) { view.Release(); Destroy(view); } if (sample != null) Destroy(sample); }
 
         void Free()
         {
             if (!given) return; given = false; shyStep = 0; met = red = redTo = glare = glareLid = shyLid = lid = still = sink = shown = Wet = idle = Drowsy = Perclos = 0f; lidVel = sinkVel = glareVel = shyVel = 0f; asleep = shut = knows = false; gasp = -1f; tryShy = tryNap = false; Array.Clear(shutLog, 0, shutLog.Length); Array.Clear(timeLog, 0, timeLog.Length);
-            if (face != null) { face.feelLid = face.feelRaise = face.feelStill = face.feelBrow = face.feelBrowIn = face.tearPx = face.reflectOn = 0f; face.reflectTex = null; } if (eyes != null) eyes.shy = false; if (drive != null) drive.feelYaw = drive.feelPitch = drive.feelRoll = 0f; if (cheek != null) cheek.enabled = false;
+            if (face != null) { face.feelLid = face.feelRaise = face.feelStill = face.feelBrow = face.feelBrowIn = face.tearPx = face.reflectOn = 0f; face.tearPool = Vector2.zero; face.reflectTex = null; } if (eyes != null) eyes.shy = false; if (drive != null) drive.feelYaw = drive.feelPitch = drive.feelRoll = 0f; if (cheek != null) cheek.enabled = false; Dry();
         }
 
         // ---------------------------------------------------------------- 毎コマ
@@ -248,8 +256,118 @@ namespace Openeko
             float want = 0f; trySad -= dt; var p = poses != null ? poses.Current : null;
             if (tears) { want = tearBase; if (sad >= 0f) want = Mathf.Max(want, sad); else { if (p != null) want = Mathf.Max(want, p.tears); if (face.expression == LDFace.Expression.Sad && (p == null || !p.avert) && (eyes == null || !eyes.InThought)) want = Mathf.Max(want, tearSad * Mathf.Clamp01(face.expressionStrength)); } if (trySad > 0f) want = 1f; }
             Wet = Mathf.MoveTowards(Wet, want, dt / Mathf.Max(.05f, want > Wet ? tearFill : tearDry)); float b = face.BlinkDepth; if (b > .9f) { if (!wiped) { wiped = true; Wet = Mathf.Max(Mathf.Min(Wet, want * .55f), Wet * .8f); } } else if (b < .1f) wiped = false;      // まばたきで、少し減る
-            float e = Wet * Wet * (3f - 2f * Wet); face.tearPx = e * tearSize * (face.EyeSize(0).y + face.EyeSize(1).y) * .5f; face.tearTime = Time.time; face.tearColor = tearColor;
+            float tall = (face.EyeSize(0).y + face.EyeSize(1).y) * .5f; face.tearPx = Ease(Wet) * tearLine * tall; face.tearTime = Time.time; face.tearColor = tearColor;
+            // 目の端: 左右別々にたまり、いっぱいになると1しずくこぼれて減る。次は、またたまってから
+            for (int s = 0; s < 2; s++)
+            {
+                if (spill[s] > 0f) { spill[s] -= dt; pool[s] += (.12f - pool[s]) * Blend(dt, .22f); if (spill[s] <= 0f) fresh[s] = false; }
+                else if (want > pool[s]) { float fill = (fresh[s] ? 1f / Mathf.Max(.05f, tearFill) : Mathf.Max(.05f, tearSpill - .12f) / Mathf.Max(.1f, tearAgain)) * (s == lead ? 1f : .8f); pool[s] = Mathf.Min(want, pool[s] + dt * fill); if (tearRun && pool[s] >= Mathf.Min(1f, tearSpill) && Start(s, tall)) spill[s] = .6f; }
+                else pool[s] = Mathf.MoveTowards(pool[s], want, dt / Mathf.Max(.05f, tearDry));
+                if (want <= 0f && pool[s] <= 0f && !fresh[s]) { fresh[s] = true; lead = UnityEngine.Random.value < .5f ? 0 : 1; }
+            }
+            face.tearPool = new Vector2(Ease(pool[0]), Ease(pool[1])) * tearCorner * tall; Run(dt);
         }
+
+        static float Ease(float k) { return k * k * (3f - 2f * k); }
+
+        // ほおを伝う涙: face_base と同じ大きさの透明な絵を下に1枚置き、しずくと、ぬれた跡だけを描く(顔を向けると一緒に曲がる)。あごの端まで来たら離れて、まっすぐ落ちる
+        readonly float[] pool = new float[2], spill = new float[2]; readonly bool[] fresh = { true, true }; int lead;
+        const int Fine = 2; SpriteRenderer stream; Transform streamOn; Vector2 streamRest; bool streamTried; readonly Path[] path = new Path[2]; readonly SpriteRenderer[] fall = new SpriteRenderer[2]; readonly float[] fallV = new float[2], fallT = new float[2]; Sprite bead;
+        sealed class Path { public float[] x, wet; public bool on, dirty; public float y, swell, hold, r; public int top, n, x0, w, h; public Color32[] buf; }      // x・wet: 出発点から下へ1画素ごとの、道の真ん中と、ぬれ具合
+        /// <summary>いま、ほおを伝っている涙があるか(0 = 画面の左の目)。</summary>
+        public bool Running(int s) { return path[s] != null && path[s].on; }
+        /// <summary>目の端のたまり方(0〜1)。</summary>
+        public float Pool(int s) { return pool[s]; }
+
+        bool Start(int s, float tall)
+        {
+            if (!streamTried) { streamTried = true; MakeStream(tall); } var p = path[s]; if (p == null || p.on) return false; p.on = true; p.y = p.swell = p.hold = 0f; p.r = Mathf.Max(1f, tearDrop * tall * .5f * Fine); return true;
+        }
+        void MakeStream(float tall)
+        {
+            SpriteRenderer head = null; foreach (var r in GetComponentsInChildren<SpriteRenderer>(true)) if (r.name == "face_base" && r.sprite != null) head = r; if (head == null) return; var sp = head.sprite; var px = LDIrisArt.Pixels(sp.texture); if (px == null) return;
+            int w = (int)sp.rect.width, h = (int)sp.rect.height, ox = (int)sp.rect.x, oy = (int)sp.rect.y, tw = sp.texture.width; float ppu = sp.pixelsPerUnit; streamOn = head.transform; streamRest = streamOn.InverseTransformPoint(face.EyeMiddle);
+            Func<int, int, bool> skin = (x, y) => x >= 0 && y >= 0 && x < w && y < h && px[(oy + y) * tw + ox + x].a > 128;
+            for (int s = 0; s < 2; s++)
+            {
+                Vector2 from = streamOn.InverseTransformPoint(face.TearSpot(s)); from = new Vector2(from.x * ppu + sp.pivot.x, from.y * ppu + sp.pivot.y); int y = Mathf.Clamp((int)from.y, 0, h - 1); var xs = new System.Collections.Generic.List<float>(); float share = 0f, mid = 0f, half = 0f;
+                // 道: まっすぐ下りる線と、ほおの丸みに沿う線の間。輪郭の端まで
+                for (int i = 0; y - i >= 0; i++)
+                {
+                    int l = (int)from.x, r = l; if (i > 0) { l = r = (int)xs[xs.Count - 1]; } if (!skin(l, y - i)) break; while (skin(l - 1, y - i)) l--; while (skin(r + 1, y - i)) r++; float c = (l + r) * .5f, a = Mathf.Max(1f, (r - l) * .5f); if (i == 0) { mid = c; half = a; share = (from.x - c) / a; } else { mid += (c - mid) * .15f; half += (Mathf.Min(a, half) - half) * .15f; }
+                    float x = Mathf.Lerp(from.x, mid + share * half, .6f); if (!skin((int)x + (s == 0 ? -2 : 2), y - i)) break; xs.Add(x);
+                }
+                if (xs.Count < 8) continue; var p = new Path { n = xs.Count * Fine, top = (int)((from.y + .5f) * Fine) }; p.x = new float[p.n]; p.wet = new float[p.n]; float lo = float.MaxValue, hi = 0f; for (int i = 0; i < p.n; i++) { float f = i / (float)Fine; int k = Mathf.Min(xs.Count - 1, (int)f), q = Mathf.Min(xs.Count - 1, k + 1); p.x[i] = (Mathf.Lerp(xs[k], xs[q], f - k) + Mathf.Sin(f * .11f + s * 2f) * .35f) * Fine; lo = Mathf.Min(lo, p.x[i]); hi = Mathf.Max(hi, p.x[i]); }
+                int edge = Mathf.CeilToInt(.4f * tall * .5f * Fine) + 3; p.x0 = Mathf.Max(0, (int)lo - edge); p.w = Mathf.Min(w * Fine, (int)hi + edge) - p.x0; p.top = Mathf.Min(p.top, h * Fine - 1); p.h = Mathf.Min(p.top + 1, p.n + edge); p.buf = new Color32[p.w * p.h]; path[s] = p;
+            }
+            var g = new GameObject(LDFaceTurn.Tear) { hideFlags = HideFlags.DontSave, layer = head.gameObject.layer }; g.transform.SetParent(streamOn, false); stream = g.AddComponent<SpriteRenderer>(); stream.sprite = Sprite.Create(LDIrisArt.Make(new Color32[w * h * Fine * Fine], w * Fine, h * Fine), new Rect(0, 0, w * Fine, h * Fine), new Vector2(sp.pivot.x / w, sp.pivot.y / h), ppu * Fine); stream.sortingLayerID = head.sortingLayerID; stream.sortingOrder = head.sortingOrder; stream.flipX = head.flipX; stream.enabled = false;
+            // 落ちるしずく
+            int R = 12; var b = new Color32[(R * 2 + 4) * (R * 4 + 4)]; for (int j = 0; j < R * 4 + 4; j++) for (int i = 0; i < R * 2 + 4; i++) b[j * (R * 2 + 4) + i] = Ink(i + .5f - R - 2f, R + 2f - j - .5f, R, 0f, 0f, 1f); var t = LDIrisArt.Make(b, R * 2 + 4, R * 4 + 4); bead = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(.5f, (R + 2f) / t.height), R);      // 半径が 1
+            for (int s = 0; s < 2; s++) { var o = new GameObject("tear_drop") { hideFlags = HideFlags.DontSave, layer = head.gameObject.layer }; fall[s] = o.AddComponent<SpriteRenderer>(); fall[s].sprite = bead; fall[s].enabled = false; fall[s].sortingLayerID = head.sortingLayerID; }
+        }
+        // 1画素の色。dx・dy: しずくの真ん中から(下が +)。r: しずくの半径(0 なら跡だけ)。trail: 跡の半分の幅、wet: 跡のぬれ具合
+        Color32 Ink(float dx, float dy, float r, float trail, float wet, float soft)
+        {
+            float half = 0f; if (r > 0f) half = dy >= 0f ? dy < r ? Mathf.Sqrt(r * r - dy * dy) : 0f : dy > -2.7f * r ? r * Mathf.Pow(1f + dy / (2.7f * r), .8f) : 0f; bool drop = half > trail; float wide = Mathf.Max(half, trail); if (wide <= .05f) return new Color32(0, 0, 0, 0);
+            float cover = Mathf.Clamp01((wide + .5f - Mathf.Abs(dx)) / soft) * Mathf.Clamp01(wide), n = Mathf.Abs(dx) / wide, k = drop ? 1f : wet; var c = new Color(tearColor.r, tearColor.g, tearColor.b); float a = (drop ? .5f : .26f * k) * Mathf.Clamp01(tearColor.a / .6f);
+            float rim = Mathf.Clamp01((n - .5f) * 2f); if (drop && dy > 0f) rim = Mathf.Max(rim, Mathf.Clamp01((Mathf.Sqrt(dx * dx + dy * dy) / r - .6f) * 2.5f)); c = Color.Lerp(c, new Color(c.r * .62f, c.g * .74f, c.b * .88f), rim); a = Mathf.Min(1f, a + rim * (drop ? .25f : .16f * k));
+            float shine = drop && r > 0f ? Mathf.Clamp01((1f - (dx / r + .32f) * (dx / r + .32f) / .07f - (dy / r + .1f) * (dy / r + .1f) / .2f) * 2f) : Mathf.Clamp01(1.3f - Mathf.Abs(dx / wide + .15f) * 3f) * .55f * k; c = Color.Lerp(c, Color.white, shine); a = Mathf.Max(a, shine * .95f) * cover; c.a = a; return c;
+        }
+        void Run(float dt)
+        {
+            if (stream == null) return; bool any = false;
+            for (int s = 0; s < 2; s++)
+            {
+                var p = path[s]; if (p == null) continue; bool wet = false; float keep = dt / Mathf.Max(.05f, tearTrail); for (int i = 0; i < p.n; i++) { if (p.wet[i] > 0f) p.wet[i] = Mathf.Max(0f, p.wet[i] - keep); wet |= p.wet[i] > 0f; }
+                float r = 0f;
+                if (p.on)
+                {
+                    // ふちでふくらんでから、つーっと伝う。途中で少しためらい、下ほど速い。端で少し止まって、離れる
+                    p.swell = Mathf.Min(1f, p.swell + dt / .4f); r = p.r * Mathf.Sqrt(p.swell); float was = p.y, u = p.y / p.n; if (p.swell >= 1f) p.y = Mathf.Min(p.n - 1f, p.y + dt * p.n / Mathf.Max(.1f, tearSlide) * (.45f + .95f * Mathf.Clamp01(u * 1.6f)) * (1f - .55f * Mathf.Exp(-(u - .38f) * (u - .38f) / .004f)) * 1.25f);
+                    for (int i = (int)was; i <= (int)p.y; i++) p.wet[i] = 1f; wet = true;
+                    if (p.y >= p.n - 1f) { p.hold += dt; if (p.hold > .14f) { p.on = false; r = 0f; Drop(s, p); } }
+                }
+                if (wet || p.dirty) { Draw(p, r); p.dirty = wet; } any |= wet;
+                // 落ちるしずく
+                var f = fall[s]; if (f != null && f.enabled) { fallT[s] += dt; float high = FaceHigh(); fallV[s] += 5.5f * high * dt; f.transform.position += Vector3.down * (fallV[s] * dt); float a = 1f - Mathf.Clamp01((fallT[s] - .35f) / .3f); f.color = new Color(1f, 1f, 1f, a); if (a <= 0f) f.enabled = false; }
+            }
+            if (any) { Vector2 d = (Vector2)streamOn.InverseTransformPoint(face.EyeMiddle) - streamRest; stream.transform.localPosition = new Vector3(d.x, d.y, -.002f); } stream.enabled = any;
+        }
+        void Draw(Path p, float r)
+        {
+            Array.Clear(p.buf, 0, p.buf.Length); int y0 = p.top - p.h + 1; float trail = p.r * .36f;
+            for (int j = 0; j < p.h; j++)
+            {
+                float down = p.h - 1 - j; int i = Mathf.Min(p.n - 1, (int)down); float w = (int)down < p.n ? p.wet[i] : 0f, dy = down - p.y; bool near = r > 0f && dy < r + 1f && dy > -2.8f * r; if (w <= 0f && !near) continue; float half = w > 0f ? trail * (.45f + .55f * w) : 0f, reach = Mathf.Max(half, near ? r : 0f) + 1.5f; if (r > 0f && dy > 0f) half = 0f;
+                for (int x = Mathf.Max(p.x0, (int)(p.x[i] - reach)); x <= p.x[i] + reach && x < p.x0 + p.w; x++) p.buf[j * p.w + x - p.x0] = Ink(x + .5f - p.x[i], dy, near ? r : 0f, half, w, 1f);
+            }
+            stream.sprite.texture.SetPixels32(p.x0, y0, p.w, p.h, p.buf); stream.sprite.texture.Apply(false);
+        }
+        // 涙の絵の中の点(px、左下から)が、いま画面のどこに見えているか。顔を横へ向けて網目で曲げている間は、その網目から読む
+        Vector3 Bent(float x, float y)
+        {
+            var sp = stream.sprite; float u = x / sp.texture.width, v = y / sp.texture.height; var flat = stream.transform.TransformPoint(new Vector3((x - sp.pivot.x) / sp.pixelsPerUnit, (y - sp.pivot.y) / sp.pixelsPerUnit, 0f));
+            foreach (var mf in GetComponentsInChildren<MeshFilter>())
+            {
+                if (!mf.name.StartsWith(LDFaceTurn.Tear + " ", StringComparison.Ordinal) || mf.sharedMesh == null) continue; var mr = mf.GetComponent<MeshRenderer>(); if (mr == null || !mr.enabled) continue; var uv = mf.sharedMesh.uv; var at = mf.sharedMesh.vertices; var t = mf.sharedMesh.triangles;
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    Vector2 a = uv[t[i]], b = uv[t[i + 1]] - a, c = uv[t[i + 2]] - a; float d = b.x * c.y - b.y * c.x; if (Mathf.Abs(d) < 1e-12f) continue; float k = ((u - a.x) * c.y - (v - a.y) * c.x) / d, q = (b.x * (v - a.y) - b.y * (u - a.x)) / d; if (k < -1e-3f || q < -1e-3f || k + q > 1.001f) continue;
+                    return mf.transform.TransformPoint(at[t[i]] * (1f - k - q) + at[t[i + 1]] * k + at[t[i + 2]] * q);
+                }
+            }
+            return flat;
+        }
+        void Drop(int s, Path p)
+        {
+            var f = fall[s]; if (f == null) return; var sp = stream.sprite; float ppu = sp.pixelsPerUnit; f.transform.position = Bent(p.x[p.n - 1], p.top - (p.n - 1)); float k = p.r / ppu * Mathf.Abs(stream.transform.lossyScale.y); f.transform.localScale = new Vector3(k, k, 1f); int order = stream.sortingOrder; foreach (var q in GetComponentsInChildren<Renderer>()) order = Mathf.Max(order, q.sortingOrder); f.sortingOrder = order + 1; fallV[s] = fallT[s] = 0f; f.color = Color.white; f.enabled = true;
+        }
+        // 涙を全部消す
+        void Dry()
+        {
+            for (int s = 0; s < 2; s++) { pool[s] = spill[s] = 0f; fresh[s] = true; var p = path[s]; if (p != null) { p.on = false; Array.Clear(p.wet, 0, p.n); if (p.dirty && stream != null) { Draw(p, 0f); p.dirty = false; } } if (fall[s] != null) fall[s].enabled = false; } if (stream != null) stream.enabled = false;
+        }
+        void Wipe() { if (stream != null) { Destroy(stream.sprite.texture); Destroy(stream.sprite); Destroy(stream.gameObject); } if (bead != null) { Destroy(bead.texture); Destroy(bead); } foreach (var f in fall) if (f != null) Destroy(f.gameObject); }
 
         // ---------------------------------------------------------------- 試し
         [ContextMenu("1 照れて目をそらす(試し)")] void TryShy() { tryShy = true; }
@@ -257,7 +375,7 @@ namespace Openeko
         void Back() { if (eyes != null) eyes.SetLight(-1f); }
         [ContextMenu("3 眠くする(試し)")] void TryNap() { tryNap = true; idle = sleepAfter; }
         [ContextMenu("4 夕焼けの街を瞳に映す・8秒(試し)")] void TryMirror() { if (sample == null) sample = Sunset(64); sampleFor = 8f; }
-        [ContextMenu("5 涙をためる・8秒(試し)")] void TryTears() { trySad = 8f; }
+        [ContextMenu("5 涙をためて流す・12秒(試し)")] void TryTears() { trySad = 12f; }
 
         /// <summary>映り込みを試すための絵(夕焼けの街)。</summary>
         public static Texture2D Sunset(int n)

@@ -1,7 +1,7 @@
-ほかの作品から移した物の条文。LDMouth.cs・LDLively.cs で使っている。
+ほかの作品から移した物の条文。LDMouth.cs・LDLively.cs・LDFace.cs・LDFaceLayer.shader で使っている。
 
 ==== iki https://github.com/zeikar/iki
-使った所: 口が開いた分だけあごが下がる割合(packages/editor/src/auto-rig/mouth.ts)、息の吸う・吐く・休むの割合と長さ(packages/engine/src/idle-motion.ts)、足をつけて上だけ動く考え方(body.ts・legs.ts)
+使った所: 口が開いた分だけあごが下がる割合(packages/editor/src/auto-rig/mouth.ts)、息の吸う・吐く・休むの割合と長さ(packages/engine/src/idle-motion.ts)、足をつけて上だけ動く考え方(body.ts・legs.ts)、まばたきのまつ毛の閉じ方(drivers.ts の closedLine・lashShape・lashFold・closedLash)
 
 MIT License
 
