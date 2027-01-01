@@ -2,7 +2,8 @@
 //   1. 曲がる所を短くする: 元の網目は指の太さの約2倍の長さをかけて曲がり、管のようにしなる。関節の所だけで折れるように、骨の効き目を決め直す。
 //      (曲がる長さの目安は、関節が見える手 = Godot XR Tools の手(CC0、Miodrag Sejic)を測った値。太さの 0.6〜1.2 倍)
 //   2. 曲げた関節の角を立てる: 曲げると細くなる外側を、関節から同じ距離へ戻す(指の節とこぶし)。
-//   3. 線を引く: 指の内側の節の線・手のひらの線・指の背のしわ・爪。線は肌の面に付いて一緒に動く。
+//   3. 線と爪を付けられる: 爪の色・爪のふち・手のひらの線・節の線。肌の面に付いて一緒に動く。
+//      (Live2D の手は、節のしわを描かず、手のひらの線は無いか1本、爪は薄い色だけ。だから、ふだんの濃さはほとんど 0。濃さは LDArm3D の Inspector で決める)
 using System;
 using System.Collections.Generic;
 
@@ -13,20 +14,21 @@ public sealed partial class LDArm3DLimb
     {
         public int joint = -1;                       // この関節を曲げると濃さが変わる(-1 でいつも同じ)
         public double from, to = 1, straight, bent;  // from〜to(度)の間で、濃さが straight から bent へ変わる
-        public double ink0, ink1, wide = 1;          // 色(0=影の色、1=線の色。まっすぐ・曲げた時)、太さ(輪郭線が1)
-        public bool nail; public int finger; public int[] id; public double[] k, thin;  // 点ごとに、三角形の3点と混ぜる割合、細さ(0〜1)
+        public double ink0, ink1, wide = 1;          // 色(0=影の色、1=線の色、2=爪の色。まっすぐ・曲げた時)、太さ(輪郭線が1)
+        public int kind, finger;       // kind: 0 節の線、1 手のひらの線(親指の付け根)、2 手のひらの薄い線、3 爪のふち、4 爪の色(塗り)
+        public int[] id; public double[] k, thin;  // 点ごとに、三角形の3点と混ぜる割合、細さ(0〜1)
         public int Count { get { return thin.Length; } }
     }
     public readonly List<Crease> creases = new List<Crease>();
-    int[] foldJoint; double[] foldK, foldR; LDV3[] back; double knuckle;      // 点ごとに3つまで: 関節、効き目、関節からの距離
+    int[] soft; int[][] softLink; double[] softK; int[] foldJoint; double[] foldK, foldR; LDV3[] back; double knuckle;      // 点ごとに3つまで: 関節、効き目、関節からの距離
     readonly double[] fingerR = new double[15];
 
     LDV3 Ahead(int f, int q) { int b = Finger + 3 * f; return ((q < 2 ? jp[b + q + 1] : tips[f]) - jp[b + q]).Unit; }
     /// <summary>指 f の背の向き(立ち姿)。</summary>
     LDV3 Back(int f, int q) { var a = Ahead(f, q); var d = f == 0 ? new LDV3(.53 * (right ? 1 : -1), -.02, .85) : new LDV3(0, 1, f == 1 ? .12 : f == 2 ? .06 : f == 3 ? -.12 : -.21); return (d - a * d.Dot(a)).Unit; }
 
-    /// <summary>指の関節を作る。width: 関節の曲がる長さ(指の太さが1)、node: 節の太さ、bone: 曲げた関節の出っぱり。</summary>
-    void Joints(LDArm3DMesh m, double width, double node, double bone)
+    /// <summary>指の関節を作る。width: 関節の曲がる長さ(指の太さが1)、node: 節の太さ、bone: 曲げた関節の出っぱり、taper: 指先を細くする量。</summary>
+    void Joints(LDArm3DMesh m, double width, double node, double bone, double taper)
     {
         if (tips == null) Tips(); knuckle = bone; int n = rest.Length; back = new LDV3[15]; for (int f = 0; f < 5; f++) for (int q = 0; q < 3; q++) back[3 * f + q] = Back(f, q);
         var share = new double[5 * n]; for (int v = 0; v < n; v++) for (int j = 0; j < 4; j++) { int b = bi[4 * v + j]; if (b >= Finger) share[5 * v + (b - Finger) / 3] += bw[4 * v + j]; }
@@ -45,12 +47,16 @@ public sealed partial class LDArm3DLimb
             // 曲げた時に外側へ戻す強さ(関節の真ん中ほど強い。指の背だけ)
             for (int q = 0; q < 3; q++) { double g = q == 0 ? S : q == 1 ? a1 : a2, near = 4 * g * (1 - g); if (q == 0 && f == 0) near = 0; var d = rest[v] - jp[b0 + q]; double up = d.Dot(back[3 * f + q]) / Math.Max(1e-9, d.Length); foldJoint[3 * v + q] = b0 + q; foldK[3 * v + q] = near * Smooth(up * 1.4 + .25) * (q == 0 ? 1 : S); foldR[3 * v + q] = d.Length; }
             // 節を少し太く、節と節の間を少し細く
-            if (node > 0 && S > .5)
+            if ((node > 0 || taper > 0) && S > .5)
             {
                 int q = a1 < .5 ? 0 : a2 < .5 ? 1 : 2; var a = Ahead(f, q); double len = ((q < 2 ? jp[b0 + q + 1] : tips[f]) - jp[b0 + q]).Length, t = (rest[v] - jp[b0 + q]).Dot(a) / len; double near = 0; for (int i = 1; i < 3; i++) { double e = (rest[v] - jp[b0 + i]).Dot(a) / (1.1 * fingerR[3 * f + i]); near += Math.Exp(-e * e); }
-                double mid = Math.Sin(Math.PI * Clamp(t)); var c = jp[b0 + q] + a * (t * len); rest[v] = c + (rest[v] - c) * (1 + node * (near - (q < 2 ? .9 : .5) * mid) * Smooth((S - .5) * 2) * (q == 0 ? Clamp(t * 2) : 1));
+                double mid = Math.Sin(Math.PI * Clamp(t)), whole = f == 0 && q == 0 ? 0 : Clamp((q + Clamp(t) - (f == 0 ? 1 : 0)) / (f == 0 ? 2 : 3)), slim = 1 - taper * (f == 0 ? .6 : 1) * whole * (.35 + .65 * whole); var c = jp[b0 + q] + a * (t * len); rest[v] = c + (rest[v] - c) * slim * (1 + node * (near - (q < 2 ? .9 : .5) * mid) * Smooth((S - .5) * 2) * (q == 0 ? Clamp(t * 2) : 1));
             }
         }
+        // 曲げた角を丸める点(指の背の関節のまわり)と、その隣の点
+        var ids = new List<int>(); var at_ = new int[n]; for (int v = 0; v < n; v++) { at_[v] = -1; if (foldK[3 * v] + foldK[3 * v + 1] + foldK[3 * v + 2] > .05) { at_[v] = ids.Count; ids.Add(v); } } soft = ids.ToArray(); softK = new double[soft.Length]; var near_ = new HashSet<int>[soft.Length]; for (int i = 0; i < soft.Length; i++) near_[i] = new HashSet<int>();
+        for (int i = 0; i < m.tri.Length; i += 3) for (int a = 0; a < 3; a++) { int p = m.tri[i + a], q = m.tri[i + (a + 1) % 3]; if (at_[p] >= 0) near_[at_[p]].Add(q); if (at_[q] >= 0) near_[at_[q]].Add(p); }
+        softLink = new int[soft.Length][]; for (int i = 0; i < soft.Length; i++) { softLink[i] = new int[near_[i].Count]; near_[i].CopyTo(softLink[i]); }
         Lines(m);
     }
 
@@ -62,6 +68,14 @@ public sealed partial class LDArm3DLimb
         {
             double k = foldK[i]; if (k <= 0) continue; int b = foldJoint[i]; k *= on[b]; if (k <= 0) continue; int v = i / 3; var d = skin[v] - at[b]; double l = d.Length; if (l < 1e-9) continue; double want = foldR[i] * (1 + knuckle * on[b]); if (want > l) skin[v] += d * ((want / l - 1) * k);
         }
+        RoundKnuckles(on);
+    }
+
+    // 角ばった節を、隣の点とならして丸める(曲げた分だけ)
+    void RoundKnuckles(double[] on)
+    {
+        for (int i = 0; i < soft.Length; i++) { double k = 0; for (int q = 3 * soft[i]; q < 3 * soft[i] + 3; q++) k = Math.Max(k, foldK[q] * on[foldJoint[q]] * (q % 3 == 0 ? .45 : 1)); softK[i] = Math.Min(1, 1.6 * k) * .4; }
+        for (int it = 0; it < 2; it++) { for (int i = 0; i < soft.Length; i++) { var a = new LDV3(); var l = softLink[i]; if (softK[i] <= 0 || l.Length == 0) { tmp[i] = skin[soft[i]]; continue; } for (int j = 0; j < l.Length; j++) a += skin[l[j]]; tmp[i] = skin[soft[i]] + (a * (1.0 / l.Length) - skin[soft[i]]) * softK[i]; } for (int i = 0; i < soft.Length; i++) skin[soft[i]] = tmp[i]; }
     }
 
     // ---------------------------------------------------------------- 線
@@ -83,16 +97,17 @@ public sealed partial class LDArm3DLimb
             }
             // 爪: 付け根の丸い線と両わき、指先のふち
             {
-                var a = Ahead(f, 2); var o = back[3 * f + 2]; var s = a.Cross(o); double len = (tips[f] - jp[b + 2]).Length / .93, lo = f == 0 ? .50 : .46, hi = f == 0 ? .93 : .95; var P = new List<LDV3>(); var D = new List<LDV3>(); var thin = new List<double>();
+                var a = Ahead(f, 2); var o = back[3 * f + 2]; var s = a.Cross(o); double len = (tips[f] - jp[b + 2]).Length / .93, lo = f == 0 ? .54 : .50, hi = f == 0 ? .95 : .97; var P = new List<LDV3>(); var D = new List<LDV3>(); var thin = new List<double>();
                 Action<double, double, double> add = (t, deg, k) => { P.Add(jp[b + 2] + a * (t * len)); D.Add(o * Math.Cos(deg * DEG) + s * Math.Sin(deg * DEG)); thin.Add(k); };
-                double w = 50; for (int i = 0; i <= 4; i++) add(hi - (hi - lo - .1) * i / 4.0, -w * (.86 + .14 * i / 4), .55 + .45 * i / 4); for (int i = 1; i < 6; i++) { double x = Math.PI * i / 6; add(lo + .1 - .1 * Math.Sin(x), -w * Math.Cos(x), 1); } for (int i = 4; i >= 0; i--) add(hi - (hi - lo - .1) * i / 4.0, w * (.86 + .14 * i / 4), .55 + .45 * i / 4);
-                Cast(tr, P, D, thin, 2.2 * fingerR[3 * f + 2], new Crease { straight = .9, ink0 = .75, wide = .62, nail = true, finger = f });
+                double w = 42; for (int i = 0; i <= 4; i++) add(hi - (hi - lo - .1) * i / 4.0, -w * (.86 + .14 * i / 4), .55 + .45 * i / 4); for (int i = 1; i < 6; i++) { double x = Math.PI * i / 6; add(lo + .1 - .1 * Math.Sin(x), -w * Math.Cos(x), 1); } for (int i = 4; i >= 0; i--) add(hi - (hi - lo - .1) * i / 4.0, w * (.86 + .14 * i / 4), .55 + .45 * i / 4);
+                Cast(tr, P, D, thin, 2.2 * fingerR[3 * f + 2], new Crease { straight = 1, ink0 = 2, kind = 4, finger = f });
+                Cast(tr, P, D, thin, 2.2 * fingerR[3 * f + 2], new Crease { straight = .9, ink0 = .6, wide = .62, kind = 3, finger = f });
             }
         }
         // 手のひらの線。場所は、手首(0)から中指の付け根(1)までと、真ん中の線から人さし指の側への割合で決める
-        Palm(tr, new[] { .76, .34, .71, .25, .62, .165, .50, .105, .38, .075, .27, .07, .18, .09 }, new Crease { joint = Finger, from = 0, to = 30, straight = .85, bent = 1, ink0 = .8, ink1 = 1, wide = .85 });     // 親指の付け根を囲む線
-        Palm(tr, new[] { .72, .28, .69, .17, .63, .05, .555, -.08, .49, -.19 }, new Crease { straight = .8, ink0 = .12, ink1 = .12, wide = .85 });
-        Palm(tr, new[] { .70, -.37, .745, -.26, .80, -.13, .86, -.02, .925, .07 }, new Crease { straight = .8, ink0 = .12, ink1 = .12, wide = .85 });
+        Palm(tr, new[] { .70, .235, .62, .165, .52, .11, .42, .08, .34, .07 }, new Crease { joint = Finger, from = 0, to = 30, straight = .85, bent = 1, ink0 = .7, ink1 = .9, wide = .85, kind = 1 });     // 親指の付け根を囲む線
+        Palm(tr, new[] { .72, .28, .69, .17, .63, .05, .555, -.08, .49, -.19 }, new Crease { straight = .8, ink0 = .12, ink1 = .12, wide = .85, kind = 2 });
+        Palm(tr, new[] { .70, -.37, .745, -.26, .80, -.13, .86, -.02, .925, .07 }, new Crease { straight = .8, ink0 = .12, ink1 = .12, wide = .85, kind = 2 });
     }
     static double Taper(double t) { return Math.Pow(Math.Max(0, Math.Sin(Math.PI * t)), .7); }
     // 指を回る線: u の向きを真ん中に、両わきへ span 度まで。arc: 端が指先の側へ反る量

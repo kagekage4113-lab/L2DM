@@ -158,7 +158,7 @@ public sealed partial class LDArm3DLimb
     /// <summary>立ち姿の、関節ごとの回転(親から見た値)。</summary>
     public readonly LDM3[] restPose = new LDM3[Bones];
 
-    public LDArm3DLimb(LDArm3DMesh m, LDArm3DSleeve s, double thick, double handSize, double fold = 0, double node = 0, double bone = 0)
+    public LDArm3DLimb(LDArm3DMesh m, LDArm3DSleeve s, double thick, double handSize, double fold = 0, double node = 0, double bone = 0, double taper = 0)
     {
         src = s; right = s.side == "right"; sg = right ? -1 : 1; S = P2(s.shoulder); E = P2(s.elbow); W = P2(s.wrist); lu = (E - S).Length; ll = (W - E).Length;
         for (int b = 0; b < Bones; b++) jp[b] = new LDV3(m.joint[3 * b] * (right ? 1 : -1), m.joint[3 * b + 1], m.joint[3 * b + 2]);
@@ -183,7 +183,7 @@ public sealed partial class LDArm3DLimb
             var a = new LDV3[n]; for (int i = 0; i < m.tri.Length; i += 3) { int p0 = m.tri[i], p1 = m.tri[i + 1], p2 = m.tri[i + 2]; if (hand[p0] + hand[p1] + hand[p2] <= 0) continue; var c = nrm[p0] + nrm[p1] + nrm[p2]; a[p0] += c; a[p1] += c; a[p2] += c; }
             for (int i = 0; i < n; i++) if (hand[i] > 0 && a[i].Length > 1e-9) nrm[i] = (nrm[i] * (1 - hand[i]) + a[i].Unit * hand[i]).Unit;
         }
-        if (fold > 0) Joints(m, fold, node, bone);
+        if (fold > 0) Joints(m, fold, node, bone, taper);
         var list = new List<int>(); for (int i = 0; i < m.tri.Length; i += 3)
         {
             int p = m.tri[i], q = m.tri[i + 1], r = m.tri[i + 2]; if (rest[p].x * sg < end - 40 && rest[q].x * sg < end - 40 && rest[r].x * sg < end - 40) continue;   // 袖に隠れる所は描かない
