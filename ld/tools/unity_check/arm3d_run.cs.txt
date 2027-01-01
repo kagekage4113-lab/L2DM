@@ -19,6 +19,11 @@ static class Arm3DRun {
     var names=new List<string>{""}; foreach(var z in JsonUtility.FromJson<LDArm3DPoses>(q.posesJson.text).poses) names.Add("="+z.name); names.Add("dance"); double jump=0,len=0; string where=""; var last=new LDV3[2]; bool first=true; double bent=0;
     foreach(var n in names){ Play(p,q,n); for(int i=0;i<90;i++){ World.Step(DT); for(int s=0;s<2;s++){ var l=q.Limb(s); var w=l.Joint(2); double A=l.lu+l.ll; if(!first){ double d=(w-last[s]).Length/A; if(d>jump){ jump=d; where=n; } } last[s]=w; len=Math.Max(len,Math.Max(Math.Abs((l.Joint(1)-l.Joint(0)).Length/l.lu-1),Math.Abs((l.Joint(2)-l.Joint(1)).Length/l.ll-1))); var hx=(l.World(1).T*l.World(2)); bent=Math.Max(bent,Math.Acos(Math.Max(-1,Math.Min(1,hx.a)))*180/Math.PI); } first=false; } }
     Ok("骨の長さが変わらない",len<1e-6,len.ToString("E1")); Ok("1コマ(1/60秒)で手首が動く距離(腕の長さが1)",jump<.16,jump.ToString("F3")+" "+where); Ok("手首の曲がり(度)",bent<88,bent.ToString("F0"));
+    // 手を当てる姿勢で、手が当てる所から離れていないか・両手を合わせる姿勢で、手が届いているか(腕の長さが1)
+    Play(p,q,""); var ps=JsonUtility.FromJson<LDArm3DPoses>(q.posesJson.text).poses; double worst=0,palms=0; string w1="",w2=""; foreach(var z in ps){ bool any=(z.right.at??"")+(z.left.at??"")!="",pair=z.name=="お願い"||z.name=="両手でハート"||z.name=="頭の上で丸"; if(!any&&!pair) continue; Play(p,q,"="+z.name); for(int i=0;i<150;i++) World.Step(DT);
+      if(any) for(int s=0;s<2;s++){ double e=q.ReachError(s); if(e>worst){ worst=e; w1=z.name; } }
+      if(pair){ double best=9; var a=q.Limb(0); var b=q.Limb(1); for(int i=0;i<a.skin.Length;i+=3) if(a.along(i)>2.05) for(int j=0;j<b.skin.Length;j+=3) if(b.along(j)>2.05) best=Math.Min(best,(a.skin[i]-b.skin[j]).Length/(a.lu+a.ll)); if(best>palms){ palms=best; w2=z.name; } } }
+    Ok("手を当てる所からのずれ(腕の長さが1)",worst<.03,worst.ToString("F3")+" "+w1); Ok("両手を合わせた時のすき間",palms<.04,palms.ToString("F3")+" "+w2);
     // 切ると元へ戻り、入れ直しても動くか
     Play(p,q,""); q.testPose=""; q.use3D=false; for(int i=0;i<4;i++) World.Step(DT); bool off=!q.Running&&p.Running&&g.GetComponentsInChildren<Transform>(true).All(t=>!t.name.StartsWith("立体の腕")); q.use3D=true; for(int i=0;i<6;i++) World.Step(DT); Ok("切る・入れ直す",off&&q.Running&&p.Running,p.Status+q.Status);
     return bad==0?0:1; }

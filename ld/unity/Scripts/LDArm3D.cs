@@ -31,6 +31,8 @@ public sealed class LDArm3D : MonoBehaviour
     [LDLabel("先へ行くほど遅れる強さ(1 が標準)", 0f, 2f)] public float follow = 1f;
     [Tooltip("手を上げ下げする時に、前腕が真横へ振り出さず、体の前を通る強さ。0 で一番近い道を通ります。")]
     [LDLabel("上げ下げで体の前を通る強さ", 0f, 1f)] public float forward = 1f;
+    [Tooltip("腕を上げた時に、肩(鎖骨)も一緒に上がる角度。人は腕を真上へ上げると、肩も上がります。0 で肩は動きません。")]
+    [LDLabel("腕を上げた時に肩も上がる角度(度)", 0f, 35f)] public float shoulderLift = 12f;
     [LDLabel("立っている時の腕の揺れ(1 が標準)", 0f, 3f)] public float idle = 1f;
     [LDLabel("振る大きさ(1 が標準)", 0f, 2f)] public float swingSize = 1f;
 
@@ -80,10 +82,13 @@ public sealed class LDArm3D : MonoBehaviour
     /// <summary>腕(0: 画面の左、1: 画面の右。確かめ用)。</summary>
     public LDArm3DLimb Limb(int i) { return on && sides[i] != null ? sides[i].limb : null; }
 
+    /// <summary>手を当てる姿勢で、手首が求めた場所からどれだけずれているか(腕の長さが1。当てる姿勢でない時は 0。確かめ用)。</summary>
+    public double ReachError(int i) { var s = sides[i]; var q = on ? SideOf(s) : null; return q == null || string.IsNullOrEmpty(q.at) ? 0 : (s.limb.Joint(LDArm3DLimb.Hand) + s.limb.shift - s.limb.wanted).Length / (s.limb.lu + s.limb.ll); }
+
     sealed class Side3
     {
-        public LDArm3DLimb limb; public LDArm3DSpring spring; public LDM3[] goal = new LDM3[LDArm3DLimb.Bones], flat = new LDM3[LDArm3DLimb.Bones]; public LDArmIK ik; public Transform root, node; public int order; public float sx, unit; public Vector3 s0; public double wristRest; public Texture2D tex;
-        public Mesh skin, cloth; public Vector3[] sv, sn, cv, cn; public Vector2[] s2, c2; public Material skinM, clothM, skinL, clothL; public MeshRenderer skinR, clothR, skinLR, clothLR; public bool high, front; public double settle; public readonly List<Renderer> hidden = new List<Renderer>();
+        public LDArm3DLimb limb; public LDArm3DSpring spring; public LDM3[] goal = new LDM3[LDArm3DLimb.Bones], flat = new LDM3[LDArm3DLimb.Bones]; public LDArmIK ik; public Transform root, node; public int order; public float sx, unit, tilt; public Vector3 s0; public double wristRest; public Texture2D tex;
+        public Mesh skin, cloth; public Vector3[] sv, sn, cv, cn; public Vector2[] s2, c2, cu; public float[] uvs; public Material skinM, clothM, skinL, clothL; public MeshRenderer skinR, clothR, skinLR, clothLR; public bool high, front; public double settle; public readonly List<Renderer> hidden = new List<Renderer>();
     }
     readonly Side3[] sides = new Side3[2]; bool on, failed, madeArms; LDArm3DFile file; LDArm3DMesh mesh; LDArm3DPoses poses; LDRigPlayer player; LDPosePlayer posePlayer; float builtT, builtH;
     LDArm3DPose pose; bool swap; double poseTime; double clock; int frontOrder; double chin; Vector4 canvas; LDArmOverlap overlap; bool overlapOn;
@@ -120,7 +125,7 @@ public sealed class LDArm3D : MonoBehaviour
 
     void End()
     {
-        if (!on) return; on = false; Plain(); if (player != null) player.Restart(); Clean();
+        if (!on) return; on = false; Plain(); if (player != null) { player.ArmLift[0] = player.ArmLift[1] = 0f; player.Restart(); } Clean();
         foreach (var s in sides) if (s != null) foreach (var r in s.hidden) if (r != null) r.forceRenderingOff = false;
         sides[0] = sides[1] = null; if (overlap != null) overlap.enabled = overlapOn; Undo();
     }
@@ -219,8 +224,16 @@ public sealed class LDArm3D : MonoBehaviour
         for (int i = 0; i < 2; i++)
         {
             var s = sides[i]; if (s.ik == null || s.node == null) { on = false; failed = true; return; }
-            Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.Pose(s.spring.Now); Draw(s); Orders(s); Hide(s); if (looks) Look(s);
+            Clavicle(s); Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.Pose(s.spring.Now); Draw(s); Orders(s); Hide(s); if (looks) Look(s);
         }
+    }
+
+    // 肩: 腕を上げた分だけ鎖骨も上げる。腕の入れ物は鎖骨と一緒に回るので、その分を戻して、腕の向きは胸から見た向きのままにする
+    void Clavicle(Side3 s)
+    {
+        if (player == null) return; var d = (s.limb.Joint(LDArm3DLimb.Lower) - s.limb.Joint(LDArm3DLimb.Upper)).Unit; double up = Math.Acos(Math.Max(-1, Math.Min(1, -d.y))) * 180 / Math.PI, t = Math.Min(1, Math.Max(0, (up - 30) / 120)); t = t * t * (3 - 2 * t);
+        bool left = !s.limb.right; player.ArmLift[left ? 0 : 1] = (float)(shoulderLift * t * (1 - .5 * d.z * d.z)); float turn; Vector2 h; if (!player.Clavicle(left, out turn, out h)) { s.tilt = 0f; s.limb.shift = new LDV3(); s.limb.lift = 0; return; }
+        s.tilt = turn * s.sx; s.node.localRotation = Quaternion.Euler(0f, 0f, s.tilt); double a = s.limb.lift = -turn * Math.PI / 180, x = s.limb.S.x - h.x * file.scale, y = s.limb.S.y + h.y * file.scale; s.limb.shift = new LDV3(x * Math.Cos(a) - y * Math.Sin(a) - x, x * Math.Sin(a) + y * Math.Cos(a) - y, 0);
     }
 
     LDArm3DPose FindPose(string key) { if (!string.IsNullOrEmpty(key)) foreach (var p in poses.poses) if (p.Matches(key)) return p; return null; }
@@ -246,9 +259,22 @@ public sealed class LDArm3D : MonoBehaviour
         var q = SideOf(s); var m = s.limb;
         s.settle -= Time.deltaTime; if (q == null) { Flat(s); Array.Copy(s.flat, s.goal, s.goal.Length); return; }
         double w = 2 * Math.PI * pose.hz * Math.Max(0, poseTime - .3), on_ = Math.Min(1, Math.Max(0, (poseTime - .3) / .35)) * swingSize, k = Math.PI / 180;
-        m.Solve(q, ShapeOf(q.shape), file.center[0], m.sg * pose.swing * k * on_ * Math.Sin(w), pose.pump * k * on_ * Math.Sin(w), s.goal);
+        m.Solve(q, ShapeOf(q.shape), From(q, m), m.sg * pose.swing * k * on_ * Math.Sin(w), pose.pump * k * on_ * Math.Sin(w), s.goal);
         // じっとしている姿勢も、ほんの少し揺らす
         double e = idle * .6 * k; s.goal[0] = LDM3.Axis(new LDV3(0, 0, 1), e * Math.Sin(clock * 1.5 + (m.right ? 0 : .7))) * s.goal[0]; s.goal[1] = s.goal[1] * LDM3.Exp(new LDV3(0, e * .8 * Math.Sin(clock * 1.9 + 1), e * Math.Sin(clock * 1.3)));
+    }
+
+    // 手を当てる所。反対の腕に当てる時は、その腕がこれから行く所へ向かう(途中の腕を追いかけて、手が顔の前を横切らないように)(キャラの腕の長さや肩の幅が違っても、手が宙に浮かない)
+    LDV3 From(LDArm3DSide q, LDArm3DLimb m)
+    {
+        var side = sides[m == sides[0].limb ? 1 : 0]; var o = side.limb; var g = side.goal; Func<int, LDV3> j = b => o.JointOf(g, b) + o.shift;
+        switch (q.at)
+        {
+            case "elbow": return j(LDArm3DLimb.Lower); case "forearm": return (j(LDArm3DLimb.Lower) + j(LDArm3DLimb.Hand)) * .5; case "hand": return j(LDArm3DLimb.Hand) + g[0] * (g[1] * g[2]) * new LDV3(o.sg * o.palm * .6, 0, 0);
+            case "chin": case "mouth":
+                if (file.mouth == null || file.mouth.Length != 2) break; float y = file.mouth[1] - (q.at == "chin" ? .47f * file.face : 0f); var p = player != null ? player.HeadPointFromChest(file.mouth[0] / file.scale, -y / file.scale) : new Vector2(file.mouth[0] / file.scale, -y / file.scale); return new LDV3(p.x * file.scale, -p.y * file.scale, 0);
+        }
+        return new LDV3(file.center[0], m.S.y, 0);
     }
 
     void Rest(Side3 s) { Array.Copy(s.limb.restPose, s.flat, s.flat.Length); s.limb.Fingers(ShapeOf("rest"), s.flat); }
@@ -256,7 +282,7 @@ public sealed class LDArm3D : MonoBehaviour
     // 平面の腕の骨の向きを、立体の腕へ写す。立ち姿に近い時は、絵の腕と同じ形へ寄せる
     void Flat(Side3 s)
     {
-        var m = s.limb; var inv = s.root.worldToLocalMatrix; Vector2 S = inv.MultiplyPoint3x4(s.ik.shoulder.position), E = inv.MultiplyPoint3x4(s.ik.elbow.position), W = inv.MultiplyPoint3x4(s.ik.wrist.position);
+        var m = s.limb; var inv = s.root.worldToLocalMatrix; Vector2 S = inv.MultiplyPoint3x4(s.ik.shoulder.position), E = inv.MultiplyPoint3x4(s.ik.elbow.position), W = inv.MultiplyPoint3x4(s.ik.wrist.position); var un = Quaternion.Euler(0f, 0f, -s.tilt); E = S + (Vector2)(un * (E - S)); W = S + (Vector2)(un * (W - S));
         double lu = m.lu * s.unit, ll = m.ll * s.unit, ux = s.sx * (E.x - S.x) / lu, uy = (E.y - S.y) / lu, lx = s.sx * (W.x - E.x) / ll, ly = (W.y - E.y) / ll; float z = Mathf.DeltaAngle((float)s.wristRest, s.ik.wrist.localRotation.eulerAngles.z); double turn = Mathf.Clamp(z, -60f, 60f) * Mathf.Deg2Rad * s.sx * m.sg;
         // 立ち姿との角度の差
         var d1 = (m.E - m.S).Unit; var d2 = (m.W - m.E).Unit; double a = Math.Max(Ang(d1, ux, uy), Ang(d2, lx, ly)), g = Math.Min(1, a / 22); g = g * g * (3 - 2 * g); Rest(s);
@@ -277,6 +303,7 @@ public sealed class LDArm3D : MonoBehaviour
         var m = s.limb; float u = s.unit; double D = perspective <= 0f ? 1e9 : file.distance / perspective, cx = file.center[0], cy = file.center[1], ox = m.S.x, oy = m.S.y;
         Action<LDV3[], LDV3[], Vector3[], Vector3[], Vector2[]> to = (v, n, o, on_, o2) => { for (int i = 0; i < v.Length; i++) { var p = v[i]; double k = D / Math.Max(D * .2, D - p.z), x = cx + (p.x - cx) * k, y = cy + (p.y - cy) * k; o[i] = new Vector3((float)((x - ox) * u), (float)((y - oy) * u), (float)p.z); on_[i] = new Vector3((float)n[i].x, (float)n[i].y, (float)n[i].z); o2[i] = new Vector2((float)x, (float)y); } };
         to(m.skin, m.skinN, s.sv, s.sn, s.s2); to(m.cloth, m.clothN, s.cv, s.cn, s.c2);
+        if (s.cu == null || s.cu.Length != s.cv.Length) { s.cu = new Vector2[s.cv.Length]; s.uvs = new float[2 * s.cv.Length]; } m.SleeveUv(s.uvs); for (int i = 0; i < s.cu.Length; i++) s.cu[i] = new Vector2(s.uvs[2 * i], s.uvs[2 * i + 1]); s.cloth.uv = s.cu;
         s.skin.vertices = s.sv; s.skin.normals = s.sn; s.skin.uv2 = s.s2; s.cloth.vertices = s.cv; s.cloth.normals = s.cn; s.cloth.uv2 = s.c2; s.skin.RecalculateBounds(); s.cloth.RecalculateBounds(); Flatten(s.skin); Flatten(s.cloth);
         var t = m.Tip; s.clothM.SetVector("_Tip", new Vector4((float)t.x, (float)t.y, 0f, 0f)); s.clothL.SetVector("_Tip", new Vector4((float)t.x, (float)t.y, 0f, 0f));
     }

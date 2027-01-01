@@ -3,6 +3,8 @@
 腕の書き方(右腕で書く。x は自分の外側、y は上、z は手前。左腕は左右を逆にして同じ書き方):
   u・l       上腕・前腕の向き
   reach・pole  u・l の代わりに、手首の行き先(体の真ん中の肩の高さから。腕の長さが 1)と、ひじを向ける方
+  at         手を当てる所(chin・mouth=顔、elbow・forearm・hand=反対の腕)。reach はそこからのずれになる
+  grip       手のどこを当てるか(0=手首、1=指の付け根。手のひらの側)
   f・p       指先の向き・手のひらの向き(手首の曲がりと腕のひねりは、ここから自動で決まる)
   shape      指の形(下の SHAPES)
 指の形は、右手の関節ごとの回転(度)。親指3つ・人さし指・中指・薬指・小指(付け根・中・先)の順。
@@ -24,6 +26,7 @@ SHAPES = {
     'open': [(0, -10, 0), (0, 0, 0), (0, 0, 0), (0, 12, 0), (0, 0, 3), (0, 0, 2), (0, 0, 0), (0, 0, 3), (0, 0, 2), (0, -10, 2), (0, 0, 3), (0, 0, 2), (-1, -20, 4), (0, 0, 4), (0, 0, 2)],
     'straight': [(0, -20, -12), (0, -14, -4), (0, -6, 0)] + soft(),
     'flat': [(0, -20, -12), (0, -14, -4), (0, -6, 0)] + soft(.3),
+    'cup': [(0, 12, 18), (0, 8, 10), (0, 0, 10)] + flat(22, 24, 14) + flat(24, 26, 14) + flat(26, 28, 15) + flat(28, 28, 15),
     'round': [(0, 10, 0), (0, 0, 0), (0, 0, 0)] + soft(),
     'fist': [(9, -49, 7), (7, -44, 7), (9, -44, 6)] + CLOSED * 4,
     'peace': [(19, -53, 11), (6, -39, 6), (8, -39, 5), (0, 10, 0), (0, 0, 0), (0, 0, 0), (0, -8, 0), (0, 0, 0), (0, 0, 0)] + CLOSED * 2,
@@ -44,20 +47,20 @@ POSES = [
     dict(name='point', keys=['指さす'], right=dict(UP, f=(.05, 1, .1), p=(-.8, 0, .6), shape='point')),
     dict(name='ok', keys=['オーケー'], right=dict(u=(.45, -.85, .35), l=(.1, .93, .4), f=(.05, 1, .1), p=(-.1, 0, 1), shape='ok')),
     dict(name='cheer', keys=['喜ぶ'], both=True, right=dict(u=(.55, -.75, .4), l=(.15, .95, .3), f=(0, 1, .15), p=(-.7, 0, .7), shape='fist'), pump=16, hz=1.6),
-    dict(name='think', keys=['悩む'], right=dict(reach=(.15, 0, .3), pole=(.8, -1.4, .2), f=(-.3, .95, 0), p=(-.3, -.1, -.9), shape='fist')),
+    dict(name='think', keys=['悩む'], right=dict(at='chin', grip=.9, reach=(.02, -.03, .17), pole=(.5, -1.4, .2), f=(-.35, .93, .1), p=(-.3, -.1, -.9), shape='fist'), left=dict(at='elbow', grip=.9, reach=(0, -.028, .0), pole=(1, -1, -.2), f=(-.97, .1, .2), p=(0, .93, .35), shape='cup')),
     dict(name='前ならえ', keys=['front'], both=True, right=dict(u=(-.05, -.1, 1), l=(-.1, -.05, 1), f=(-.06, -.02, 1), p=(-1, 0, -.06), shape='straight')),
     dict(name='頭の上で丸', keys=['maru'], both=True, right=dict(reach=(.30, .93, .1), pole=(1, 0, 0), f=(-.9, .3, .05), p=(-.3, -.9, .1), shape='round')),
     dict(name='ばんざい', keys=['banzai'], both=True, right=dict(u=(.65, .6, .15), l=(.35, .9, .15), f=(.3, 1, 0), p=(-.1, 0, 1), shape='open'), swing=6, hz=1.2),
     dict(name='両手でハート', keys=['hearts'], both=True, right=dict(reach=(.17, -.16, .45), pole=(1, -.6, .3), f=(-.5, .75, -.3), p=(-.75, -.3, .5), shape='hearts')),
     dict(name='お願い', keys=['please'], both=True, right=dict(reach=(.06, -.22, .35), pole=(1, -.8, 0), f=(-.1, .95, .25), p=(-1, 0, 0), shape='flat')),
     dict(name='腰に手', keys=['hips'], both=True, right=dict(reach=(.37, -.6, .02), pole=(1, 0, -.4), f=(-.42, -.3, .8), p=(-.75, -.35, -.45), shape='round')),
-    dict(name='腕組み', keys=['cross'], right=dict(reach=(-.02, -.45, .36), pole=(1, -1, -.2), f=(-1, .15, -.05), p=(0, -.3, -1), shape='straight'), left=dict(reach=(.04, -.5, .17), pole=(1, -1, -.2), f=(-1, .22, .1), p=(0, -.3, -1), shape='straight')),
+    dict(name='腕組み', keys=['cross'], right=dict(at='elbow', grip=.9, reach=(.145, .05, .24), pole=(1, -1, -.2), f=(-1, .22, -.12), p=(.1, -.25, -1), shape='straight'), left=dict(reach=(.08, -.505, .09), pole=(1, -1, -.2), f=(-1, .05, -.2), p=(0, -.3, -1), shape='straight')),
     dict(name='照れる', keys=['shame'], right=dict(reach=(.05, -.72, .27), pole=(1, -.3, -.2), f=(-.62, -.78, .1), p=(-.3, 0, -1), shape='straight'), left=dict(reach=(.09, -.73, .2), pole=(1, -.3, -.2), f=(-.66, -.74, .1), p=(-.3, 0, -1), shape='straight')),
 ]
 
 
 def side(d):
-    return {k: (v if isinstance(v, str) else [round(float(x), 4) for x in v]) for k, v in (d or {}).items()}
+    return {k: (v if isinstance(v, str) else v if isinstance(v, (int, float)) else [round(float(x), 4) for x in v]) for k, v in (d or {}).items()}
 
 
 def write(path):

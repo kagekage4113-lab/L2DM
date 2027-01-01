@@ -795,8 +795,15 @@ public sealed class LDRigPlayer : MonoBehaviour
     void ReadPose()
     {
         foreach (var p in solver.Pose()) if (boneOf.TryGetValue(p.name, out int i)) { rot[i] = (float)(p.turn * LDRigSolverMath.DEG); scale[i] = (float)p.scale; }
+        for (int i = 0; i < 2; i++) { int b = B(Side(i) + "Shoulder", -1), u = B(Side(i) + "UpperArm", -1); if (b < 0 || u < 0 || ArmLift[i] <= 0f) continue; float w = sk.bones[b].headX - sk.bones[u].headX > 0f ? 1f : -1f; rot[b] = w * Mathf.Max(w * rot[b], ArmLift[i] * Mathf.Deg2Rad); }
         core.HipsOffset(out hipX, out hipY);
     }
+    /// <summary>腕を上げた分だけ肩も上げる角度(度。0 = Left、1 = Right)。立体の腕(LDArm3D)が入れる。</summary>
+    [NonSerialized] public readonly float[] ArmLift = new float[2];
+    /// <summary>鎖骨の今の回転(度、画面の時計回りが正)と、鎖骨の付け根(元絵の画素)。骨が無ければ false。</summary>
+    public bool Clavicle(bool left, out float turn, out Vector2 root) { int b = on ? B((left ? "Left" : "Right") + "Shoulder", -1) : -1; turn = b < 0 ? 0f : rot[b] * Mathf.Rad2Deg; root = b < 0 ? Vector2.zero : new Vector2(sk.bones[b].headX, sk.bones[b].headY); return b >= 0; }
+    /// <summary>頭に付いた点(元絵の画素)が、今、胸から見てどこにあるか(元絵の画素)。</summary>
+    public Vector2 HeadPointFromChest(float x, float y) { int h = on ? B("Head", -1) : -1, c = B("UpperChest", B("Chest", -1)); if (h < 0 || c < 0) return new Vector2(x, y); LDRigPlane q = D[c].Inverse * D[h]; q.Map(x, y, out double a, out double b); return new Vector2((float)a, (float)b); }
 
     // 解きの答え → 骨ごとの動き(元絵の画素の平面)→ 骨の入れ物
     void MoveBones()

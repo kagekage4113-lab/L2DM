@@ -85,9 +85,64 @@ def sleeve(a, n=20, step=6.):
     return dict(n=n, q=[r[0] for r in rows], ring=np.array(P).ravel(), uv=np.array(T).ravel(), tri=I, end=float(end), half=float(np.median([(r[2] - r[1]) / 2 for r in rows])), skin=base, shade=shade, inside=inside)
 
 
-def body_depth(alpha, k=.5):
+def classes(px):
+    """絵の色を、明るい所と影の2つの真ん中の色にまとめる"""
+    v = px @ [.299, .587, .114]; px = px[v > .6 * np.percentile(v, 90)] if (v > .6 * np.percentile(v, 90)).mean() > .5 else px; v = px @ [.299, .587, .114]      # 線の暗い画素を除く
+    a, b = np.percentile(v, 15), np.percentile(v, 85)
+    for _ in range(12):
+        z = abs(v - a) < abs(v - b)
+        if z.all() or not z.any(): return np.median(px, 0)[None]
+        a, b = v[z].mean(), v[~z].mean()
+    return np.array([np.median(px[z], 0), np.median(px[~z], 0)])
+
+
+def armhole(rest, arm, a, half, out):
+    """袖ぐり(袖が服に付く輪)を、体と腕の絵から測る。rest・arm: 絵の全体の大きさの RGBA(0〜1)、out: 外が左なら -1、右なら 1。
+    戻り値: 肩の先 T、わきの下 B(y 上向き)、袖と服が同じ布か、体に残っている袖の切れ端(腕の側へ移す)"""
+    H, W = rest.shape[:2]; S = a['S']; sx, sy = S[0], -S[1]; A = (rest[..., 3] > .5) | (arm[..., 3] > .5); R = rest[..., 3] > .5
+    col = lambda M, x: np.nonzero(M[:, int(np.clip(x, 0, W - 1))])[0]
+    tops = [c[c > sy - 3 * half].min() for c in (col(A, sx + d) for d in np.linspace(-.15, .15, 7) * half) if (c > sy - 3 * half).any()]; ty = float(np.median(tops)) if tops else sy - half
+    # わきの下: 袖の太さの分だけ下の、胴の横の線
+    side = []
+    for y in np.arange(sy + 1.9 * half, sy + 2.9 * half, 2):
+        x = np.nonzero(R[int(np.clip(y, 0, H - 1))])[0]
+        if len(x): side.append(x.min() if out < 0 else x.max())
+    bx = float(np.median(side)) if side else sx; by = sy + 1.35 * half; bx = float(np.clip(bx, sx - .5 * half, sx + .9 * half) if out < 0 else np.clip(bx, sx - .9 * half, sx + .5 * half))
+    e = [x.min() if out < 0 else x.max() for x in (np.nonzero(R[int(y)])[0] for y in np.arange(by - .1 * half, by + .1 * half + 1)) if len(x)]
+    if e and (np.median(e) - bx) * out < 0: bx = float(np.median(e))      # わきの下のくびれ
+    T, B = np.array([sx, -ty]), np.array([bx, -by])
+    yy, xx = np.mgrid[0:H, 0:W]; line = sx + (bx - sx) * np.clip((yy - ty) / max(by - ty, 1), 0, 1); o = (xx - line) * out      # 外へがプラス
+    u = unit(a['E'] - a['S']); t = (xx - sx) * u[0] - (yy - sy) * u[1]
+    sl = classes(arm[(arm[..., 3] > .95) & (t > .2 * half) & (t < 3 * half)][:, :3]); near = lambda p, k: np.min([np.linalg.norm(p - c, axis=-1) for c in k], 0)
+    m = (rest[..., 3] > .95) & (o < -.1 * half) & (o > -.5 * half) & (yy > sy - .3 * half) & (yy < by); inner = classes(rest[m][:, :3]) if m.sum() > 50 else np.ones((1, 3)) * 9
+    same = bool(min(np.linalg.norm(p - c) for p in inner for c in sl) < .12)
+    # 体の絵に残っている袖の切れ端
+    z = (rest[..., 3] > 0) & (o > 0) & (yy < by) & (abs(xx - sx) < 3 * half) & (yy > ty - half)
+    e = [x.min() if out < 0 else x.max() for x in (np.nonzero(R[int(y)])[0] for y in np.arange(by + .65 * half, by + .9 * half, 2)) if len(x)]; x2 = float(np.median(e)) if e else bx      # わきの下のすぐ下の、胴の横の線
+    low = ((xx - (bx + (x2 - bx) * np.clip((yy - by) / (.7 * half), 0, 1))) * out > .05 * half) & (yy >= by) & (yy < by + .65 * half) & (rest[..., 3] > 0) & (abs(xx - sx) < 3 * half); z |= low
+    if z.any() and not same:
+        # 違う布なら、袖と同じ色の所(とその線)だけを移す。フリルなど、服の側の飾りは残す
+        lum = rest[..., :3] @ [.299, .587, .114]; dark = lum < .7 * (sl @ [.299, .587, .114]).min(); like = z & ~dark & (near(rest[..., :3], sl) < np.minimum(.3, near(rest[..., :3], inner))); other = z & ~dark & ~like
+        like = cv2.morphologyEx(like.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+        if like.any():
+            d1 = cv2.distanceTransform((~like).astype(np.uint8), cv2.DIST_L2, 5); d2 = cv2.distanceTransform((~other).astype(np.uint8), cv2.DIST_L2, 5) if other.any() else np.full(d1.shape, 1e6, np.float32)
+            z &= (like | (d1 + .1 * half < d2)) & (d1 < .3 * half)      # 飾りのふちの線は、飾りの側に残す
+        else: z[:] = False
+    if not same:
+        # 袖が服の下から出る時は、輪を服のふちの少し内側に置く
+        e = [x.min() if out < 0 else x.max() for x in (np.nonzero(R[int(y)])[0] for y in np.arange(sy - .4 * half, sy + .4 * half, 2)) if len(x)]
+        if e and (np.median(e) - sx) * out < -.02 * half:
+            x = float(np.median(e)) - out * .15 * half; c = np.nonzero(R[:, int(x)])[0]; c = c[c > sy - 3 * half]; T = np.array([x, -float(c.min()) if len(c) else -ty]); B = np.array([bx - out * .1 * half, -by])
+    return T, B, same, z
+
+
+def canvas(im, o, W, H):
+    c = Image.new('RGBA', (W, H)); c.paste(im, (int(round(o[0])), int(round(o[1])))); return c
+
+
+def body_depth(alpha, k=.5, top=.5):
     """体の絵に丸みの奥行きを付ける(ふちは 0、まん中ほど手前)"""
-    d = cv2.distanceTransform((alpha > .5).astype(np.uint8), cv2.DIST_L2, 5)
+    d = cv2.distanceTransform((alpha > top).astype(np.uint8), cv2.DIST_L2, 5)
     if not (d > 0).any(): return d
     R = np.percentile(d[d > 0], 97); d = np.minimum(d, R); return k * np.sqrt(d * (2 * R - d))
 
@@ -147,6 +202,16 @@ def build(folder, char=None):
     W, H, arms, body, box, src = read_split(folder) if split else read_cut(folder, char)
     k = max(1, round(WIDE / W)); out = folder + '/Rig/arm3d'; os.makedirs(out, exist_ok=True)
     J = dict(schema=1, name=name, width=W, height=H, scale=k, cut=not split, center=[W * k / 2, -.35 * H * k], distance=4100., bodyBox=[float(v) for v in box], arms=[])
+    body_ = canvas(body, box[:2], W, H); gone = np.zeros((H, W), bool); holes = {}
+    for s, a in sorted(arms.items()):
+        # 袖ぐりを測り、体に残った袖の切れ端は、腕の絵の側へ移す
+        q = dict(S=a['S'].copy(), E=a['E'].copy(), W=a['W'].copy(), o=a['o'], pic=np.asarray(a['img']))
+        if a['flip']: mirror(q, W / 2)
+        im = canvas(Image.fromarray(q['pic']), q['o'], W, H); g = sleeve(dict(q, pic=q['pic'].astype(np.float32) / 255), step=max(2., 6 / k))
+        T, B, same, z = armhole(np.asarray(body_, np.float32) / 255, np.asarray(im, np.float32) / 255, q, g['half'], -1 if s == 'L' else 1); holes[s] = (T * k, B * k, same)
+        if split: continue
+        if z.any(): m = np.asarray(im).copy(); m[z] = np.asarray(body_)[z]; gone |= z; a.update(q, img=Image.fromarray(m), o=(0, 0), flip=False)
+        print(f'  {s}: 袖ぐり {np.round(T)}〜{np.round(B)}・同じ布 {same}・移した切れ端 {int(z.sum())}px')
     for s, a in sorted(arms.items()):
         im = a['img']; im = im.resize((im.width * k, im.height * k), Image.LANCZOS) if k > 1 else im
         b = dict(S=a['S'] * k, E=a['E'] * k, W=a['W'] * k, o=(a['o'][0] * k, a['o'][1] * k), pic=np.asarray(im, np.float32) / 255)
@@ -157,13 +222,18 @@ def build(folder, char=None):
         ys, xs = np.nonzero(solid); lut = np.zeros((lab.max() + 1, 3), np.float32); lut[lab[ys, xs]] = p[ys, xs, :3]
         Image.fromarray((np.dstack([lut[lab], np.ones_like(p[..., 3])]) * 255).round().astype('uint8')).convert('RGB').save(f'{out}/{f}')
         r4 = lambda v: [round(float(x), 4) for x in np.ravel(v)]
-        J['arms'].append(dict(id=s, side='right' if s == 'L' else 'left', shoulder=r4(b['S']), elbow=r4(b['E']), wrist=r4(b['W']), texture=f, skin=r4(t['skin']), shade=r4(t['shade']), inside=r4(t['inside']), ringSize=t['n'], ringAt=r4(t['q']), ring=r4(t['ring']), ringUv=r4(t['uv']), tri=t['tri'], sleeveEnd=round(t['end'], 3), sleeveHalf=round(t['half'], 3)))
-    # 体の丸み: 元絵の半分の大きさの白黒。255 が depthMax
-    m = Image.new('L', (W, H)); m.paste(body.getchannel('A'), tuple(int(round(v)) for v in box[:2])); z = body_depth(np.asarray(m.resize((W * k, H * k)), np.float32) / 255)
-    J['depthMax'] = round(float(z.max()), 3); q = cv2.resize(z / max(z.max(), 1e-6), (512, round(512 * H / W)), interpolation=cv2.INTER_AREA); Image.fromarray((q * 255).round().astype('uint8')).save(out + '/depth.png')
+        J['arms'].append(dict(id=s, side='right' if s == 'L' else 'left', shoulder=r4(b['S']), elbow=r4(b['E']), wrist=r4(b['W']), texture=f, skin=r4(t['skin']), shade=r4(t['shade']), inside=r4(t['inside']), ringSize=t['n'], ringAt=r4(t['q']), ring=r4(t['ring']), ringUv=r4(t['uv']), tri=t['tri'], sleeveEnd=round(t['end'], 3), sleeveHalf=round(t['half'], 3), holeTop=r4(holes[s][0]), holeBottom=r4(holes[s][1]), sameCloth=holes[s][2]))
+    # 手を顔へ当てる姿勢の目印: 口の真ん中と、目から口までの長さ
+    rj = json.load(open((src or folder + '/Rig') + '/rig.json', encoding='utf-8')); at = {p['id']: p['variants'][0]['box'] for p in rj['parts'] if p.get('variants')}; mid = lambda b: np.array([b[0] + b[2] / 2, -(b[1] + b[3] / 2)]) * k
+    if 'mouth' in at and 'eye_white_L' in at: m = mid(at['mouth']); J['mouth'] = [round(float(v), 2) for v in m]; J['face'] = round(float(mid(at['eye_white_L'])[1] - m[1]), 2)
+    # 体の丸み: 白黒(横 1024)。255 が depthMax
+    m = Image.fromarray(np.where(gone, 0, np.asarray(body_)[..., 3]).astype(np.uint8)); z = body_depth(np.asarray(m.resize((W * k, H * k), Image.BILINEAR), np.float32) / 255, top=.8)
+    J['depthMax'] = round(float(z.max()), 3); q = cv2.resize(z / max(z.max(), 1e-6), (1024, round(1024 * H / W)), interpolation=cv2.INTER_AREA); Image.fromarray((q * 255).round().astype('uint8')).save(out + '/depth.png')
     if src:
         for f in ('body_rest.png', 'body_rest_legs.png', 'rig.json'):
-            if os.path.exists(f'{src}/{f}'): shutil.copy(f'{src}/{f}', f'{out}/{f}')
+            if not os.path.exists(f'{src}/{f}'): continue
+            if f.endswith('.json') or not gone.any(): shutil.copy(f'{src}/{f}', f'{out}/{f}'); continue
+            p = np.asarray(load_png(f'{src}/{f}')).copy(); x, y = (int(round(v)) for v in box[:2]); p[gone[y:y + p.shape[0], x:x + p.shape[1]], 3] = 0; n_, lab, st, _ = cv2.connectedComponentsWithStats((p[..., 3] > 40).astype(np.uint8), connectivity=4); near_ = cv2.dilate(gone.astype(np.uint8), np.ones((9, 9), np.uint8))[y:y + p.shape[0], x:x + p.shape[1]] > 0; small = st[:, 4] < 150; p[(small[lab] | (lab == 0)) & near_, 3] = 0; Image.fromarray(p).save(f'{out}/{f}')
     json.dump(J, open(out + '/arm3d.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); metas(folder)
     print(f"{name}: 袖の終わり {[round(a['sleeveEnd']) for a in J['arms']]}、上腕 {[round(float(np.linalg.norm(np.subtract(a['elbow'], a['shoulder'])))) for a in J['arms']]}、肌 {J['arms'][0]['skin']}・影 {J['arms'][0]['shade']} → {out}")
 
