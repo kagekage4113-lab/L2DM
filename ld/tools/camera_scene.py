@@ -4,7 +4,7 @@
 元のシーン(scene.unity。全身リグ付きの scene_rig.unity があればそちら)を写し、アバターに次を付ける。元のシーンは変えない。
   - 全身リグ(chars/<キャラ>/rig/rig.json がある時)と、分けた脚の絵
   - 顔の向き(Layout/ld_faceturn.json がある時。python -m rig.onepic で、絵1枚から作れる)
-  - LDCameraLink・LDActor・LDFaceDrive・LDLively(生きて見える動き)・LDEyes(目の動き)・LDMouth(口の形)・LDStream(配信用の背景)
+  - LDCameraLink・LDActor・LDFaceDrive・LDLively(生きて見える動き)・LDEyes(目の動き)・LDReact(光と気持ちの目の反応)・LDMouth(口の形)・LDStream(配信用の背景)
   - 口の差分(LDFace の「口の差分」が空の時)
 どのキャラも同じ決まり。無い物は付けないで、できる所だけにする。"""
 import hashlib, json, os, re, shutil, sys
@@ -75,7 +75,7 @@ def build(c):
         m = next((b for b in blocks if b.startswith('--- !u!1 ') and re.search(r'(?m)^  m_Name: mouth$', b)), None); ids = re.findall(r'component: \{fileID: (-?\d+)\}', m or ''); r = next((x for x in ids if any(b.startswith(f'--- !u!212 &{x}\n') for b in blocks)), None)
         if r:
             pic = lambda k: f'{d}/Parts/mouth_{k}.png'; blocks[i] = blocks[i].rstrip('\n') + f'\n  mouthRenderer: {{fileID: {r}}}\n  mouthSprites:\n' + ''.join(f'  - {T(pic(k), 21300000) if k and os.path.exists(pic(k)) else "{fileID: 0}"}\n' for k in MOUTH); say.append('口の差分')
-    dr = add('LDFaceDrive', '  use: 1\n'); ac = add('LDActor', f'  drive: {{fileID: {dr}}}\n'); add('LDCameraLink', f'  drive: {{fileID: {dr}}}\n  actor: {{fileID: {ac}}}\n'); add('LDLively', '  use: 1\n'); add('LDEyes', '  use: 1\n'); add('LDMouth', '  use: 1\n'); add('LDStream', '  back: 0\n')
+    dr = add('LDFaceDrive', '  use: 1\n'); ac = add('LDActor', f'  drive: {{fileID: {dr}}}\n'); add('LDCameraLink', f'  drive: {{fileID: {dr}}}\n  actor: {{fileID: {ac}}}\n'); add('LDLively', '  use: 1\n'); add('LDEyes', '  use: 1\n'); add('LDReact', '  use: 1\n'); add('LDMouth', '  use: 1\n'); add('LDStream', '  back: 0\n')
     parts = list(re.finditer(r'(?m)^  - component: \{fileID: -?\d+\}\n', blocks[go])); e = parts[-1].end(); blocks[go] = blocks[go][:e] + ''.join(f'  - component: {{fileID: {i}}}\n' for i in added) + blocks[go][e:]
     # SceneRoots(!u!1660057539)は最後に置く決まり
     last = [b for b in blocks if b.startswith('--- !u!1660057539')]; blocks[:] = [b for b in blocks if b not in last] + last

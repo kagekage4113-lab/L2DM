@@ -23,6 +23,14 @@ Shader "LD/FaceLayer"
         _Art ("Split on, pupil scale, pupil outer, mix", Vector) = (0,1,2,0)
         _Pupil ("Pupil center px (x,y), radius px (x,y)", Vector) = (0,0,1,1)
         _Light ("Light shift px (x,y), on", Vector) = (0,0,0,0)
+        // 黒目に映る物と、下まぶたのふちの涙(LDReact。_ReflectOn と _Tear.x が 0 なら、何も足さない)
+        _ReflectTex ("What the eye sees", 2D) = "black" {}
+        _Reflect ("Reflection center px (x,y), radius px (x,y)", Vector) = (0,0,1,1)
+        _ReflectOn ("Reflection strength", Float) = 0
+        _ReflectRaw ("1: color is not multiplied by alpha", Float) = 0
+        _Tear ("Tear px, time, line px", Vector) = (0,0,1,0)
+        _TearSpan ("Tear from, to px", Vector) = (0,1,0,0)
+        _TearColor ("Tear color", Color) = (.72,.88,1,.6)
     }
     SubShader
     {
@@ -35,7 +43,7 @@ Shader "LD/FaceLayer"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _MainTex; sampler2D _CurveTex; sampler2D _WhiteTex; sampler2D _IrisTex; sampler2D _LightTex; float4 _Art, _Pupil, _Light;
+            sampler2D _MainTex; sampler2D _CurveTex; sampler2D _WhiteTex; sampler2D _IrisTex; sampler2D _LightTex; float4 _Art, _Pupil, _Light; sampler2D _ReflectTex; float4 _Reflect, _Tear, _TearSpan, _TearColor; float _ReflectOn, _ReflectRaw;
             float _Mode, _T, _Smile, _Thin, _Follow; float4 _Size, _Offset, _Trim, _Iris, _Marks;
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
@@ -91,11 +99,32 @@ Shader "LD/FaceLayer"
                 }
                 if (suv.x < 0 || suv.x > 1 || suv.y < 0 || suv.y > 1) a = 0;
                 float4 col = tex2Dlod(_MainTex, float4(suv, 0, 0)) * i.color;
+                float glow = 0;
                 if (split)
                 {
                     float4 asIs = tex2Dlod(_MainTex, float4(suv, 0, 0)); col = tex2Dlod(_IrisTex, float4(suv, 0, 0));
                     float4 light = tex2Dlod(_LightTex, float4((sx - _Light.x) / W, 1 - (sy - _Light.y) / H, 0, 0));   // 光は、黒目とは別に置く。色には濃さを掛けてある。全体の濃さは黒目のまま(外へは出ない)
-                    col.rgb = col.rgb * (1 - light.a * _Light.z) + light.rgb * _Light.z; col = lerp(asIs, col, _Art.w) * i.color;
+                    col.rgb = col.rgb * (1 - light.a * _Light.z) + light.rgb * _Light.z; col = lerp(asIs, col, _Art.w) * i.color; glow = light.a * _Light.z;
+                }
+                // 見ている物の映り込み: 丸い鏡なので、左右が逆で、ふちほど縮む。光の下に置く
+                if (_Mode > 0.5 && _Mode < 1.5 && _ReflectOn > 0.001)
+                {
+                    float2 q = (float2(sx, sy) - _Reflect.xy) / _Reflect.zw; float r2 = dot(q, q);
+                    if (r2 < 1) { float2 p = q * (.72 + .28 * r2); float4 seen = tex2Dlod(_ReflectTex, float4(.5 - .5 * p.x, .5 - .5 * p.y, 0, 0)); seen.rgb *= lerp(1, seen.a, _ReflectRaw); float k = _ReflectOn * (1 - smoothstep(.72, 1, r2)) * (1 - glow); col.rgb = col.rgb * (1 - seen.a * k) + seen.rgb * k; }
+                }
+                // 涙: 下まぶたの線 lo の上に、表面の光る帯を置く(白目と黒目の両方に同じ物を描くので、つながって見える)
+                if (_Mode < 1.5 && _Tear.x > 0.01)
+                {
+                    float wide = max(1, _TearSpan.y - _TearSpan.x), t = (px - _TearSpan.x) / wide;
+                    if (t > 0 && t < 1)
+                    {
+                        float thick = _Tear.x * sqrt(sqrt(4 * t * (1 - t))) * (1 + .09 * sin(t * 7 + _Tear.y * 1.3) + .05 * sin(t * 15 - _Tear.y * 2.1)), d = lo - py;
+                        col.rgb = lerp(col.rgb, _TearColor.rgb, saturate(thick - d + .5) * _TearColor.a * (.5 + .5 * saturate(d / max(thick, .01))));
+                        float shine = saturate(1.2 - abs(d - thick + .5 * _Tear.z) / _Tear.z) * .85;
+                        float2 g1 = float2((t - .3) * wide, d - thick * .5) / (max(thick, .01) * float2(.42, .24)), g2 = float2((t - .68) * wide, d - thick * .42) / (max(thick, .01) * float2(.26, .17));
+                        shine = max(shine, .9 * max(saturate((1 - dot(g1, g1)) * 2), saturate((1 - dot(g2, g2)) * 2))) * saturate(_Tear.x / (2 * _Tear.z));
+                        col.rgb = lerp(col.rgb, float3(1, 1, 1), shine);
+                    }
                 }
                 col.a *= a;
                 if (_Mode > 1.5 && _Mode < 2.5 && shut > 0 && _Trim.w > _Trim.z)

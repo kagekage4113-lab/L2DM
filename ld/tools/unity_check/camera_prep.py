@@ -35,6 +35,18 @@ rep('public static RenderTexture active; public static RenderTexture GetTemporar
 rep('enum RenderTextureReadWrite { Default }', 'enum RenderTextureReadWrite { Default, sRGB }')
 rep('public static void Blit(Texture a,RenderTexture b){}', 'public static void Blit(Texture a,RenderTexture b){ b.pix=((Texture2D)a).pix; }')
 rep('public void ReadPixels(Rect r,int x,int y){}', 'public void ReadPixels(Rect r,int x,int y){ pix=(Color32[])RenderTexture.active.pix.Clone(); }')
+# 光と気持ちの反応(LDReact)が使う物。Camera.Render は、その時に見えている物を、黒と白の背景で2回描いて、透明さを求める
+rep('public static bool GetKeyDown(KeyCode k)=>false;', 'public static bool anyKey; public static bool GetKeyDown(KeyCode k)=>false;')
+rep('public void Encapsulate(Vector3 p){}', 'public void Encapsulate(Vector3 p){} public void Encapsulate(Bounds b){ var a=min; var c=max; var d=b.min; var e=b.max; var lo=new Vector3(Math.Min(a.x,d.x),Math.Min(a.y,d.y),Math.Min(a.z,d.z)); var hi=new Vector3(Math.Max(c.x,e.x),Math.Max(c.y,e.y),Math.Max(c.z,e.z)); center=(lo+hi)*.5f; size=hi-lo; }')
+rep('public static int Min(int a,int b)=>a<b?a:b;', 'public static float Max(float a,float b,float c)=>Math.Max(a,Math.Max(b,c)); public static int Min(int a,int b)=>a<b?a:b;')
+rep('public static Vector3 Scale(Vector3 a,Vector3 b)', 'public static float Dot(Vector3 a,Vector3 b)=>a.x*b.x+a.y*b.y+a.z*b.z; public static Vector3 Scale(Vector3 a,Vector3 b)')
+rep('public static Color clear=>new Color(0,0,0,0);', 'public static Color clear=>new Color(0,0,0,0); public static Color Lerp(Color a,Color b,float t){ t=Mathf.Clamp01(t); return new Color(a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,a.a+(b.a-a.a)*t); }')
+rep('public class Transform : Component, IEnumerable { ', 'public class Transform : Component, IEnumerable { public Vector3 forward=>new Vector3(0,0,1); ')
+rep('public class RenderTexture : Texture { ', 'public class RenderTexture : Texture { public RenderTexture(){} public RenderTexture(int w,int h,int d,RenderTextureFormat f){ width=w; height=h; pix=new Color32[w*h]; } public void Release(){} ')
+rep('public Vector3 ScreenToWorldPoint(Vector3 v)', 'public RenderTexture targetTexture; public Rect rect; public float aspect; public bool allowHDR, allowMSAA; public int cullingMask=-1; public static int renders; public void CopyFrom(Camera c){ orthographicSize=c.orthographicSize; backgroundColor=c.backgroundColor; clearFlags=c.clearFlags; } public void Render(){ renders++; StageRun.Stage.Snap(targetTexture,transform.position,orthographicSize); } public Vector3 ScreenToWorldPoint(Vector3 v)')
+rep('public void StopCoroutine(Coroutine c){}', 'public void StopCoroutine(Coroutine c){} public void Invoke(string s,float t){} public void CancelInvoke(string s){}')
+rep('buf[i]=.93f;', 'buf[i]=Back;')
+rep('public static byte[] Draw(', 'public static float Back=.93f; public static void Snap(RenderTexture t,Vector3 p,float half){ float b=Back,u=Blur,unit=t.height/(2*half); int w=t.width,h=t.height; Blur=Math.Max(1,100f/unit); Back=0; var k=Draw(w,h,p.x,p.y,unit,out _); Back=1; var l=Draw(w,h,p.x,p.y,unit,out _); Back=b; Blur=u; for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int o=3*(y*w+x); int a=255-Math.Max(l[o]-k[o],Math.Max(l[o+1]-k[o+1],l[o+2]-k[o+2])); t.pix[(h-1-y)*w+x]=new Color32(k[o],k[o+1],k[o+2],(byte)Math.Max(0,a)); } } public static byte[] Draw(')
 # 名前の番号を、表で引く(目のアップを描く時に、1画素ごとに何度も呼ぶので)
 rep('static readonly List<string> ids=new List<string>(); public static int PropertyToID(string s){ int i=ids.IndexOf(s); if(i<0){ i=ids.Count; ids.Add(s); } return i; }', 'static readonly Dictionary<string,int> ids=new Dictionary<string,int>(); public static int PropertyToID(string s){ int i; if(!ids.TryGetValue(s,out i)) ids[s]=i=ids.Count; return i; }')
 # 本物の Unity は、設定が付いていない時は空にして返す
