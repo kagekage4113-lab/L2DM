@@ -1,7 +1,7 @@
 // 生きている目の動き9つ。白目と黒目が別の絵になっている LD のキャラなら、どのキャラにも同じ決まりで効く。
 //   使い方: 何もしなくてよい。再生すると、LDFace のあるアバターに自動で付く。数字を変えて残したい時・止めたい時は、アバターに自分で付けて直す(メニュー LD > 18 でも付く)。
 //     1 固視微動       … 一点を見つめている間も、黒目が約1秒ごとに小さく跳ねる
-//     2 サッケード     … 視線を移す時は、ぬるっと動かさずに跳ぶ
+//     2 サッケード     … 視線を移す時に跳ぶ。最初は切ってあり、なめらかに移る(見比べて、こちらを標準にした)
 //     3 滑動性追従運動 … 動いている物は、同じ速さで追う
 //     4 前庭動眼反射   … 頭が回った分だけ、目を逆へ回す(見ている先がずれない)
 //     5 輻輳           … 見る物が近いほど、左右の黒目を内側へ寄せる
@@ -33,15 +33,16 @@ namespace Openeko
         [LDLabel("跳ねる間(秒)", .2f, 4f)] public float microSeconds = 1f;
         [LDLabel("跳ねる大きさ(黒目の幅が 1)", 0f, .3f)] public float microSize = .1f;
 
-        [Header("2 サッケード(視線は跳んで移る)")]
-        [LDLabel("使う")] public bool saccade = true;
+        [Header("2 サッケード(切ってある間は、なめらかに移る)")]
+        [Tooltip("入れると、視線を移す時に一瞬で跳びます。切ってある間は、LDFace の「視線が追いつく遅さ」でなめらかに移ります。")]
+        [LDLabel("使う(視線を跳ばす)")] public bool saccade = false;
         [LDLabel("跳ぶのにかける時間(秒)", .02f, .3f)] public float saccadeSeconds = .06f;
         [Tooltip("見る物が変わってから、目が動き出すまでの時間です。")]
         [LDLabel("気づくまでの時間(秒)", 0f, .5f)] public float saccadeWait = .12f;
 
         [Header("3 滑動性追従運動(動く物を同じ速さで追う)")]
         [LDLabel("使う")] public bool pursuit = true;
-        [Tooltip("これより速い物は追いきれず、跳んで追いつきます。1 で、視線の端から真ん中までを1秒。")]
+        [Tooltip("これより速い物は追いきれず、少し遅れて付いていきます(2 を使う時は、跳んで追いつきます)。1 で、視線の端から真ん中までを1秒。")]
         [LDLabel("追える速さの上限", .5f, 10f)] public float pursuitMax = 4f;
 
         [Header("4 前庭動眼反射(頭が回った分だけ、目を逆へ)")]
@@ -95,7 +96,7 @@ namespace Openeko
         LDFace face; OpenekoMotion motion; LDPosePlayer poses; LDFaceTurn turn; Transform pivot;
         float iris = 28f, tall = 32f, faceHigh = 1f, radius = 1f, roll0; Vector2 rest; bool ready;
         // 視線は「マウスなどを見る向き」の単位(1 = 視線の端)で持つ
-        Vector2 eye, eyeVel, from, to, lastAim, speed; float jumpAt = -1f, waited, moving, still; bool started;
+        Vector2 eye, soft, ahead, eyeVel, from, to, lastAim, speed; float jumpAt = -1f, waited, moving, still; bool started, leaps;
         Vector2 hop, hopTo; float hopIn, closeNow, closeVel; float open = 1f, heard = 1f, heardFor, normal = -1f, forced = -1f; bool avertOn, thinking; float avertFor; Vector2 avertTo;
 
         // ---------------------------------------------------------------- 自動で付ける
@@ -146,9 +147,10 @@ namespace Openeko
             Vector2 look = Vector2.zero; bool seeing = false; Vector2 at = Vector2.zero; var cam = Camera.main;
             if (cam != null && (target != null || face.followMouse)) { at = target != null ? (Vector2)cam.WorldToScreenPoint(target.position) : (Vector2)Input.mousePosition; look = face.Toward(at); seeing = true; }
             Think(dt, self); if (avertOn) { look = avertTo * avertSize; seeing = false; }
-            Vector2 mood = face.ExpressionGaze / limit, aim = Vector2.ClampMagnitude(look * self + face.gaze / limit + mood, 1f);
-            if (!started) { started = true; eye = lastAim = aim; eyeVel = speed = Vector2.zero; jumpAt = -1f; hopIn = microSeconds; }
-            Move(aim, dt, limit);
+            Vector2 mood = (saccade ? face.ExpressionGaze : face.ExpressionGazeNow) / limit, more = face.gaze / limit + mood, aim = saccade ? Vector2.ClampMagnitude(look * self + more, 1f) : look * self;
+            if (!started) { started = true; lastAim = soft = aim; eye = saccade ? aim : Vector2.ClampMagnitude(aim + more, 1f); leaps = saccade; eyeVel = speed = Vector2.zero; jumpAt = -1f; hopIn = microSeconds; }
+            if (leaps != saccade) { leaps = saccade; soft = eye - more; lastAim = aim; speed = ahead = eyeVel = Vector2.zero; jumpAt = -1f; waited = 0f; }   // 再生中に 2 を切り替えた時
+            Move(aim, more, dt);
             Hop(dt, self);
             // 頭の傾きの分だけ、見ている向きを戻す。頭が回った分だけ、逆へ
             var g = eye * limit; if (vor) { float r = -Mathf.DeltaAngle(roll0, face.eyeL[0].transform.eulerAngles.z) * self * Mathf.Min(1f, vorGain) * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r); g = new Vector2(c * g.x - s * g.y, s * g.x + c * g.y); g -= Head() * (iris * Mathf.Deg2Rad * vorGain * self * Mathf.Lerp(1f, vorFollow, eye.magnitude)); g = Vector2.ClampMagnitude(g, limit * Mathf.Max(vorMax, eye.magnitude)); }
@@ -161,12 +163,17 @@ namespace Openeko
             if (Status == "" && face.artOn) { var a = face.IrisArt(0); var b = face.IrisArt(1); Status = a == null || b == null ? "黒目の絵を読めないので、瞳孔と光は動きません。" : a.Note != "" ? a.Note : b.Note != "" ? b.Note : " "; }
         }
 
-        // 2 跳ぶ・3 追う
-        void Move(Vector2 aim, float dt, float limit)
+        // 2 跳ぶ(切ってあれば、なめらかに移る)・3 追う
+        void Move(Vector2 aim, Vector2 more, float dt)
         {
             Vector2 step = aim - lastAim; lastAim = aim; bool cut = step.magnitude > Mathf.Max(.06f, pursuitMax * dt * 1.5f); speed = cut ? Vector2.zero : Vector2.Lerp(speed, step / dt, Blend(dt, .04f)); moving = speed.magnitude > .04f ? moving + dt : 0f;
-            if (!saccade) { eye = Vector2.SmoothDamp(eye, aim, ref eyeVel, face.gazeSmooth); still = (aim - eye).magnitude < .1f ? still + dt : 0f; return; }
             bool chase = pursuit && moving > .06f && speed.magnitude <= pursuitMax;
+            if (!saccade)
+            {
+                // 前と同じ動き方。動く物を追う間だけ、遅れる分(速さ × なめらかさ)先を目指すので、ちょうど同じ速さで付いていく
+                ahead = cut ? Vector2.zero : Vector2.Lerp(ahead, chase ? speed * face.gazeSmooth : Vector2.zero, Blend(dt, .05f));
+                soft = Vector2.SmoothDamp(soft, aim + ahead, ref eyeVel, face.gazeSmooth); eye = Vector2.ClampMagnitude(soft + more, 1f); still = !chase && (aim - soft).magnitude < .1f ? still + dt : 0f; return;
+            }
             if (jumpAt >= 0f) { Leaping(dt, chase); return; }
             var miss = aim - eye; float slack = chase ? .3f : .1f; waited = miss.magnitude > slack ? waited + dt : 0f;
             if (waited > 0f && waited >= saccadeWait * (chase ? .5f : 1f)) { from = eye; to = aim + (chase ? speed * saccadeSeconds : Vector2.zero); jumpAt = waited = 0f; still = 0f; Leaping(dt, false); return; }

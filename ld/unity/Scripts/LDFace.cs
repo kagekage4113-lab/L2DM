@@ -185,6 +185,8 @@ namespace OpenekoLD
         static Vector3 Middle(SpriteRenderer r) { return r.sprite != null ? r.transform.TransformPoint(r.sprite.bounds.center) : r.transform.position; }
         /// <summary>今の表情が目を向けたい方(px)。</summary>
         public Vector2 ExpressionGaze { get { return Preset(expression).gaze * Mathf.Clamp01(expressionStrength); } }
+        /// <summary>表情で、いま目が向いている方(px。表情と一緒にゆっくり動く)。</summary>
+        public Vector2 ExpressionGazeNow { get { return cur.gaze; } }
         /// <summary>分けた黒目(0 = 画面の左)。分けられない時は null。</summary>
         public LDIrisArt IrisArt(int s) { var r = s == 0 ? eyeL : eyeR; return HasEyes && r[1] != null && r[1].sprite != null ? LDIrisArt.Of(r[1].sprite.texture) : null; }
 
