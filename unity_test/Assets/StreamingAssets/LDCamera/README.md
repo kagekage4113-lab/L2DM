@@ -11,6 +11,7 @@ Unity（`LDCameraLink`）が、このフォルダを `http://127.0.0.1:50110/` �
 
 - `web/` で変えたのは `tracking-worker.js` と `body-worker.js` だけ。MediaPipe を外の配布サイトではなく、`vendor/mediapipe` から読むようにした。
 - 録画（`LDPerformance.cs`・`LDFaceValues.cs`）の点の間引き・くり返しのつなぎ方・口の形の決め方も、同じリポジトリの考え方をもとに C# で書いた。
+- 録画のなめらかさ（11こまの平均）と、言葉で足した動き（`LDWordMotion.cs`・`ld/motion.py`）の点検と点のつなぎ方も、同じリポジトリをもとに LD 用に書き直した。
 - MediaPipe は **0.10.21 のまま**にする。後の版は、使った様子を外のサービスへ送る。
 - Live2D の SDK とモデルは入っていない。
 

@@ -34,7 +34,7 @@ namespace Openeko
         // OBS のクロマキーの「緑・青・マゼンタ」と同じ色
         static readonly Color32[] Keys = { new Color32(0, 255, 0, 255), new Color32(0, 153, 255, 255), new Color32(255, 0, 255, 255) };
         static readonly string[] Names = { "緑", "青", "マゼンタ" };
-        CameraClearFlags flags; Color was; bool saved, linkShown, rigShown, hidden; LDCameraLink link; LDRigPlayer rig; float noteUntil; int auto = -1; string autoNote = "";
+        CameraClearFlags flags; Color was; bool saved, linkShown, rigShown, hidden; LDCameraLink link; LDRigPlayer rig; LDActor actor; bool listShown; float noteUntil; int auto = -1; string autoNote = "";
 
         void Start() { Note = ""; if (back != Back.Keep) Set(back); }
         void Update() { if (Input.GetKeyDown(key)) Set((Back)(((int)Now + 1) % 3)); }
@@ -60,8 +60,8 @@ namespace Openeko
         void Hide(bool on)
         {
             if (on == hidden) return; hidden = on;
-            if (on) { link = FindObjectOfType<LDCameraLink>(); rig = FindObjectOfType<LDRigPlayer>(); if (link != null) { linkShown = link.showStatus; link.showStatus = false; } if (rig != null) { rigShown = rig.showButtons; rig.showButtons = false; } }
-            else { if (link != null) link.showStatus = linkShown; if (rig != null) rig.showButtons = rigShown; }
+            if (on) { link = FindObjectOfType<LDCameraLink>(); rig = FindObjectOfType<LDRigPlayer>(); if (link != null) { linkShown = link.showStatus; link.showStatus = false; } if (rig != null) { rigShown = rig.showButtons; rig.showButtons = false; } actor = FindObjectOfType<LDActor>(); if (actor != null) { listShown = actor.showList; actor.showList = false; } }
+            else { if (link != null) link.showStatus = linkShown; if (rig != null) rig.showButtons = rigShown; if (actor != null) actor.showList = listShown; }
         }
 
         // ---------------------------------------------------------------- 色を選ぶ

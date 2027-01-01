@@ -90,6 +90,10 @@ namespace Openeko
         public bool Shying { get { return shyStep == 1; } }
         /// <summary>悲しさを外から決める(0〜1)。マイナスで、表情と姿勢から決めるのに戻す。</summary>
         public void SetSad(float level) { sad = level < 0f ? -1f : Mathf.Clamp01(level); }
+        /// <summary>ほおを染める濃さを、外から足す(0〜1。LDActor が、言葉で足した動きの blush を毎コマ入れる)。</summary>
+        [NonSerialized] public float moreBlush;
+        /// <summary>照れて目をそらすのを休む(言葉で足した動きの間。身ぶりの途中で、別の照れが始まらないように)。</summary>
+        [NonSerialized] public bool calm;
         /// <summary>眠気を覚ます(話しかけられた時など)。</summary>
         public void Wake() { woken = true; }
 
@@ -139,7 +143,7 @@ namespace Openeko
         int shyStep; float met, limit, apart, patience = 1f, shyFor, shyLid, shyVel; bool peeked, tryShy; float shySide = 1f;
         void Shy(float dt, float self)
         {
-            bool can = shy && self > .5f && eyes != null && eyes.use && eyes.isActiveAndEnabled && !eyes.InThought && Drowsy < .2f && glare < .2f; if (!can && shyStep != 0) { shyStep = 0; met = 0f; }
+            bool can = shy && !calm && self > .5f && eyes != null && eyes.use && eyes.isActiveAndEnabled && !eyes.InThought && Drowsy < .2f && glare < .2f; if (!can && shyStep != 0) { shyStep = 0; met = 0f; }
             bool meet = can && face.Look.magnitude < shyRange; if (limit <= 0f) limit = Limit();
             if (shyStep == 0)
             {
@@ -160,7 +164,7 @@ namespace Openeko
         SpriteRenderer cheek; Transform cheekOn; Vector2 cheekRest; float red, redTo; bool cheekTried;
         void Cheeks(float dt)
         {
-            red += (redTo - red) * Blend(dt, redTo > red ? .35f : 1.8f); if (redTo == 0f && red < .004f) red = 0f; float a = red * blush; if (a <= 0f) { if (cheek != null) cheek.enabled = false; return; }
+            float redTo = Mathf.Max(this.redTo, moreBlush); red += (redTo - red) * Blend(dt, redTo > red ? .35f : 1.8f); if (redTo == 0f && red < .004f) red = 0f; float a = red * blush; if (a <= 0f) { if (cheek != null) cheek.enabled = false; return; }
             if (!cheekTried) { cheekTried = true; MakeCheeks(); } if (cheek == null) return;
             Vector2 d = (Vector2)cheekOn.InverseTransformPoint(face.EyeMiddle) - cheekRest; cheek.transform.localPosition = new Vector3(d.x, d.y, -.001f); cheek.color = new Color(blushColor.r, blushColor.g, blushColor.b, blushColor.a * a); cheek.enabled = true;      // うなずきや横向きで目がずれた分だけ、一緒にずらす
         }

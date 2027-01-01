@@ -109,6 +109,9 @@ namespace Openeko
         [NonSerialized] public float driveNod;      // うつむき(1=頷きのいちばん下、マイナス=上を向く)
         [NonSerialized] public float driveCalm;     // 1 で、自分で勝手にする頭のゆれと首かしげを止める
 
+        [NonSerialized] public float driveLift;     // 肩の上がり下がり(足元から肩までの高さが 1)。足元は動かず、上ほど動く
+        [NonSerialized] public float driveTurnSpeed; // 顔を左右へ振る速さ(度/秒、右が正)。髪が遅れて振れる
+
         // 生きて見える動き(LDLively が毎コマ入れる。live が 0 なら今までの正弦波)
         [NonSerialized] public float live, liveSway, liveIdle;   // くり返さない体の揺れ・頭の揺れ(度)
         // 足をつけたまま息をし、揺れる(LDLively が毎コマ入れる。liveFeet が false なら今までの、体ごとの上下と、腰を中心にした揺れ)
@@ -172,7 +175,7 @@ namespace Openeko
 
             // 呼吸と体のゆれ
             float breath = Breath;
-            float bodyY = bodyBasePos.y + breath * breathLift * (liveFeet ? liveRise : 1f) + headNodY * nodBodyFollow;
+            float bodyY = bodyBasePos.y + breath * breathLift * (liveFeet ? liveRise : 1f) + headNodY * nodBodyFollow + driveLift * liveTall;
             if (bodyPivot != null)
             {
                 bodyPivot.localPosition = new Vector3(bodyBasePos.x, bodyY, bodyBasePos.z);
@@ -180,7 +183,7 @@ namespace Openeko
                 if (liveFeet)
                 {
                     // 足元の点を動かさずに、そこから傾け、そこから上へ伸びる(上ほど大きく動く。肩で breathLift * liveRise)
-                    float tall = 1f + breath * breathLift * liveRise / Mathf.Max(0.1f, liveTall);
+                    float tall = 1f + breath * breathLift * liveRise / Mathf.Max(0.1f, liveTall) + driveLift;
                     bodyPivot.localRotation = bodyBaseRot * Quaternion.Euler(0f, 0f, sway * liveLean);
                     Vector2 f0 = bodyBaseRot * liveFoot, f1 = bodyPivot.localRotation * new Vector2(liveFoot.x, liveFoot.y * tall);
                     bodyPivot.localPosition = new Vector3(bodyBasePos.x + f0.x - f1.x, bodyBasePos.y + f0.y - f1.y + headNodY * nodBodyFollow, bodyBasePos.z);
@@ -279,7 +282,7 @@ namespace Openeko
                     if (h == null || h.pivot == null) continue;
                     float ambient = Mathf.Sin(t * 1.7f + h.phase) * h.ambientDeg
                                   + Mathf.Sin(t * 0.9f + h.phase * 1.7f) * h.ambientDeg * 0.5f;
-                    float target = -headAngVel * h.inertiaGain - prevHeadZ * h.gravityFollow
+                    float target = -(headAngVel + driveTurnSpeed) * h.inertiaGain - prevHeadZ * h.gravityFollow
                                    - (bodyVelY + headVelY + liveVelY) * 20f * h.inertiaGain + ambient;
                     h.angle = Mathf.SmoothDamp(h.angle, target, ref h.vel, Mathf.Max(0.01f, h.smoothTime));
                     h.pivot.localRotation = Quaternion.Euler(0f, 0f, h.angle);
