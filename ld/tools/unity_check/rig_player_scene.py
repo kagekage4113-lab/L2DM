@@ -82,6 +82,8 @@ def arm3d(folder, root, objs, assets, out):
         if os.path.exists(f'{folder}/{f}.png'): assets['a3_' + k] = dict(kind='image', file=image(f'{folder}/{f}.png', out, f"a3_{k}_{int(os.path.getmtime(f'{folder}/{f}.png'))}"), name=f, ppu=100., px=.5, py=.5); d[k] = {'fileID': '1', 'guid': 'a3_' + k}
     T('armJson', folder + '/arm3d.json'); T('meshJson', REPO + '/ld/rig/arm3d/ld_arm3d.json'); T('posesJson', REPO + '/ld/rig/arm3d/ld_arm3d_poses.json'); I('sleeveL', 'arm_L'); I('sleeveR', 'arm_R'); I('depth', 'depth'); I('body', 'body_rest'); I('bodyLegs', 'body_rest_legs')
     if os.path.exists(folder + '/rig.json'): T('rigJson', folder + '/rig.json')
+    hands = os.environ.get('HANDS') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(folder)))) + '/OpenekoLD/Arm3D'      # 手の絵(無ければ立体の手)
+    if os.path.exists(hands + '/ld_arm3d_hands.json'): T('handsJson', hands + '/ld_arm3d_hands.json'); assets['a3_handsArt'] = dict(kind='image', file=image(hands + '/ld_arm3d_hands.png', out, f"a3_hands_{int(os.path.getmtime(hands + '/ld_arm3d_hands.png'))}"), name='hands', ppu=100., px=.5, py=.5); d['handsArt'] = {'fileID': '1', 'guid': 'a3_handsArt'}
     objs.append(dict(type='LDArm3D', id='a3', go=root, enabled=True, data=d))
 
 

@@ -679,7 +679,8 @@
      -0.1,
      1.0
     ],
-    "shape": "open"
+    "shape": "open",
+    "hand": "open"
    },
    "left": {},
    "swing": 20,
@@ -712,7 +713,8 @@
      0.0,
      1.0
     ],
-    "shape": "peace"
+    "shape": "peace",
+    "hand": "peace"
    },
    "left": {},
    "swing": 0,
@@ -728,14 +730,14 @@
    ],
    "right": {
     "u": [
-     0.38,
-     -0.88,
-     0.3
+     0.5,
+     -0.82,
+     0.2
     ],
     "l": [
-     0.1,
-     0.75,
-     0.65
+     -0.58,
+     0.62,
+     0.45
     ],
     "f": [
      -0.65,
@@ -747,7 +749,8 @@
      0.0,
      -0.65
     ],
-    "shape": "good"
+    "shape": "good",
+    "hand": "good"
    },
    "left": {},
    "swing": 0,
@@ -780,7 +783,8 @@
      0.67,
      0.74
     ],
-    "shape": "heart"
+    "shape": "heart",
+    "hand": "heart"
    },
    "left": {},
    "swing": 0,
@@ -813,7 +817,8 @@
      0.0,
      0.6
     ],
-    "shape": "point"
+    "shape": "point",
+    "hand": "point"
    },
    "left": {},
    "swing": 0,
@@ -846,7 +851,8 @@
      0.0,
      1.0
     ],
-    "shape": "ok"
+    "shape": "ok",
+    "hand": "ok"
    },
    "left": {},
    "swing": 0,
@@ -879,7 +885,8 @@
      0.0,
      0.7
     ],
-    "shape": "fist"
+    "shape": "fist",
+    "hand": "fist"
    },
    "left": {
     "u": [
@@ -902,7 +909,8 @@
      0.0,
      0.7
     ],
-    "shape": "fist"
+    "shape": "fist",
+    "hand": "fist"
    },
    "swing": 0,
    "pump": 16,
@@ -936,7 +944,8 @@
      -0.1,
      -0.9
     ],
-    "shape": "fist"
+    "shape": "fist",
+    "hand": "fist_back"
    },
    "left": {
     "at": "elbow",
@@ -1103,7 +1112,8 @@
      0.0,
      1.0
     ],
-    "shape": "open"
+    "shape": "open",
+    "hand": "open"
    },
    "left": {
     "u": [
@@ -1126,7 +1136,8 @@
      0.0,
      1.0
     ],
-    "shape": "open"
+    "shape": "open",
+    "hand": "open"
    },
    "swing": 6,
    "pump": 0,

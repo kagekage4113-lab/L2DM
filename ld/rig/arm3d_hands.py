@@ -1,0 +1,107 @@
+"""手のサインの絵を、立体の腕(LDArm3D)の手首に付ける形にする。どのキャラでも使えるように、色は塗らず「影の濃さ・線の濃さ・形」だけを1枚にまとめる。
+
+  python ld/rig/arm3d_hands.py <絵のフォルダ> <出す先のフォルダ>
+
+絵の決まり: 右手が1つ、背景は白、腕は画像の端まで続く。ファイル名は NAMES のどれかを含む(01_peace.png など)。
+出す物: ld_arm3d_hands.png(赤=影、緑=線、透明度=形)と ld_arm3d_hands.json(手首の場所・太さ)。
+やること: 背景を抜く → 腕の向きを測って、腕が真下へ伸びる向きに回す → 一番細い所を手首とする → 手首のふちの段をならす → 並べる。"""
+import glob, json, math, os, sys
+import cv2
+import numpy as np
+
+NAMES = {'peace': 'peace', 'fist_palm': 'fist', 'fist_back': 'fist_back', 'thumbs_up': 'good', 'ok': 'ok', 'point': 'point', 'finger_heart': 'heart', 'open_palm': 'open'}   # ファイル名 → 姿勢の一覧の hand の名前
+HALF = .5        # 出す大きさ(元の絵に対して)
+ROWS = 8         # 手首より下のふちを測る数
+BELOW = .95      # 手首より下を、手首の太さの何倍まで残すか
+
+
+def smooth(t):
+    t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
+
+
+def layers(im):
+    """背景を抜き、影・線・形(0〜1)に分ける。肌の色は絵の中で一番多い色"""
+    g = im.astype(np.float32); H, W = g.shape[:2]; white = (g.min(2) > 244).astype(np.uint8); pad = cv2.copyMakeBorder(white, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0); n, lab = cv2.connectedComponents(white, connectivity=4)
+    out = np.zeros((H, W), bool); area = np.bincount(lab.ravel())
+    edge = set(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]]) - {0}
+    for k in range(1, n):
+        if k in edge or area[k] > .002 * H * W and g[lab == k].min() > 240: out |= lab == k      # 外の背景と、指の輪の中
+    solid = (~out).astype(np.uint8); m, l2, st, _ = cv2.connectedComponentsWithStats(solid, connectivity=8); solid = l2 == 1 + np.argmax(st[1:, 4])
+    a = cv2.GaussianBlur(cv2.erode(solid.astype(np.float32), np.ones((3, 3))), (0, 0), .8)
+    inner = cv2.erode(solid.astype(np.uint8), np.ones((9, 9))) > 0; px = g[inner]; q = (px // 4).astype(int); key = q[:, 0] * 4096 + q[:, 1] * 64 + q[:, 2]; v, c = np.unique(key, return_counts=True); skin = px[key == v[np.argmax(c)]].mean(0)
+    lum = g.mean(2); dark = np.percentile(lum[solid], 1); line = np.clip((skin.mean() - 38 - lum) / (skin.mean() - 38 - dark - 22), 0, 1)
+    pink = (skin[0] - skin[1]) ; d = (g[..., 0] - g[..., 1]) - pink; sh = d[solid & (line < .05) & (d > 14)]; full = np.median(sh) if len(sh) > 50 else 30; shade = smooth((d / full - .3) / .4) * (line < .6)
+    near = cv2.dilate((line > .1).astype(np.uint8), np.ones((5, 5))) > 0; soft = cv2.erode(shade.astype(np.float32), np.ones((5, 5))); shade = np.where(near, cv2.dilate(soft, np.ones((9, 9))) * (shade > .02) + 0, shade)   # 線のにじみを影と間違えない
+    return shade.astype(np.float32), line.astype(np.float32), a.astype(np.float32), skin
+
+
+def axis(a):
+    """腕の向き(手へ向かう向き)。画像の端に付いた所から、腕を横に切った真ん中をたどる"""
+    s = a > .5; H, W = s.shape; P = [(x, y) for y in (0, H - 1) for x in np.flatnonzero(s[y])] + [(x, y) for x in (0, W - 1) for y in np.flatnonzero(s[:, x])]
+    if not P: raise SystemExit('腕が画像の端まで続いていません')
+    o = np.mean(P, 0); ys, xs = np.nonzero(s); d = np.array([xs.mean(), ys.mean()]) - o; d /= np.linalg.norm(d); half = 30.
+    for _ in range(8):
+        n = np.array([-d[1], d[0]]); C = []
+        for t in np.linspace(.16, .30, 15) * H:
+            p = o + d * t; w = np.arange(-W, W); q = np.round(p + n * w[:, None]).astype(int); ok = (q[:, 0] > 0) & (q[:, 0] < W - 1) & (q[:, 1] > 0) & (q[:, 1] < H - 1); on = np.zeros(len(w), bool); on[ok] = s[q[ok, 1], q[ok, 0]]; i = np.flatnonzero(on)
+            if len(i) and on[i[0]:i[-1] + 1].mean() > .9: C.append(p + n * (w[i[0]] + w[i[-1]]) / 2)
+        C = np.array(C); c = C.mean(0); u = np.linalg.svd(C - c)[2][0]; u *= np.sign(u @ d); d = u; o = c - d * ((c - o) @ d)
+    return d
+
+
+def upright(L, d):
+    H, W = L[0].shape; ang = math.degrees(math.atan2(d[0], -d[1])); R = int(math.hypot(H, W)) + 8; M = cv2.getRotationMatrix2D((W / 2, H / 2), ang, 1); M[:, 2] += (R - W) / 2, (R - H) / 2
+    return [cv2.warpAffine(l, M, (R, R), flags=cv2.INTER_CUBIC).clip(0, 1) for l in L] if abs(ang) > .7 else L, ang
+
+
+def wrist(a, inside):
+    """行ごとの左右のふち。手首 = 腕から手へ広がり始める所。inside: 元の画像の中か(腕が斜めに切れている行は使わない)"""
+    s = a > .5; H = len(s); rows = np.flatnonzero(s.any(1)); lo = rows[-1]; E = np.full((H, 2), np.nan)
+    for y in rows: i = np.flatnonzero(s[y]); E[y] = i[0], i[-1] + 1
+    w = np.where(np.isnan(E[:, 0]), 0, E[:, 1] - E[:, 0]); k = np.ones(15) / 15; ws = np.convolve(w, k, 'same'); ok = lambda y: s[y, int(E[y, 0]):int(E[y, 1])].mean() > .97 and inside[y, max(0, int(E[y, 0]) - 6)] > .9 and inside[y, min(a.shape[1] - 1, int(E[y, 1]) + 6)] > .9
+    full = [y for y in range(lo - 8, rows[0], -1) if ok(y)]; low = None      # 下から上へ
+    for q in full:
+        if low is None or ws[q] < ws[low]: low = q
+        if ws[q] > 1.3 * ws[low]: break
+    best = next(y for y in range(q, low + 1) if ws[y] < 1.07 * ws[low])
+    return E, best, float(ws[low]), full[0]
+
+
+def tidy(shade, line, a, E, y0, w):
+    """手首のふちの段をならし、線を引き直す"""
+    top, bot = int(y0 - .16 * w), int(y0 + .4 * w); H, W = a.shape; X = np.arange(W) + .5; n = int(.18 * w); th = []
+    for y in list(range(bot, bot + n)): r = line[y] > .5; i = int(E[y, 0]); j = i; c = np.flatnonzero(r[max(0, i - 3):i + 30]); th.append(len(c[c < 20]))
+    th = max(2., float(np.median(th)))
+    new = []
+    for c in (0, 1):
+        ya, yb = np.arange(top - n, top), np.arange(bot, bot + n); pa, pb = np.polyfit(ya, E[ya, c], 1), np.polyfit(yb, E[yb, c], 1); y = np.arange(top, bot); t = (y - top) / (bot - top); L = bot - top; v0, v1 = np.polyval(pa, top), np.polyval(pb, bot)
+        new.append(v0 * (2 * t ** 3 - 3 * t ** 2 + 1) + pa[0] * L * (t ** 3 - 2 * t ** 2 + t) + v1 * (3 * t ** 2 - 2 * t ** 3) + pb[0] * L * (t ** 3 - t ** 2))
+    for k, y in enumerate(range(top, bot)):
+        l, r, l0, r0 = new[0][k], new[1][k], E[y, 0], E[y, 1]; g = float(smooth(np.array(min(k, bot - top - 1 - k) / 6.)))
+        xs = l0 + (X - l) * (r0 - l0) / (r - l); S = np.interp(xs, X, shade[y]); G = np.interp(xs, X, line[y]); edge = np.minimum(X - l, r - X); G = np.where(edge < th + 9, 0, G); S = np.where(edge < th + 2, np.interp(np.clip(X, l + th + 4, r - th - 4), X, S), S)
+        G = np.maximum(G, np.clip(th - edge + .5, 0, 1)); A = np.clip(edge + .5, 0, 1); shade[y] += (S - shade[y]) * g; line[y] += (G - line[y]) * g; a[y] += (A - a[y]) * g; E[y] = l, r
+    return th
+
+
+def main(src, out):
+    cells = []
+    for f in sorted(glob.glob(src + '/*.png') + glob.glob(src + '/*.jpg')):
+        name = next((v for k, v in sorted(NAMES.items(), key=lambda q: -len(q[0])) if k in os.path.basename(f)), None)
+        if name is None: print('名前が分からないので飛ばす:', f); continue
+        im = cv2.cvtColor(cv2.imdecode(np.fromfile(f, np.uint8), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB); sh, li, al, skin = layers(im); d = axis(al); (sh, li, al, ins), ang = upright([sh, li, al, np.ones_like(al)], d); E, y0, w, end = wrist(al, ins); th = tidy(sh, li, al, E, y0, w)
+        cut = int(min(y0 + BELOW * w, end)); rows, cols = np.nonzero(al[:cut] > .02); t, l, r = rows.min() - 6, cols.min() - 6, cols.max() + 7; mid = (E[y0, 0] + E[y0, 1]) / 2
+        for c in (sh, li): bad = al < .5; c[bad] = cv2.dilate(np.where(bad, 0, c), np.ones((7, 7)))[bad]      # 透明な所の色が、ふちに混ざらないように
+        pic = cv2.resize(np.dstack([sh, li, np.zeros_like(sh), al])[t:cut, l:r], None, fx=HALF, fy=HALF, interpolation=cv2.INTER_AREA); k = HALF
+        cells.append(dict(name=name, pic=pic, wrist=[(mid - l) * k, (cut - y0) * k], width=w * k, edges=[(np.median(E[max(0, y - 2):y + 3, c]) - mid) * k for y in np.linspace(cut - 3, y0, ROWS).round().astype(int) for c in (0, 1)], line=th * k)); print(f'{os.path.basename(f)} → {name}: 腕の傾き {ang:.1f}度、手首の太さ {w:.0f}px、線 {th:.1f}px、肌 {skin.round().astype(int).tolist()}')
+    W = 1024; x = y = h = 0; at = []
+    for c in cells:
+        q, p = c['pic'].shape[:2]
+        if x + p > W: x, y, h = 0, y + h + 2, 0
+        at.append((x, y)); x += p + 2; h = max(h, q)
+    H = (y + h + 3) // 4 * 4; A = np.zeros((H, W, 4), np.float32); J = []
+    for c, (x, y) in zip(cells, at):
+        q, p = c['pic'].shape[:2]; A[y:y + q, x:x + p] = c['pic']; J.append(dict(name=c['name'], rect=[x, H - y - q, p, q], **{k: np.round(c[k], 2).tolist() for k in ('wrist', 'width', 'edges', 'line')}))
+    os.makedirs(out, exist_ok=True); u = (A.clip(0, 1) * 255).round().astype(np.uint8); cv2.imencode('.png', u[..., [2, 1, 0, 3]])[1].tofile(out + '/ld_arm3d_hands.png'); json.dump(dict(schema=1, width=W, height=H, hands=J), open(out + '/ld_arm3d_hands.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1); print(len(J), '枚 →', out, (W, H))
+
+
+if __name__ == '__main__': main(*sys.argv[1:3])

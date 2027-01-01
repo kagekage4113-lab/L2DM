@@ -24,6 +24,9 @@ static class Arm3DRun {
       if(any) for(int s=0;s<2;s++){ double e=q.ReachError(s); if(e>worst){ worst=e; w1=z.name; } }
       if(pair){ double best=9; var a=q.Limb(0); var b=q.Limb(1); for(int i=0;i<a.skin.Length;i+=3) if(a.along(i)>2.05) for(int j=0;j<b.skin.Length;j+=3) if(b.along(j)>2.05) best=Math.Min(best,(a.skin[i]-b.skin[j]).Length/(a.lu+a.ll)); if(best>palms){ palms=best; w2=z.name; } } }
     Ok("手を当てる所からのずれ(腕の長さが1)",worst<.03,worst.ToString("F3")+" "+w1); Ok("両手を合わせた時のすき間",palms<.04,palms.ToString("F3")+" "+w2);
+    // 手の絵: 絵のある姿勢で絵の手に替わり、終わると立体の手に戻るか
+    if(q.handsJson!=null&&q.handsArt!=null){ int want=0,got=0,back=0; foreach(var z in ps){ var hs=new[]{z.right.hand??"",z.left.hand??""}; if(hs[0]+hs[1]=="") continue; Play(p,q,""); for(int i=0;i<90;i++) World.Step(DT); Play(p,q,"="+z.name); for(int i=0;i<90;i++) World.Step(DT); int n=hs.Count(x=>x!=""); want+=n; for(int s=0;s<2;s++) if(q.HandArtOn(s)>=1) got++; Play(p,q,""); for(int i=0;i<40;i++) World.Step(DT); if(q.HandArtOn(0)==0&&q.HandArtOn(1)==0) back++; else back-=99; }
+      Ok("絵の手に替わる・戻る",want>0&&got==want&&back>0,got+"/"+want); }
     // 切ると元へ戻り、入れ直しても動くか
     Play(p,q,""); q.testPose=""; q.use3D=false; for(int i=0;i<4;i++) World.Step(DT); bool off=!q.Running&&p.Running&&g.GetComponentsInChildren<Transform>(true).All(t=>!t.name.StartsWith("立体の腕")); q.use3D=true; for(int i=0;i<6;i++) World.Step(DT); Ok("切る・入れ直す",off&&q.Running&&p.Running,p.Status+q.Status);
     return bad==0?0:1; }

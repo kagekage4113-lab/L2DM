@@ -7,6 +7,7 @@
   grip       手のどこを当てるか(0=手首、1=指の付け根。手のひらの側)
   f・p       指先の向き・手のひらの向き(手首の曲がりと腕のひねりは、ここから自動で決まる)
   shape      指の形(下の SHAPES)
+  hand       手首から先を替える絵の名前(ld_arm3d_hands.json)。絵が無ければ、立体の手のまま
 指の形は、右手の関節ごとの回転(度)。親指3つ・人さし指・中指・薬指・小指(付け根・中・先)の順。
 元: H0541yomi/pink-vtuber の手の身ぶり(CC0)を、MakeHuman の手に合わせて直した物。親指と、指のそろえ方は作り直した。
 fist・peace・good・ok・hearts は、この網目の手で指先のすき間と指どうしのめり込みを測りながら角度を詰め直した物。point は fist の親指と3本の指を使う。"""
@@ -41,17 +42,17 @@ UP = dict(u=(.42, -.85, .35), l=(.05, .93, .45))
 # name は身ぶり(poses.json の gestures)か姿勢の名前。keys はほかの呼び名。both: 両腕を同じ形(左右は逆)にする
 # swing: 前腕を左右に振る角度、pump: 前腕を上下に動かす角度、hz: 1秒に何回
 POSES = [
-    dict(name='wave', keys=['手を振る'], right=dict(u=(.45, -.85, .3), l=(.3, .93, .3), f=(.18, 1, .12), p=(0, -.1, 1), shape='open'), swing=20, hz=1.35),
-    dict(name='peace', keys=['ピース'], right=dict(UP, f=(-.12, 1, .05), p=(-.1, 0, 1), shape='peace')),
-    dict(name='good', keys=['いいね', 'goodwink', 'ウインク'], right=dict(u=(.38, -.88, .3), l=(.1, .75, .65), f=(-.65, .1, .75), p=(-.75, 0, -.65), shape='good')),
-    dict(name='heart', keys=['指ハート'], right=dict(u=(.42, -.85, .35), l=(.1, .97, .2), f=(0, .74, -.67), p=(.12, .67, .74), shape='heart')),
-    dict(name='point', keys=['指さす'], right=dict(UP, f=(.05, 1, .1), p=(-.8, 0, .6), shape='point')),
-    dict(name='ok', keys=['オーケー'], right=dict(u=(.45, -.85, .35), l=(.1, .93, .4), f=(.05, 1, .1), p=(-.1, 0, 1), shape='ok')),
-    dict(name='cheer', keys=['喜ぶ'], both=True, right=dict(u=(.55, -.75, .4), l=(.15, .95, .3), f=(0, 1, .15), p=(-.7, 0, .7), shape='fist'), pump=16, hz=1.6),
-    dict(name='think', keys=['悩む'], right=dict(at='chin', grip=.9, reach=(.02, -.03, .17), pole=(.5, -1.4, .2), f=(-.35, .93, .1), p=(-.3, -.1, -.9), shape='fist'), left=dict(at='elbow', grip=.9, reach=(.02, .03, .09), pole=(1, -1, -.2), f=(-.95, .32, .1), p=(0, .35, -1), shape='hearts')),
+    dict(name='wave', keys=['手を振る'], right=dict(u=(.45, -.85, .3), l=(.3, .93, .3), f=(.18, 1, .12), p=(0, -.1, 1), shape='open', hand='open'), swing=20, hz=1.35),
+    dict(name='peace', keys=['ピース'], right=dict(UP, f=(-.12, 1, .05), p=(-.1, 0, 1), shape='peace', hand='peace')),
+    dict(name='good', keys=['いいね', 'goodwink', 'ウインク'], right=dict(u=(.5, -.82, .2), l=(-.58, .62, .45), f=(-.65, .1, .75), p=(-.75, 0, -.65), shape='good', hand='good')),
+    dict(name='heart', keys=['指ハート'], right=dict(u=(.42, -.85, .35), l=(.1, .97, .2), f=(0, .74, -.67), p=(.12, .67, .74), shape='heart', hand='heart')),
+    dict(name='point', keys=['指さす'], right=dict(UP, f=(.05, 1, .1), p=(-.8, 0, .6), shape='point', hand='point')),
+    dict(name='ok', keys=['オーケー'], right=dict(u=(.45, -.85, .35), l=(.1, .93, .4), f=(.05, 1, .1), p=(-.1, 0, 1), shape='ok', hand='ok')),
+    dict(name='cheer', keys=['喜ぶ'], both=True, right=dict(u=(.55, -.75, .4), l=(.15, .95, .3), f=(0, 1, .15), p=(-.7, 0, .7), shape='fist', hand='fist'), pump=16, hz=1.6),
+    dict(name='think', keys=['悩む'], right=dict(at='chin', grip=.9, reach=(.02, -.03, .17), pole=(.5, -1.4, .2), f=(-.35, .93, .1), p=(-.3, -.1, -.9), shape='fist', hand='fist_back'), left=dict(at='elbow', grip=.9, reach=(.02, .03, .09), pole=(1, -1, -.2), f=(-.95, .32, .1), p=(0, .35, -1), shape='hearts')),
     dict(name='前ならえ', keys=['front'], both=True, right=dict(u=(-.05, -.1, 1), l=(-.1, -.05, 1), f=(-.06, -.02, 1), p=(-1, 0, -.06), shape='flat')),
     dict(name='頭の上で丸', keys=['maru'], both=True, right=dict(reach=(.30, .93, .1), pole=(1, 0, 0), f=(-.9, .3, .05), p=(-.3, -.9, .1), shape='round')),
-    dict(name='ばんざい', keys=['banzai'], both=True, right=dict(u=(.65, .6, .15), l=(.35, .9, .15), f=(.3, 1, 0), p=(-.1, 0, 1), shape='open'), swing=6, hz=1.2),
+    dict(name='ばんざい', keys=['banzai'], both=True, right=dict(u=(.65, .6, .15), l=(.35, .9, .15), f=(.3, 1, 0), p=(-.1, 0, 1), shape='open', hand='open'), swing=6, hz=1.2),
     dict(name='両手でハート', keys=['hearts'], both=True, right=dict(reach=(.17, -.16, .45), pole=(1, -.6, .3), f=(-.5, .75, -.3), p=(-.75, -.3, .5), shape='hearts')),
     dict(name='お願い', keys=['please'], both=True, right=dict(reach=(.06, -.22, .35), pole=(1, -.8, 0), f=(-.1, .95, .25), p=(-1, 0, 0), shape='flat')),
     dict(name='腰に手', keys=['hips'], both=True, right=dict(reach=(.37, -.6, .02), pole=(1, 0, -.4), f=(-.42, -.3, .8), p=(-.75, -.35, -.45), shape='round')),

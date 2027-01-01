@@ -7360,6 +7360,9 @@ MonoBehaviour:
   rigJson: {fileID: 4900000, guid: 3bc58a193a9ca3bc295307a5404ac931, type: 3}
   shader: {fileID: 4800000, guid: 9c997089926f9ab13ac7ad7d7657ae42, type: 3}
   lineShader: {fileID: 4800000, guid: 92771a9e91c93263970d5056678d4dde, type: 3}
+  handShader: {fileID: 4800000, guid: d7336bdb3683cd98c9afb885413371bf, type: 3}
+  handsArt: {fileID: 2800000, guid: febd30ab7dbd9e656c4eec8b6ed9b5f9, type: 3}
+  handsJson: {fileID: 4900000, guid: aef841f43e4683bfd5e20acfe242ae50, type: 3}
   sleeveL: {fileID: 2800000, guid: 14afdbe0992f2c098a2baccf5329f2b9, type: 3}
   sleeveR: {fileID: 2800000, guid: 797b667c4135ae0d230e49231814be80, type: 3}
   depth: {fileID: 2800000, guid: 76241acd88cfefc15b54ae4d991c2fe7, type: 3}

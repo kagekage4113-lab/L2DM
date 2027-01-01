@@ -178,6 +178,11 @@ def meta(path, body, project):
 TEXT = 'TextScriptImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n'
 
 
+def plain(t):
+    for a, b in (('sRGBTexture: 1', 'sRGBTexture: 0'), ('textureType: 8', 'textureType: 0'), ('spriteMode: 1', 'spriteMode: 0'), ('alphaIsTransparency: 1', 'alphaIsTransparency: 0')): t = t.replace(a, b)
+    return t
+
+
 def metas(folder):
     """置いた物の取り込みの設定。共通の物(腕の形・姿勢の一覧)も、Unity の Assets/OpenekoLD/Arm3D へ写す"""
     i = os.path.abspath(folder).replace(os.sep, '/').rfind('/Assets/')
@@ -185,12 +190,16 @@ def metas(folder):
     project = os.path.abspath(folder)[:i]; d = project + '/Assets/OpenekoLD/Arm3D'; os.makedirs(d, exist_ok=True)
     for f in ('ld_arm3d.json', 'ld_arm3d_poses.json'): shutil.copy(f'{HERE}/arm3d/{f}', f'{d}/{f}'); meta(f'{d}/{f}', TEXT, project)
     out = os.path.abspath(folder) + '/Rig/arm3d'; like = folder + '/Parts/body.png.meta'
+    if os.path.exists(f'{HERE}/arm3d/ld_arm3d_hands.json'):                 # 手の絵(arm3d_hands.py が作る)
+        for f in ('ld_arm3d_hands.json', 'ld_arm3d_hands.png'): shutil.copy(f'{HERE}/arm3d/{f}', f'{d}/{f}')
+        meta(f'{d}/ld_arm3d_hands.json', TEXT, project)
+        if os.path.exists(like): meta(f'{d}/ld_arm3d_hands.png', plain(open(like, encoding='utf-8').read().split('\n', 2)[2]).replace('enableMipMap: 0', 'enableMipMap: 1'), project)
     for f in sorted(os.listdir(out)):
         if f.endswith('.json'): meta(f'{out}/{f}', TEXT, project)
         elif f.endswith('.png') and os.path.exists(like):
             t = open(like, encoding='utf-8').read().split('\n', 2)[2]      # 絵の取り込みの設定は、体の絵と同じ
             if f == 'depth.png':                                             # 色ではなく数字なので、色の変換をしない
-                for a, b in (('sRGBTexture: 1', 'sRGBTexture: 0'), ('textureType: 8', 'textureType: 0'), ('spriteMode: 1', 'spriteMode: 0'), ('alphaIsTransparency: 1', 'alphaIsTransparency: 0')): t = t.replace(a, b)
+                t = plain(t)
             meta(f'{out}/{f}', t, project)
 
 

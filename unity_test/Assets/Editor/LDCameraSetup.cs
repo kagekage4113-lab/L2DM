@@ -53,7 +53,7 @@ public static class LDCameraSetup
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         string name = Path.GetFileName(Path.GetDirectoryName(scene)), root = Path.GetFullPath(Path.Combine(Application.dataPath, "../../LD_Stream")), exe = Path.Combine(Path.Combine(root, name), "LD_" + name + ".exe");
         if (Avatar().GetComponent<LDStream>() == null) { Get<LDStream>(Avatar()); EditorSceneManager.MarkSceneDirty(Avatar().scene); EditorSceneManager.SaveScene(Avatar().scene); }
-        foreach (var s in new[] { "LD/Shadow", "LD/ShadowTurn", "LD/FaceLayer", "LD/Arm3D", "LD/Arm3DLine" }) Include(s);
+        foreach (var s in new[] { "LD/Shadow", "LD/ShadowTurn", "LD/FaceLayer", "LD/Arm3D", "LD/Arm3DLine", "LD/Arm3DHand" }) Include(s);
         var mode = PlayerSettings.fullScreenMode; int w = PlayerSettings.defaultScreenWidth, h = PlayerSettings.defaultScreenHeight; bool back = PlayerSettings.runInBackground, size = PlayerSettings.resizableWindow, flip = PlayerSettings.useFlipModelSwapchain; string product = PlayerSettings.productName; bool ok = false;
         try
         {

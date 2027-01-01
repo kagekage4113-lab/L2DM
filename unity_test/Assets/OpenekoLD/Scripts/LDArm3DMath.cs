@@ -44,6 +44,7 @@ public class LDArm3DSide
     [LDLabel("指先の向き(外・上・手前)")] public float[] f = new float[0];
     [LDLabel("手のひらの向き(外・上・手前)")] public float[] p = new float[0];
     [LDLabel("指の形")] public string shape = "";
+    [LDLabel("手の絵の名前(空で立体の手。絵が無い時も立体の手)")] public string hand = "";
     public bool Used { get { return f != null && f.Length == 3; } }
 }
 
@@ -66,6 +67,15 @@ public class LDArm3DPose
 
 [Serializable]
 public class LDArm3DPoses { public int schema; public LDArm3DShape[] shapes = new LDArm3DShape[0]; public LDArm3DPose[] poses = new LDArm3DPose[0]; }
+
+/// <summary>手のサインの絵1枚(arm3d_hands.py が測る)。腕が真下へ伸びる向きの右手。単位はまとめた絵の画素。</summary>
+[Serializable]
+public class LDArm3DHandPic
+{
+    public string name = ""; public float[] rect = new float[0], wrist = new float[0], edges = new float[0]; public float width, line;   // rect: 左下と大きさ、wrist: 左下から見た手首、edges: 下の端から手首までの左右のふち(8か所、手首の真ん中から)
+}
+[Serializable]
+public class LDArm3DHands { public int schema, width, height; public LDArm3DHandPic[] hands = new LDArm3DHandPic[0]; }
 
 public struct LDV3
 {
@@ -184,6 +194,16 @@ public sealed class LDArm3DLimb
         sleeveTri = (int[])s.tri.Clone(); int best = -1; double far = double.MinValue; for (int i = 0; i < sleeveTri.Length; i += 3) { double z = cloth[sleeveTri[i]].z + cloth[sleeveTri[i + 1]].z + cloth[sleeveTri[i + 2]].z; if (z > far) { far = z; best = i; } }
         if (best >= 0 && (cloth[sleeveTri[best + 1]] - cloth[sleeveTri[best]]).Cross(cloth[sleeveTri[best + 2]] - cloth[sleeveTri[best]]).z > 0) for (int i = 0; i < sleeveTri.Length; i += 3) { int t = sleeveTri[i + 1]; sleeveTri[i + 1] = sleeveTri[i + 2]; sleeveTri[i + 2] = t; }
         Pose(restPose);
+    }
+    /// <summary>手の先を除いた肌の三角形(絵の手を付けている時)。</summary>
+    public int[] TriWithout(double from) { var o = new List<int>(); for (int i = 0; i < tri.Length; i += 3) if (along_[tri[i]] < from && along_[tri[i + 1]] < from && along_[tri[i + 2]] < from) { o.Add(tri[i]); o.Add(tri[i + 1]); o.Add(tri[i + 2]); } return o.ToArray(); }
+    /// <summary>手首の太さ(立ち姿の、広い方)。</summary>
+    public double wristWide { get { double a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (int i = 0; i < rest.Length; i++) if (Math.Abs(along_[i] - 1.98) < .035) { a = Math.Min(a, rest[i].y); b = Math.Max(b, rest[i].y); c = Math.Min(c, rest[i].z); d = Math.Max(d, rest[i].z); } return Math.Max(b - a, d - c); } }
+    /// <summary>前腕の t(1〜2)の所の、画面で見た太さ。d: 前腕の向き(画面)。lo・hi: 腕の真ん中の線から左右のふちまで、deep: 手前へのふくらみ。</summary>
+    public void Girth(double t, double dx, double dy, out double lo, out double hi, out double deep)
+    {
+        var c = at[Lower] + (at[Hand] - at[Lower]) * (t - 1); lo = 1e9; hi = -1e9; deep = 0; for (int i = 0; i < skin.Length; i++) if (Math.Abs(along_[i] - t) < .04) { var q = skin[i] - c; double x = q.x * dy - q.y * dx; lo = Math.Min(lo, x); hi = Math.Max(hi, x); deep = Math.Max(deep, q.z); }
+        if (hi < lo) lo = hi = 0;
     }
     static LDV3 P2(float[] v) { return new LDV3(v[0], v[1], 0); }
     static double Clamp(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
