@@ -141,7 +141,7 @@ export function mouthOf(samples, rate) {
   const top = Math.max(voiced[Math.floor(0.9 * (voiced.length - 1))], peak * 0.2), floor = top * 0.08;
   const open = e.map((x, i) => {
     const near = e.slice(Math.max(0, i - 7), i + 8), lo = Math.min(...near), hi = Math.max(...near);
-    const level = Math.min(1, Math.max(0, (x - floor) / (top - floor)));
+    const level = Math.min(1, Math.max(0, (hi - floor) / (top - floor)));
     return level * Math.sqrt(hi - lo <= 1e-9 || hi - lo < hi * 0.3 ? 1 : Math.max(0, (x - lo) / (hi - lo)));
   });
   return open.filter((_, i) => i % 2 === 0).map((x) => Math.round(x * 1000) / 1000);

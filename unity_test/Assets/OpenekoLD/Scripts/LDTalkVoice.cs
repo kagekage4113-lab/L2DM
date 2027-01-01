@@ -50,7 +50,7 @@ namespace Openeko
             for (int i = 0; i < n; i++) { int c = i * hop + hop / 2, a = Math.Max(0, c - half), b = Math.Min(s.Length, c + half); double q = 0; for (int k = a; k < b; k++) q += s[k] * s[k]; e[i] = (float)Math.Sqrt(q / Math.Max(1, b - a)); }
             return e;
         }
-        /// <summary>10ミリ秒ごとの、口の開き(0〜1)</summary>
+        /// <summary>10ミリ秒ごとの、口の開き(0〜1)。もとの計算は「その時の大きさ」を2回掛けるので開きが小さくなりやすく、1回は近くの一番大きい所に替えた</summary>
         public static float[] Mouth(float[] s, int rate)
         {
             var e = Loud(s, rate); var open = new float[e.Length]; float peak = 0f; foreach (var x in e) peak = Math.Max(peak, x); if (peak <= 1e-5f) return open;
@@ -59,7 +59,7 @@ namespace Openeko
             for (int i = 0; i < e.Length; i++)
             {
                 float lo = float.MaxValue, hi = 0f; for (int k = Math.Max(0, i - span); k <= Math.Min(e.Length - 1, i + span); k++) { lo = Math.Min(lo, e[k]); hi = Math.Max(hi, e[k]); }
-                float level = Math.Min(1f, Math.Max(0f, (e[i] - floor) / (ceil - floor))), range = hi - lo;
+                float level = Math.Min(1f, Math.Max(0f, (hi - floor) / (ceil - floor))), range = hi - lo;
                 float shape = range <= 1e-9f || range < hi * Held ? 1f : Math.Max(0f, (e[i] - lo) / range); open[i] = level * (float)Math.Sqrt(shape);
             }
             return open;
