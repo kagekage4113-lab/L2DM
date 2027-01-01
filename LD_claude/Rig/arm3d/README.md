@@ -92,6 +92,23 @@ Inspector「肩を1枚の布でつなぐ」を切ると、前のつなぎ方に�
 - 指の点は `marks.json`（書き方は `ld/rig/arm3d_hands.py` の頭）。今の8枚の点は `ld/rig/arm3d/hand_marks.json`。左手の形の絵は `"left": true` と書けば、右手に直して使う（いいねの絵がそう）。
 - 絵や点を直した後は、`python ld/rig/arm3d_hands.py <絵のフォルダ> ld/rig/arm3d` → `python ld/rig/arm3d.py poses`。
 
+### 指の関節（ゴム手袋に見えないように）
+
+![お手本の絵・直す前・今](手の関節.jpg)
+
+形がなめらかで塗りが平らだと、どこが関節か分からず、ゴム手袋のように見える。ほかの人の手を開いて測り、足りない所を足した（`LDArm3DFingers.cs`）。
+
+| 見る所 | ほかの人の手 | 直す前の手 | 今 |
+|---|---|---|---|
+| 関節の曲がる長さ（指の太さが1） | [Godot XR Tools](https://github.com/GodotVR/godot-xr-tools) の手で 0.6〜1.2 | 0.9〜2.4（管のようにしなる） | 0.6〜0.7 |
+| 節の線・手のひらの線 | Godot XR Tools は、指の内側に関節ごとの線、手のひらに3本、背の節にしわ | 無し | 片手に46本 |
+| 爪 | Godot XR Tools も VRoid も、ふちの線がある | 無し | 線だけ描く |
+
+- 線は肌の面に付いていて、指と一緒に動く。まっすぐな指では内側の線が薄く短く、曲げると濃くなる。背のしわは、曲げると伸びて消える。横を向いた所は消える。
+- 曲げると細くなる節の外側は、関節から同じ距離へ戻して角を出す。
+- 手のひらの3本の場所は、Godot XR Tools の手としわの並びを見比べて決めた（データは入れていない）。
+- Inspector「指の関節」: 関節の曲がる長さ・指の節の太さ・曲げた関節の出っぱり・手の線の濃さと太さ・爪の線の濃さ。「関節の曲がる長さ」を 0 にすると、前の手に戻る。
+
 絵を足す・描き直す時は、右手が1つ・背景が白・腕が画像の端まで続く絵を1つのフォルダに入れて（名前は `ld/rig/arm3d_hands.py` の `NAMES`）、
 
 ```
@@ -103,7 +120,7 @@ python ld/rig/arm3d.py build unity_test/Assets/LD/<キャラ>      Unity の方�
 
 ## 調整する所（Inspector）
 
-肩を1枚の布でつなぐ・肩の布が形を守る強さ・腕の太さ・手の大きさ・腕を上げた時に肩も上がる角度・追いつく速さ・遅れる強さ・振る大きさ・線の太さと色（小さく映した時の細さの下限も）・重なりの影・影の広さ・遠近の強さ。
+肩を1枚の布でつなぐ・肩の布が形を守る強さ・腕の太さ・手の大きさ・腕を上げた時に肩も上がる角度・追いつく速さ・遅れる強さ・振る大きさ・線の太さと色（小さく映した時の細さの下限も）・重なりの影・影の広さ・遠近の強さ・指の関節（上の節）。
 
 ## まだの所
 
@@ -120,6 +137,7 @@ python ld/rig/arm3d.py build unity_test/Assets/LD/<キャラ>      Unity の方�
 |---|---|---|
 | Live2D の手のリグ（[Moleworks](https://moleworks.itch.io/live2d-advanced-hand-rig)・[absel14](https://absel14.itch.io/live2d-hand-rig)） | 有料、配り直し禁止 | このリポジトリに入れられない |
 | [BluePengcho の Live2D の手](https://github.com/BluePengcho/Open_Source_Hand_Tracking_Live2D_Model) | 自由に使える | 作者が「手のリグは練習で作った荒い物」と書いている。Cubism の道具も要る |
+| [Godot XR Tools](https://github.com/GodotVR/godot-xr-tools) の手（Miodrag Sejic） | CC0 | 関節の線・しわ・爪がそろっている。大人の男の写実の手なので形は使わず、関節の見せ方だけを手本にした |
 | VRoid の見本（Sendagaya Shino ほか、[madjin/vrm-samples](https://github.com/madjin/vrm-samples)）・[pink-vtuber](https://github.com/H0541yomi/pink-vtuber) の手 | CC0 | 同じ8枚の形をさせて並べると、指が短く、親指の付け根に穴が出た |
 
 ## 出どころと条件
@@ -128,9 +146,10 @@ python ld/rig/arm3d.py build unity_test/Assets/LD/<キャラ>      Unity の方�
 |---|---|
 | 腕と手の形: [MakeHuman](http://www.makehumancommunity.org/) の基本の体（[ffunch/vrm-avatar-maker](https://github.com/ffunch/vrm-avatar-maker) にある物から取り出した） | CC0 1.0 |
 | 手の形の元: [H0541yomi/pink-vtuber](https://github.com/H0541yomi/pink-vtuber) の手の身ぶり（この手に合わせて直した） | CC0 1.0 |
+| 指の関節の見せ方（曲がる長さ・線の場所）の手本: [Godot XR Tools](https://github.com/GodotVR/godot-xr-tools) の手（Miodrag Sejic）。データは入れていない | CC0 1.0 |
 | 手のサインの絵8枚 | このリポジトリの作者がAIで作った絵 |
 | 肩を1枚の網目で引っぱる考え方: [facebookresearch/AnimatedDrawings](https://github.com/facebookresearch/AnimatedDrawings)（コードは写さず、C# で書いた） | MIT |
 | 網目のふちを留め合わせる考え方: [nijigenerate/nijilive](https://github.com/nijigenerate/nijilive)（コードは写していない） | BSD-2-Clause |
 | ひねりを腕に沿って分ける考え方: [aigamedev916/anime-body](https://github.com/aigamedev916/anime-body) の `twist.rs`（コードは写さず、C# で書いた。モデルのデータは使っていない） | Apache-2.0 |
 
-確かめ: `sh ld/tools/unity_check/arm3d_check.sh`（面の向き・骨の長さ・急な動き・手を当てる所からのずれ・両手のすき間・ふだんは絵に入れ替わらないか・絵に入れ替える時に替わって戻るか・入れ替わる途中で立体の指と絵の指が重なっているか・絵の手の網目が裏返らないか・肩の布が立ち姿で元の絵と同じか・急に動かないか・裏返らないか・切って元へ戻るか）。
+確かめ: `sh ld/tools/unity_check/arm3d_check.sh`（面の向き・骨の長さ・急な動き・手を当てる所からのずれ・両手のすき間・ふだんは絵に入れ替わらないか・絵に入れ替える時に替わって戻るか・入れ替わる途中で立体の指と絵の指が重なっているか・絵の手の網目が裏返らないか・肩の布が立ち姿で元の絵と同じか・急に動かないか・裏返らないか・指の関節の曲がる長さ・手の線の本数と、伸びすぎないか・切って元へ戻るか）。
