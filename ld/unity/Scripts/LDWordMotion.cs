@@ -27,6 +27,7 @@ namespace Openeko
         public float stagger = 1f;              // 目・頭・体のずれ(1 が標準、0 で同時)
         public string pose = "";                // 一緒に呼ぶ姿勢(腕)
         public string expression = ""; public float expressionStrength = 1f, expressionFrom, expressionTo;   // 一緒に出す表情と、その時間(終わりが 0 なら最後まで)
+        public bool idle;                       // 何もしていない時に、自分から時々してよい動き(LDIdle が選ぶ)
         public float blush;                     // ほおを染める濃さ(0〜1)
         public int hops; public float hopHeight = 1f, hopAt;   // 跳ねる回数・高さ・始める時刻
 

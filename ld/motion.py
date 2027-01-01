@@ -37,7 +37,7 @@ CH = {
     'browY': ('眉の上げ下げ(-1〜1)', 0, -1, 1, None, .02),
     'eyeSmile': ('笑った下まぶた(0〜1)', 0, 0, 1, None, .03),
 }
-FIELDS = {'version': int, 'name': str, 'keys': list, 'about': str, 'loop': bool, 'duration': float, 'fadeIn': float, 'fadeOut': float, 'stagger': float, 'pose': str,
+FIELDS = {'version': int, 'name': str, 'keys': list, 'about': str, 'loop': bool, 'idle': bool, 'duration': float, 'fadeIn': float, 'fadeOut': float, 'stagger': float, 'pose': str,
           'expression': str, 'expressionStrength': float, 'expressionFrom': float, 'expressionTo': float, 'blush': float, 'hops': int, 'hopHeight': float, 'hopAt': float, 'lines': list}
 HEAD, BODY = ('angleX', 'angleY', 'angleZ'), ('bodyY', 'bodyZ')
 low = lambda s: unicodedata.normalize('NFC', str(s)).strip().lower()
@@ -129,6 +129,8 @@ def check(path, d, taken, pose_list, faces):
     if d.get('expressionTo') and d['expressionTo'] <= d.get('expressionFrom', 0): ng.append('expressionTo は expressionFrom より後にします')
     if d.get('pose') and pose_list is not None and not any(low(d['pose']) in [low(p['name'])] + [low(k) for k in p.get('keys', [])] for p in pose_list): ng.append(f'姿勢「{d["pose"]}」はありません。使える姿勢: {"、".join(p["name"] for p in pose_list)}')
     if d.get('expression') and faces is not None and low(d['expression']) not in faces: ng.append(f'表情「{d["expression"]}」はありません。使える表情は docs/使い方/動きの書き方_AIに渡す.md にあります')
+    if d.get('idle') and loop: ng.append('くり返す動きは、idle(何もしていない時に自分からする動き)にできません')
+    if d.get('idle') and (d.get('pose') or d.get('expression')): warn.append('idle の動きに姿勢か表情があります。呼んでいないのに、腕や気持ちが急に出て見えます')
     if loop and d.get('hops'): warn.append('くり返す動きの hops は、始めの1回だけ跳ねます')
     lines = d.get('lines', []); seen = {}
     if not lines: ng.append('lines(動き)が空です'); return ng, warn

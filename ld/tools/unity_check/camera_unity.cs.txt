@@ -1,6 +1,6 @@
 // camera_check.sh 用: 仮の Unity に足す物(声の口パクの型・目の切り抜きの型・JSON の書き出し)と、目・眉のシェーダー(ld/unity/Shaders/LDFaceLayer.shader)を1画素ずつ写した計算。
 using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.Reflection; using System.Text; using UnityEngine;
-namespace uLipSync { public struct LipSyncInfo { public string phoneme; public float volume; } public class Ev { readonly List<Action<LipSyncInfo>> l=new List<Action<LipSyncInfo>>(); public void AddListener(Action<LipSyncInfo> a)=>l.Add(a); public void RemoveListener(Action<LipSyncInfo> a)=>l.Remove(a); public void Invoke(LipSyncInfo i){ foreach(var a in l.ToArray()) a(i); } } public class uLipSync : MonoBehaviour { public Ev onLipSyncUpdate=new Ev(); } }
+namespace uLipSync { public struct LipSyncInfo { public string phoneme; public float volume, rawVolume; } public class Ev { readonly List<Action<LipSyncInfo>> l=new List<Action<LipSyncInfo>>(); public void AddListener(Action<LipSyncInfo> a)=>l.Add(a); public void RemoveListener(Action<LipSyncInfo> a)=>l.Remove(a); public void Invoke(LipSyncInfo i){ foreach(var a in l.ToArray()) a(i); } } public class uLipSync : MonoBehaviour { public Ev onLipSyncUpdate=new Ev(); } }
 namespace UnityEngine {
   public class SpriteMask : Renderer { public Sprite sprite; } 
   // 声: 時計(Time.time)に合わせて鳴っている事にする。音は出さない

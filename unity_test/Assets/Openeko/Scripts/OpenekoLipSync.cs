@@ -46,6 +46,10 @@ namespace Openeko
         [System.NonSerialized] public float driveWeight, driveOpen;
         [System.NonSerialized] public string driveVowel = "";
 
+        // 声の生の大きさ(RMS)から、口の開き(0〜1)を決める部品(LDSpeak)。無い時・負の数が返った時は、今までの開き方
+        [System.NonSerialized] public System.Func<float, float, float> opener;
+        [System.NonSerialized] public string sayVowel = "";      // 音なしで言っている文の母音(言っていなければ空)
+
         // 会話のプログラムから届いた口(LDTalk が毎コマ入れる)。talkOn の間は、開きをこの値にする。talkVowel が空なら、母音は今までどおり uLipSync が聞き分けた物
         [System.NonSerialized] public bool talkOn, talkQuiet;      // talkQuiet: 声を途中で止めた後に、uLipSync に残った最後の音の大きさで口が開いたままになるのを防ぐ
         [System.NonSerialized] public AudioSource talkSource;       // ここがまた鳴り始めたら、talkQuiet は自分で切れる
@@ -62,7 +66,7 @@ namespace Openeko
         public Vector2 Size { get; private set; } = Vector2.one;
 
         string phoneme = "-";
-        float targetVolume = 0f;
+        float targetVolume = 0f, rawVolume = 0f;
         float smooth = 0f;
         float lastChange = -10f;
         Sprite current;
@@ -102,7 +106,7 @@ namespace Openeko
         public void OnLipSyncUpdate(uLipSync.LipSyncInfo info)
         {
             phoneme = info.phoneme;
-            targetVolume = info.volume;
+            targetVolume = info.volume; rawVolume = info.rawVolume > 0f || info.volume <= 0f ? info.rawVolume : Mathf.Pow(10f, info.volume - 2.5f);      // 生の大きさを入れない呼び方でも動くように、逆算する
         }
 
         // 表情の切り替え側から呼ぶ: 喋っていないときの口を替える
@@ -159,14 +163,17 @@ namespace Openeko
             Sprite rest = restSprite != null ? restSprite : closed;
             float open01 = Mathf.Clamp01((smooth - closeVolume) / Mathf.Max(0.0001f, fullVolume - closeVolume));
 
+            float byTalk = opener != null ? opener(talkOn || talkQuiet ? 0f : rawVolume, dt) : -1f; if (byTalk >= 0f) open01 = byTalk;
+            bool saying = opener != null && !string.IsNullOrEmpty(sayVowel);
+
             // カメラの口: 声が鳴っていない時だけ
-            bool byFace = !talkOn && driveWeight > 0.01f && smooth <= closeVolume;
+            bool byFace = !talkOn && driveWeight > 0.01f && smooth <= closeVolume && !saying && !(byTalk > 0.02f);
             if (byFace) open01 = string.IsNullOrEmpty(driveVowel) ? 0f : Mathf.Clamp01(driveOpen);
 
             if (talkOn) open01 = Mathf.Clamp01(talkOpen);
 
             // 母音の形は、最短の間隔を空けて替える
-            var v = byFace ? VowelSprite(driveVowel) : talkOn && !string.IsNullOrEmpty(talkVowel) ? VowelSprite(talkVowel) : VowelSprite();
+            var v = byFace ? VowelSprite(driveVowel) : talkOn && !string.IsNullOrEmpty(talkVowel) ? VowelSprite(talkVowel) : saying ? VowelSprite(sayVowel) : VowelSprite();
             if (talkOn && v == null && vowelSprite == null) v = a;      // まだ母音が分からない、話し始め
             if (v != null && v != vowelSprite && Time.time - lastChange >= minHoldSeconds)
             {

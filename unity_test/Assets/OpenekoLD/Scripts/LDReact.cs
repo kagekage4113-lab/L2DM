@@ -94,6 +94,8 @@ namespace Openeko
         [NonSerialized] public float moreBlush;
         /// <summary>照れて目をそらすのを休む(言葉で足した動きの間。身ぶりの途中で、別の照れが始まらないように)。</summary>
         [NonSerialized] public bool calm;
+        /// <summary>自分から始めたしぐさ(LDIdle)の間。頭や目が動いていても、だれかに動かされたのではないので、眠くなるまでの時間を数え続ける。</summary>
+        [NonSerialized] public bool idling;
         /// <summary>眠気を覚ます(話しかけられた時など)。</summary>
         public void Wake() { woken = true; }
         /// <summary>見る方向をほかが決めている間は true(LDTalk の視線)。照れて目をそらさない</summary>
@@ -197,7 +199,7 @@ namespace Openeko
         readonly float[] shutLog = new float[30], timeLog = new float[30]; int logAt;
         void Nap(float dt, float self)
         {
-            bool moved = Moved(); bool can = sleepy && self > .5f && !Acting && (eyes == null || !eyes.InThought);
+            bool moved = Moved(); bool can = sleepy && (idling || self > .5f && !Acting) && (eyes == null || !eyes.InThought);
             if (!can || moved && !tryNap) { if (Drowsy > .3f && (shut || lid > .5f)) Startle(); idle = 0f; shut = asleep = tryNap = false; clock = 0f; } else idle += tryNap ? dt * Mathf.Max(1f, sleepRamp / 20f) : dt;
             float d = can ? Mathf.Clamp01((idle - sleepAfter) / Mathf.Max(1f, sleepRamp)) : 0f; Drowsy = d; float want = 0f, slow = .12f;
             if (d > 0f)

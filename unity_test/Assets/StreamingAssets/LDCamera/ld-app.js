@@ -8,15 +8,16 @@ import { BodyCapture } from "./web/body-camera.js";
 import { startBackgroundClock } from "./web/background-clock.js";
 import { startFakeFace } from "./web/fake-face.js";
 import { LDMap, LABELS, FULL } from "./ld-map.js";
+import { ArmGuard } from "./ld-arms.js";
 
 /** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
 const KEY = "ld-camera";
-const settings = { gain: 1, smooth: 0.35, shut: 0.5, mirror: true, body: true, device: "", ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+const settings = { gain: 1, smooth: 0.35, shut: 0.5, mirror: true, body: true, armHold: true, device: "", ...JSON.parse(localStorage.getItem(KEY) || "{}") };
 const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
 
 // ---------------------------------------------------------------- 顔を読む
-const face = new FacePose(), body = new BodyPose(), map = new LDMap();
+const face = new FacePose(), body = new BodyPose(), map = new LDMap(), arms = new ArmGuard();
 /** @type {(() => void) | null} */ let fakeStop = null;
 let mode = "off"; // off | camera | fake
 /** @type {number[] | null} */ let still = null;
@@ -30,7 +31,7 @@ const camera = new CameraCapture($("video"), (result, now) => face.update(result
   if (state === "running") { void devices(); if (settings.body) bodyCamera.start(); }
   if (["cameraBlocked", "cameraUnavailable", "modelError"].includes(state)) setMode("off", true);
 });
-const bodyCamera = new BodyCapture($("video"), (result, now, aspect) => body.update(result, now, aspect), () => {});
+const bodyCamera = new BodyCapture($("video"), (result, now, aspect) => { body.update(result, now, aspect); arms.update(result, now, aspect); }, () => {});
 
 /** @param {string} text */
 function say(text) { if ($("say").textContent !== text) $("say").textContent = text; }
@@ -40,7 +41,7 @@ function setMode(next, keep) {
   const was = mode; mode = next;
   if (was === "camera" && next !== "camera") { bodyCamera.stop(); camera.stop(); }
   if (was === "fake" && fakeStop) { fakeStop(); fakeStop = null; }
-  if (was !== next) { face.reset(); body.reset(); firstSeen = 0; still = null; centered = false; }
+  if (was !== next) { face.reset(); body.reset(); arms.reset(); firstSeen = 0; still = null; centered = false; }
   $("video").hidden = next !== "camera";
   $("start").textContent = next === "camera" ? "カメラを止める" : "カメラを使う";
   $("fake").textContent = next === "fake" ? "試すのをやめる" : "カメラなしで試す";
@@ -50,7 +51,7 @@ function setMode(next, keep) {
 }
 $("start").onclick = () => setMode(mode === "camera" ? "off" : "camera");
 $("fake").onclick = () => setMode(mode === "fake" ? "off" : "fake");
-$("center").onclick = () => { const now = performance.now(); if (face.calibrate(now)) { body.calibrate(now); centered = true; say("今の顔を正面にしました。"); } };
+$("center").onclick = () => { const now = performance.now(); if (face.calibrate(now)) { body.calibrate(now); arms.calibrate(now); centered = true; say("今の顔を正面にしました。"); } };
 
 async function devices() {
   const list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"), box = $("device");
@@ -62,7 +63,8 @@ for (const [id, key] of [["gain", "gain"], ["smooth", "smooth"]]) { $(id).value 
 $("shut").value = 1.1 - settings.shut; $("shut").oninput = () => { settings.shut = 1.1 - Number($("shut").value); save(); }; // 右へ動かすほど、少しのまばたきで閉じる
 $("mirror").checked = settings.mirror; $("mirror").onchange = () => { settings.mirror = $("mirror").checked; $("video").classList.toggle("mirror", settings.mirror); save(); };
 $("video").classList.toggle("mirror", settings.mirror);
-$("body").checked = settings.body; $("body").onchange = () => { settings.body = $("body").checked; save(); if (mode === "camera") settings.body ? bodyCamera.start() : (bodyCamera.stop(), body.reset()); };
+$("body").checked = settings.body; $("body").onchange = () => { settings.body = $("body").checked; save(); if (mode === "camera") settings.body ? bodyCamera.start() : (bodyCamera.stop(), body.reset(), arms.reset()); };
+$("arms").checked = settings.armHold; $("arms").onchange = () => { settings.armHold = $("arms").checked; save(); };
 
 // ---------------------------------------------------------------- 毎コマ: 数字を作って送る(画面が隠れていても続ける)
 startBackgroundClock((now) => {
@@ -74,9 +76,9 @@ startBackgroundClock((now) => {
     if (tracking && !centered && face.face) {
       // 正面らしい向きのまま、1.2秒動かなかった時に登録する。傾けたまま登録すると、ずっと傾いてしまう。それまでは、カメラから見た向きのまま動かす
       const { yaw, pitch, roll } = face.face; if (!still || Math.max(Math.abs(yaw - still[0]), Math.abs(pitch - still[1]), Math.abs(roll - still[2])) > 4 || Math.abs(yaw) > 15 || Math.abs(roll) > 10) { still = [yaw, pitch, roll]; firstSeen = now; }
-      if (now - firstSeen > 1200 && face.calibrate(now)) { centered = true; say("今の顔を正面にしました。ずれたら「今の顔を正面にする」を押してください。"); }
+      if (now - firstSeen > 1200 && face.calibrate(now)) { arms.calibrate(now); centered = true; say("今の顔を正面にしました。ずれたら「今の顔を正面にする」を押してください。"); }
     }
-    values = map.values(face, f.params, b, dt, { mirror: settings.mirror, shut: settings.shut, body: settings.body });
+    values = map.values(face, f.params, b, dt, { mirror: settings.mirror, shut: settings.shut, body: settings.body, arms: settings.armHold ? arms : null, now });
   } else if (tracking) { tracking = false; $("center").disabled = true; }
   void send(now);
   if (now - lastDraw > 100) { lastDraw = now; draw(now); }

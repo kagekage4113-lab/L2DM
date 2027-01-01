@@ -45,7 +45,7 @@ namespace Openeko
         readonly List<LDPerformance> list = new List<LDPerformance>(); readonly LDPerformanceRecorder recorder = new LDPerformanceRecorder();
         LDPerformance playing; float time, lastW, fade, oldW; readonly float[] value = LDFaceValues.New(), old = LDFaceValues.New();
         LDRigPlayer rig; LDFace face; OpenekoEmotion emotion; bool ready; int waited;
-        readonly LDWordMotionList words = new LDWordMotionList(); LDWordMotion word; float wordSize = 1f, wordSpeed = 1f, turned; bool hopped, faceOn, noFace, keepWas; LDPoseData wordPose; LDFace.Expression faceWas; float powerWas; OpenekoMotion body; LDLively lively; LDReact react;
+        readonly LDWordMotionList words = new LDWordMotionList(); LDWordMotion word; float wordSize = 1f, wordSpeed = 1f, turned; bool hopped, faceOn, noFace, keepWas, byIdle, idleTail; LDPoseData wordPose; LDFace.Expression faceWas; float powerWas; OpenekoMotion body; LDLively lively; LDReact react;
 
         /// <summary>録画した演技の一覧。</summary>
         public IList<LDPerformance> Recordings { get { return list; } }
@@ -89,7 +89,7 @@ namespace Openeko
             Reload();
         }
         void OnEnable() { if (rig != null) rig.playRecorded = PlayRecorded; }
-        void OnDisable() { if (rig != null) { rig.playRecorded = null; rig.keepExpression = false; } recorder.Cancel(); playing = null; EndWord(); if (drive != null) { drive.actingWeight = 0f; drive.actingUses = LDWordMotion.All; } }
+        void OnDisable() { if (rig != null) { rig.playRecorded = null; rig.keepExpression = false; } recorder.Cancel(); playing = null; EndWord(); idleTail = false; if (react != null) react.idling = false; if (drive != null) { drive.actingWeight = 0f; drive.actingUses = LDWordMotion.All; } }
 
         /// <summary>フォルダの録画を読み直す。</summary>
         [ContextMenu("録画を読み直す")]
@@ -130,6 +130,11 @@ namespace Openeko
             var p = Find(name); if (p == null) return PlayWord(name, size, speed); Hand(); EndWord(); playing = p; time = 0f; Version++; return true;
         }
 
+        /// <summary>何もしていない時のしぐさ(LDIdle)として始める。呼ばれた動きと違い、眠くなるのを止めない。</summary>
+        public bool PlayIdle(string name, float size, float speed) { if (playing != null || word != null || PlayingPose != "" || !PlayWord(name, size, speed)) return false; byIdle = true; return true; }
+        /// <summary>いまの動きは、自分から始めたしぐさか。</summary>
+        public bool Idling { get { return word != null && byIdle; } }
+
         // ---------------------------------------------------------------- 言葉で足した動き
         /// <summary>フォルダが変わっていれば、読み直す。</summary>
         void Look() { if (useMotions && words.Refresh(Path.Combine(Application.streamingAssetsPath, string.IsNullOrEmpty(motionFolder) ? "LDMotions" : motionFolder))) { Version++; foreach (var b in words.Bad) Debug.LogWarning("LD 動き: 使えないファイルを飛ばしました。" + b, this); } }
@@ -137,7 +142,7 @@ namespace Openeko
         {
             if (!useMotions) return false; if (rig != null && rig.Running && rig.poses != null && rig.poses.Find(name) != null) { LetFace(); noFace = true; return false; }   // 前からある姿勢の名前が先
             var m = words.Find((name ?? "").Trim()); if (m == null) { Look(); m = words.Find((name ?? "").Trim()); } if (m == null) { LetFace(); noFace = true; return false; }
-            Hand(); EndWord(); word = m; playing = null; time = 0f; turned = 0f; hopped = noFace = false; wordSize = Mathf.Clamp(size, .2f, 1.5f); wordSpeed = Mathf.Clamp(speed, .25f, 2f);
+            Hand(); EndWord(); word = m; playing = null; time = 0f; turned = 0f; hopped = noFace = byIdle = false; wordSize = Mathf.Clamp(size, .2f, 1.5f); wordSpeed = Mathf.Clamp(speed, .25f, 2f);
             if (m.pose != "" && rig != null && rig.Running && rig.poses != null && rig.poses.Find(m.pose) != null) { rig.SetEmotion(m.pose); wordPose = rig.poses.Current; noFace = false; }
             Version++; return true;
         }
@@ -146,7 +151,7 @@ namespace Openeko
         void EndWord()
         {
             if (word == null) return; LetFace(); word = null; if (wordPose != null && rig != null && rig.Running && rig.poses != null && rig.poses.Current != null && rig.poses.Current.name == wordPose.name) rig.SetEmotion("");
-            wordPose = null; if (body != null) body.driveTurnSpeed = 0f; if (react != null) { react.moreBlush = 0f; react.calm = false; }
+            wordPose = null; if (body != null) body.driveTurnSpeed = 0f; if (react != null) { react.moreBlush = 0f; react.calm = false; idleTail = byIdle; }
         }
         // 表情を借りる・返す。SetExpression で選んだ表情がある間と、途中で別の感情が呼ばれた後(noFace)は、借りない
         void TakeFace()
@@ -167,7 +172,7 @@ namespace Openeko
             float k = wordSize * motionSize; if (k != 1f) for (int i = 0; i < value.Length; i++) { float n = LDFaceValues.Neutral(i); value[i] = LDFaceValues.Clean(i, n + (value[i] - n) * k); }
             if (word.Shows(time)) TakeFace(); else LetFace();
             if (word.hops > 0 && !hopped && time >= word.hopAt) { hopped = true; if (lively == null) lively = Find<LDLively>(); if (lively != null && lively.use && lively.hop) lively.Hop(word.hops, word.hopHeight * k); }
-            if (react == null) react = Find<LDReact>(); if (react != null) { react.Wake(); react.moreBlush = word.blush * w; react.calm = true; }   // 動いている間は、眠くならない
+            if (react == null) react = Find<LDReact>(); if (react != null) { if (!byIdle) react.Wake(); react.moreBlush = word.blush * w; react.calm = true; react.idling = byIdle; }   // 動いている間は、眠くならない
             float yaw = value[LDFaceValues.AngleX] * w; if (body != null && dt > 0f) body.driveTurnSpeed = (yaw - turned) / dt * hairDrag; turned = yaw; time += dt * wordSpeed * motionSpeed; return w;
         }
         /// <summary>姿勢・ダンスだけをやめる。</summary>
@@ -281,6 +286,7 @@ namespace Openeko
                 fade = Mathf.Max(0f, fade - dt / .3f); float q = fade * fade * (3f - 2f * fade), a = oldW * q, b = w * (1f - q), all = a + b;
                 if (all > 0f) for (int i = 0; i < value.Length; i++) value[i] = (old[i] * a + value[i] * b) / all; w = all;
             }
+            if (word == null && react != null) { if (fade <= 0f) idleTail = false; react.idling = idleTail; }      // しぐさをやめて、ふだんへ戻る間も、しぐさのうち
             if (fade > 0f) uses |= usesWas; else usesWas = uses;
             lastW = w; if (drive != null) { Array.Copy(value, drive.Acting, value.Length); drive.actingWeight = w * (word != null ? 1f : strength); drive.actingUses = uses; }
             if (recorder.Recording) Capture(dt);

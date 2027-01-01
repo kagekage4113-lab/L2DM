@@ -1,0 +1,27 @@
+ほかの作品から移した物の条文。LDIdle.cs・LDSpeak.cs・ld-arms.js・ld/tools/review/ で使っている。
+
+==== mesh-avatar-studio https://github.com/shinshin86/mesh-avatar-studio
+使った所: しぐさの時刻と値・つなぎ方・ばねの固さ(packages/runtime/src/engine/motions.js・motion.js)、音の切れ目で閉じる口とかなの読み方(motion.js の speechMouth・kana.js・lip-sync.ts)、手を上げた時に体の傾きを止める式(src/live/body-tracking.ts)、点検の姿勢の選び方と網目の数え方(tools/render-poses.mjs・quality-metrics.mjs)
+見本のキャラ(samples/miko-qipao)は MIT ではない別の規約なので、絵もデータも入れていない。
+
+MIT License
+
+Copyright (c) 2026 Yuki Shindo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
