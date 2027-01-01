@@ -35,6 +35,8 @@ rep('public static RenderTexture active; public static RenderTexture GetTemporar
 rep('enum RenderTextureReadWrite { Default }', 'enum RenderTextureReadWrite { Default, sRGB }')
 rep('public static void Blit(Texture a,RenderTexture b){}', 'public static void Blit(Texture a,RenderTexture b){ b.pix=((Texture2D)a).pix; }')
 rep('public void ReadPixels(Rect r,int x,int y){}', 'public void ReadPixels(Rect r,int x,int y){ pix=(Color32[])RenderTexture.active.pix.Clone(); }')
+# 足した動きのボタン(LDActor)
+rep('public static class GUI { ', 'public class GUIStyle { public int fontSize; public bool wordWrap; public GUIStyle(GUIStyle s){} public GUIStyle(){} } public class GUISkin { public GUIStyle label=new GUIStyle(); } public static class GUI { public static GUISkin skin=new GUISkin(); public static void Box(Rect r,string s){} public static void Label(Rect r,string s,GUIStyle g){} public static Vector2 BeginScrollView(Rect r,Vector2 v,Rect q)=>v; public static void EndScrollView(){} ')
 # 光と気持ちの反応(LDReact)が使う物。Camera.Render は、その時に見えている物を、黒と白の背景で2回描いて、透明さを求める
 rep('public static bool GetKeyDown(KeyCode k)=>false;', 'public static bool anyKey; public static bool GetKeyDown(KeyCode k)=>false;')
 rep('public void Encapsulate(Vector3 p){}', 'public void Encapsulate(Vector3 p){} public void Encapsulate(Bounds b){ var a=min; var c=max; var d=b.min; var e=b.max; var lo=new Vector3(Math.Min(a.x,d.x),Math.Min(a.y,d.y),Math.Min(a.z,d.z)); var hi=new Vector3(Math.Max(c.x,e.x),Math.Max(c.y,e.y),Math.Max(c.z,e.z)); center=(lo+hi)*.5f; size=hi-lo; }')

@@ -123,6 +123,8 @@ function render() {
   if (s.recording && !wasRec) recAt = performance.now(); if (!s.recording) $("recsay").textContent = s.message || "カメラを使っている間の動きを、60秒まで録れます。"; wasRec = !!s.recording;
   $("rec").textContent = s.recording ? "止めて残す" : "録画する"; $("cancel").hidden = !s.recording;
   $("poses").replaceChildren(...(s.poses?.length ? [button("ふだん", () => command({ cmd: "stopPose" }), !s.pose), ...s.poses.map((p) => button(p, () => command({ cmd: "play", name: p }), s.pose === p))] : [note("このキャラの場面には全身リグが無いので、姿勢とダンスは選べません。")]));
+  const ms = s.motions || []; $("motions").replaceChildren(...(ms.length ? ms.map((m) => { const on = s.motion === m.name, b = button(m.name + (m.loop ? "(くり返す)" : ""), () => command(on ? { cmd: "stopMotion" } : { cmd: "play", name: m.name, value: Number($("msize").value) }), on); b.title = m.about; return b; }) : [note("StreamingAssets/LDMotions に動きのファイルを置くと、ここに出ます。")]));
+  $("badmotions").textContent = (s.badMotions || []).length ? `使えないファイル: ${s.badMotions.join(" / ")}` : "";
   $("faces").replaceChildren(button("選ばない", () => command({ cmd: "expression", name: "" }), !s.expression), ...(s.expressions || []).map((e) => button(e, () => command({ cmd: "expression", name: e, value: Number($("power").value) }), s.expression === e)));
   if (!$("takes").contains(document.activeElement) || document.activeElement?.tagName !== "INPUT") $("takes").replaceChildren(...(s.recordings || []).map(take));
 }
@@ -135,8 +137,11 @@ function take(r) {
   const more = document.createElement("details"), sum = document.createElement("summary"), e = document.createElement("div"); sum.textContent = "直す"; e.className = "row";
   /** @param {string} label @param {number} v @param {number} step */
   const num = (label, v, step) => { const l = document.createElement("label"), i = document.createElement("input"); i.type = "number"; i.step = String(step); i.min = "0"; i.value = String(Math.round(v * 100) / 100); l.append(label + " ", i); e.append(l); return i; };
+  const all = () => ({ name: r.name, from: Number(from.value), to: Math.min(Number(to.value), r.duration), speed: Number(speed.value), smooth: Number(smooth.value), loop: loop.checked });
   const from = num("始め(秒)", r.from, 0.1), to = num("終わり(秒)", r.to, 0.1), speed = num("速さ", r.speed, 0.1), l = document.createElement("label"), loop = document.createElement("input"); loop.type = "checkbox"; loop.checked = r.loop; l.append(loop, " くり返す"); e.append(l);
-  e.append(button("直して残す", () => { (/** @type {HTMLElement} */ (document.activeElement))?.blur(); void command({ cmd: "edit", name: r.name, from: Number(from.value), to: Math.min(Number(to.value), r.duration), speed: Number(speed.value), loop: loop.checked }); }));
+  const soft = document.createElement("label"), smooth = document.createElement("input"); smooth.type = "range"; smooth.min = "0"; smooth.max = "1"; smooth.step = "0.05"; smooth.value = String(r.smooth || 0); smooth.style.width = "110px"; soft.append("なめらかさ ", smooth); e.append(soft);
+  e.append(button("試す", () => void command({ cmd: "try", ...all() })), button("元の長さと速さに戻す", () => { from.value = "0"; to.value = String(Math.round(r.duration * 100) / 100); speed.value = "1"; smooth.value = "0"; }));
+  e.append(button("直して残す", () => { (/** @type {HTMLElement} */ (document.activeElement))?.blur(); void command({ cmd: "edit", ...all() }); }));
   let sure = false; const out = button("一覧から外す", () => { if (!sure) { sure = true; out.textContent = "本当に外す"; setTimeout(() => { sure = false; out.textContent = "一覧から外す"; }, 4000); return; } void command({ cmd: "remove", name: r.name }); }); e.append(out);
   more.append(sum, e); d.append(row, more); return d;
 }

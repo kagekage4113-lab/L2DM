@@ -2,7 +2,7 @@
 //   ファイル(JSON、version 1): 名前・くり返すか・長さ・切り取る範囲・速さと、動いた数字ごとの「時刻と値」の点。点の間はまっすぐつなぐ。
 //   見た目ではなく LDFaceValues の数字を残すので、録画した時に踊っていても踊りは入らない。どのキャラでも再生できる。
 //
-// 30コマ/秒へのそろえ方・点の間引き・最長60秒・切り取りと速さの考え方は、次のプログラムの web/recorder.js と tools/gen_motions.py・tools/recording_edits.py を参考に、C# で書き直した物です。
+// 30コマ/秒へのそろえ方・点の間引き・最長60秒・切り取りと速さ・なめらかさの考え方は、次のプログラムの web/recorder.js と tools/gen_motions.py・tools/recording_edits.py を参考に、C# で書き直した物です。
 //   live2d-add-motion-sample-web-ui  Copyright (c) 2026 Yuki Shindo  MIT License
 //   全文: unity_test/Assets/StreamingAssets/LDCamera/web/LICENSE
 using System;
@@ -20,10 +20,11 @@ namespace Openeko
         public string name = "", recordedAt = "";
         public bool loop;
         public float duration, trimStart, trimEnd, speed = 1f;
+        public float smooth;   // なめらかさ(0 = 録ったまま、1 = 前後5コマの平均)。録った点は変えず、再生する時に掛ける
         public LDPerformanceLine[] lines = new LDPerformanceLine[0];
 
         public const float MaxSeconds = 60f, Fps = 30f, Ease = .3f;
-        int[] at;   // lines の並び → LDFaceValues の番号
+        int[] at; protected int At(int line) { return at[line]; }   // lines の並び → LDFaceValues の番号
 
         /// <summary>切り取りと速さを入れた長さ(秒)。</summary>
         public float Length { get { return Mathf.Max(1f / Fps, (End - Start) / Speed); } }
@@ -34,7 +35,7 @@ namespace Openeko
         float Seam { get { return Mathf.Min(.4f * Speed, .3f * (End - Start)); } }
 
         /// <summary>読んだ物が使えるか。使えなければ理由を返し、使えれば null。</summary>
-        public string Check()
+        public virtual string Check()
         {
             if (version != 1) return "版が違います"; if (string.IsNullOrEmpty(name)) return "名前がありません";
             if (!(duration > 0f) || duration > MaxSeconds + 1f || lines == null || lines.Length == 0) return "動きが入っていません";
@@ -55,6 +56,13 @@ namespace Openeko
             float d = l.t[b] - l.t[a]; return d > 0f ? l.v[a] + (l.v[b] - l.v[a]) * (s - l.t[a]) / d : l.v[b];
         }
 
+        // 30コマ/秒で前後5コマ(合わせて11コマ)の平均へ、smooth の分だけ寄せる。切り取った範囲の外は見ない
+        float Read(LDPerformanceLine l, float s)
+        {
+            float x = At(l, s); if (!(smooth > 0f)) return x; float a = Start, b = End, sum = 0f; int n = 0; for (int k = -5; k <= 5; k++) { float q = s + k / Fps; if (q < a - 1e-4f || q > b + 1e-4f) continue; sum += At(l, q); n++; }
+            return n > 0 ? x + (sum / n - x) * Mathf.Clamp01(smooth) : x;
+        }
+
         /// <summary>始めてから time 秒の値を o に書き、強さ(0〜1)を返す。1回だけの動きは始めと終わりをなめらかに出入りさせ、終わったら done。</summary>
         public float Sample(float time, float[] o, out bool done)
         {
@@ -68,7 +76,7 @@ namespace Openeko
             }
             for (int i = 0; i < lines.Length; i++)
             {
-                if (at[i] < 0) continue; float x = At(lines[i], a + s); if (mix < 1f) x = Mathf.Lerp(At(lines[i], a + len + s), x, mix); o[at[i]] = LDFaceValues.Clean(at[i], x);
+                if (at[i] < 0) continue; float x = Read(lines[i], a + s); if (mix < 1f) x = Mathf.Lerp(Read(lines[i], a + len + s), x, mix); o[at[i]] = LDFaceValues.Clean(at[i], x);
             }
             return w;
         }

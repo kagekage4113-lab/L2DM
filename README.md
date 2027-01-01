@@ -2,7 +2,7 @@
 
 立ち絵1枚と、Gemini に描いてもらった部品の絵から、Unity で動く2Dアバターを作る仕組み。L2DM / ML2D は旧名。
 
-> 全身リグ・ダンス・顔の向き・配信用の背景・キャラメイク・カメラ・生きて見える動き・目の動きは、本物の Unity とブラウザではまだ確かめていない（2027-01-01）。
+> 全身リグ・ダンス・顔の向き・配信用の背景・キャラメイク・カメラ・生きて見える動き・目の動き・言葉で足す動きは、本物の Unity とブラウザではまだ確かめていない（2027-01-01）。
 
 ## まず見る
 
@@ -20,12 +20,14 @@
 | R キー | 立ち姿へ戻る |
 | 左のボタン | 「悩む」「腕組み」「腰に手」「喜ぶ」「しょんぼり」「照れる」「手を振る」「指さす」「ピース」「いいね」「ウインク」「指ハート」「ダンス」（`Youmu04` は腕と指も動く） |
 | 一番上のボタン | 全身リグを切って、前の動きと見比べる |
+| F6 | 言葉で足した動きの一覧（うなずく・びっくり など） |
 | F7・F8・F9 | カメラの寄り引き |
 
 プログラムからは、名前1つで姿勢と表情が一緒に変わる。
 
 ```csharp
 GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る。"" でふだんへ戻る
+GetComponent<LDRigPlayer>().SetEmotion("うなずく");  // 言葉で足した動き。再生中に F6 で一覧が出る
 ```
 
 顔を左右に向ける: `Assets/LD/<名前>/scene_camera` を開いて再生し、`,`（左）`.`（右）`/`（正面）。11体全部で動く。**F11** で背景が1色か透明になり、OBS に映せる（[OBS で配信に映す](docs/使い方/8_カメラで動かす.md#obs-で配信に映す)）。
@@ -47,6 +49,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | キャラを作る・目や色を変える・Unity で組み立てる | [キャラを作る](docs/使い方/1_キャラを作る.md) |
 | ほかのキャラも、つかんで動かせるようにする | [全身リグを付ける](docs/使い方/2_全身リグを付ける.md) |
 | 姿勢・表情・ダンスを呼ぶ、足す、曲に合わせる。まばたき・揺れ・目の動きを直す | [姿勢・表情・ダンス](docs/使い方/3_姿勢・表情・ダンス.md) |
+| **言葉で頼んで、新しい動きを足す**（うなずく・びっくり など14個は最初から入っている） | [言葉で動きを足す](docs/使い方/9_言葉で動きを足す.md) |
 | 顔を左右・上下に向ける | [顔を左右・上下に向ける](docs/使い方/4_顔を横に向ける.md) |
 | 腕はどこまで動くか、次に何が要るか | [腕の今と、次の案](docs/使い方/5_腕.md) |
 | コードを直す（守ること・検査・ブランチ） | [コードを直す人へ](docs/使い方/6_コードを直す人へ.md) |
@@ -63,6 +66,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | まばたき・口パク・うなずき・髪と布の揺れ・影 | 全キャラ | 使える |
 | 全身リグ: 頭・手・腰・足をつかんで動かす。人の動く範囲で止まる | 見本は `Youmu04`。ほかは手順で付ける | Unity 未確認 |
 | 姿勢と表情を名前で呼ぶ（悩む・腕組み・喜ぶ など） | 全身リグを付けたキャラ | Unity 未確認 |
+| [言葉で足す動き](docs/使い方/9_言葉で動きを足す.md)（AI がファイルを1つ書く。見本14個） | 全キャラ（腕は全身リグを付けたキャラだけ） | Unity 未確認 |
 | ダンス（120拍、8拍のくり返し） | 腕まで踊るのは `Youmu04`。ほかは体・首・ひじから先 | Unity 未確認 |
 | 顔を左右28度・上下12〜14度向ける（絵1枚のまま） | Unity にある11体。咲夜は左右22度、霊夢は横向きの絵で左右26度 | Unity 未確認 |
 | 背景を1色か透明にして OBS へ映す | `scene_camera` がある11体 | Unity・OBS 未確認 |
@@ -82,7 +86,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | [iki](https://github.com/zeikar/iki)（Copyright (c) 2026 Zeikar） | 絵1枚のまま顔を向ける計算 | MIT License（[条文](LD_claude/Rig/one_picture/LICENSE-iki.txt)） |
 | iki | まばたきの、まつ毛の閉じ方 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | iki・[Anime2.5DRig](https://github.com/852wa/Anime2.5DRig)（Copyright (c) 2026 hakoniwa） | 口の開き方、あご、息 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
-| live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
+| live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面、言葉で足す動きの点検と点のつなぎ方 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
 | [uLipSync](https://github.com/hecomi/uLipSync)（hecomi） | 声に合わせた口パク | MIT License |
 
 ## フォルダ

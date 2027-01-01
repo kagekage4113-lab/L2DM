@@ -49,6 +49,10 @@ input[type=text],input[type=number],select{background:var(--bg);border:1px solid
 <section aria-labelledby="h3">
   <h2 id="h3">動き</h2>
   <div id="poses" class="chips"></div>
+  <h2 style="margin-top:16px">言葉で足した動き</h2>
+  <div id="motions" class="chips"></div>
+  <label class="line"><span>動きの大きさ</span><input id="msize" type="range" min="0.3" max="1.5" step="0.05" value="1"></label>
+  <p id="badmotions" class="note" role="status"></p>
   <h2 style="margin-top:16px">表情</h2>
   <div id="faces" class="chips"></div>
   <label class="line"><span>表情の強さ</span><input id="power" type="range" min="0" max="1" step="0.05" value="1"></label>

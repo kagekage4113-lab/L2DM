@@ -26,7 +26,7 @@ namespace Openeko
         [LDLabel("カメラの画面を開くキー")] public KeyCode openKey = KeyCode.F10;
 
         [Serializable] class Pose { public int v = 0; public float[] p = null; public float w = 0; }
-        [Serializable] class Command { public string cmd = "", name = ""; public float value = 1f, from = 0f, to = 0f, speed = 1f; public bool loop = false; }
+        [Serializable] class Command { public string cmd = "", name = ""; public float value = 1f, from = 0f, to = 0f, speed = 1f, smooth = 0f; public bool loop = false; }
 
         /// <summary>カメラの画面の場所。動いていなければ ""。</summary>
         public string Address { get { return server != null ? "http://127.0.0.1:" + server.Port + "/" : ""; } }
@@ -70,7 +70,7 @@ namespace Openeko
             string s; lock (gate) { s = poseText; poseText = null; } if (s != null) Read(s, now);
             bool live = now - poseAt < .5f; if (drive.cameraOn && !live) drive.cameraOn = false;
             for (int i = 0; i < 16 && commands.TryDequeue(out s); i++) { Command c = null; try { c = JsonUtility.FromJson<Command>(s); } catch (ArgumentException) { } if (c != null) Do(c); }
-            Refresh();
+            if (actor != null) actor.watch = PageOpen; Refresh();
         }
 
         void Read(string s, float now)
@@ -85,14 +85,16 @@ namespace Openeko
             if (actor == null) return;
             switch (c.cmd)
             {
-                case "play": actor.Play(c.name); break;
+                case "play": actor.Play(c.name, c.value, c.speed); break;
                 case "stopPose": actor.StopPose(); break;
+                case "stopMotion": actor.StopMotion(); break;
                 case "stopRecorded": actor.StopRecorded(); break;
                 case "expression": actor.SetExpression(c.name, c.value); break;
                 case "recordStart": actor.StartRecording(); break;
                 case "recordStop": actor.StopRecording(c.name, c.loop); break;
                 case "recordCancel": actor.CancelRecording(); break;
-                case "edit": actor.Edit(c.name, c.from, c.to, c.speed, c.loop); break;
+                case "edit": actor.Edit(c.name, c.from, c.to, c.speed, c.loop, c.smooth); break;
+                case "try": actor.Preview(c.name, c.from, c.to, c.speed, c.loop, c.smooth); break;
                 case "remove": actor.Remove(c.name); break;
                 case "reload": actor.Reload(); break;
             }
@@ -107,7 +109,8 @@ namespace Openeko
             {
                 b.Append(",\"message\":").Append(Q(actor.Message)).Append(",\"recording\":").Append(rec ? "true" : "false").Append(",\"pose\":").Append(Q(actor.PlayingPose)).Append(",\"playing\":").Append(Q(actor.PlayingRecording));
                 b.Append(",\"expression\":").Append(Q(actor.ExpressionName)).Append(",\"power\":").Append(N(actor.ExpressionStrength)); L(b, "poses", actor.PoseNames()); L(b, "expressions", actor.ExpressionNames());
-                b.Append(",\"recordings\":["); int k = 0; foreach (var p in actor.Recordings) b.Append(k++ > 0 ? "," : "").Append("{\"name\":").Append(Q(p.name)).Append(",\"loop\":").Append(p.loop ? "true" : "false").Append(",\"duration\":").Append(N(p.duration)).Append(",\"from\":").Append(N(p.trimStart)).Append(",\"to\":").Append(N(p.trimEnd > p.trimStart ? p.trimEnd : p.duration)).Append(",\"speed\":").Append(N(p.speed)).Append(",\"length\":").Append(N(p.Length)).Append("}"); b.Append("]");
+                b.Append(",\"motion\":").Append(Q(actor.PlayingMotion)).Append(",\"motions\":["); int j = 0; if (actor.useMotions) foreach (var m in actor.Motions) b.Append(j++ > 0 ? "," : "").Append("{\"name\":").Append(Q(m.name)).Append(",\"about\":").Append(Q(m.about)).Append(",\"loop\":").Append(m.loop ? "true" : "false").Append("}"); b.Append("]"); if (actor.useMotions) L(b, "badMotions", new List<string>(actor.BadMotions));
+                b.Append(",\"recordings\":["); int k = 0; foreach (var p in actor.Recordings) b.Append(k++ > 0 ? "," : "").Append("{\"name\":").Append(Q(p.name)).Append(",\"loop\":").Append(p.loop ? "true" : "false").Append(",\"duration\":").Append(N(p.duration)).Append(",\"from\":").Append(N(p.trimStart)).Append(",\"to\":").Append(N(p.trimEnd > p.trimStart ? p.trimEnd : p.duration)).Append(",\"speed\":").Append(N(p.speed)).Append(",\"smooth\":").Append(N(p.smooth)).Append(",\"length\":").Append(N(p.Length)).Append("}"); b.Append("]");
             }
             state = b.Append("}").ToString(); stateId++;
         }
