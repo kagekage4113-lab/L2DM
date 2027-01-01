@@ -57,6 +57,8 @@ namespace OpenekoLD
         /// <summary>カメラや録画した演技が足す向き(度。LDFaceDrive が毎コマ入れる。なめらかさは付いているので、そのまま足す)</summary>
         [System.NonSerialized] public float driveX, driveY;
 
+        /// <summary>ほおの赤みと、ほおを伝う涙(LDReact が face_base の下に作る絵)の名前。</summary>
+        public const string Blush = "cheek_blush", Tear = "cheek_tear";
         class Item { public string name, group; public Transform tr, frame; public float fx, fy; public int order; public readonly List<LDKeyformMesh> meshes = new List<LDKeyformMesh>(); public int seen = -1; public SpriteRenderer receiver; public string receiverGroup; }
 
         Doc doc; readonly List<Item> items = new List<Item>(); readonly Dictionary<string, LDKeyformPose> poses = new Dictionary<string, LDKeyformPose>();
@@ -177,7 +179,8 @@ namespace OpenekoLD
                     if (!pose.Moving && it.receiver == null) { m.Rest(); continue; }
                     int o = m.src.sortingOrder; float ghost = 0f;
                     if (od != null && tx > od.at) { o += od.order - it.order; ghost = 1f - Mathf.Clamp01((tx - od.at) / orderFade); }
-                    m.Draw(it.frame, it.fx, it.fy, pixelsPerUnit, pose, o, ghost, sp, im, g, f, s, plain, rp, it.receiver, shadowShader);
+                    bool blush = m.src.name == Blush || m.src.name == Tear;   // ほおの赤みと涙は、向き別の絵に替えず、そのまま曲げる
+                    m.Draw(it.frame, it.fx, it.fy, pixelsPerUnit, pose, o, ghost, blush ? null : sp, im, g, blush ? 1f : f, s, plain, rp, it.receiver, shadowShader);
                 }
             }
         }

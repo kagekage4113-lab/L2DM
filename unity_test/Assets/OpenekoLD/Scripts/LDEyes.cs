@@ -93,6 +93,11 @@ namespace Openeko
         /// <summary>いま目をそらしているか。</summary>
         public bool Averting { get { return avertOn; } }
 
+        /// <summary>いま考えている目か(相手を見る間も入る)。</summary>
+        public bool InThought { get { return thinking; } }
+        /// <summary>照れて目をそらす向き(1 = 視線の端)と、そらしているか。LDReact が入れる。考えている間は、そちらが先。</summary>
+        [NonSerialized] public Vector2 shyTo; [NonSerialized] public bool shy;
+
         LDFace face; OpenekoMotion motion; LDPosePlayer poses; LDFaceTurn turn; Transform pivot;
         float iris = 28f, tall = 32f, faceHigh = 1f, radius = 1f, roll0; Vector2 rest; bool ready;
         // 視線は「マウスなどを見る向き」の単位(1 = 視線の端)で持つ
@@ -146,7 +151,7 @@ namespace Openeko
             // どこを見たいか
             Vector2 look = Vector2.zero; bool seeing = false; Vector2 at = Vector2.zero; var cam = Camera.main;
             if (cam != null && (target != null || face.followMouse)) { at = target != null ? (Vector2)cam.WorldToScreenPoint(target.position) : (Vector2)Input.mousePosition; look = face.Toward(at); seeing = true; }
-            Think(dt, self); if (avertOn) { look = avertTo * avertSize; seeing = false; }
+            Think(dt, self); if (avertOn) { look = avertTo * avertSize; seeing = false; } else if (shy && !thinking && self > .5f) { look = shyTo; seeing = false; }
             Vector2 mood = (saccade ? face.ExpressionGaze : face.ExpressionGazeNow) / limit, more = face.gaze / limit + mood, aim = saccade ? Vector2.ClampMagnitude(look * self + more, 1f) : look * self;
             if (!started) { started = true; lastAim = soft = aim; eye = saccade ? aim : Vector2.ClampMagnitude(aim + more, 1f); leaps = saccade; eyeVel = speed = Vector2.zero; jumpAt = -1f; hopIn = microSeconds; }
             if (leaps != saccade) { leaps = saccade; soft = eye - more; lastAim = aim; speed = ahead = eyeVel = Vector2.zero; jumpAt = -1f; waited = 0f; }   // 再生中に 2 を切り替えた時
@@ -199,14 +204,20 @@ namespace Openeko
             Vector2 d = (Vector2)pivot.InverseTransformPoint(face.EyeMiddle) - rest; float r = Mathf.Max(.0001f, radius); var h = new Vector2(Mathf.Asin(Mathf.Clamp(d.x / r, -.8f, .8f)), Mathf.Asin(Mathf.Clamp(d.y / r, -.8f, .8f))) * Mathf.Rad2Deg; return turn != null && turn.isActiveAndEnabled ? h + turn.Shown : h;
         }
 
-        // 6 まわりの明るさに合わせて、少し遅れて瞳孔が変わる
-        void Light(float dt, Camera cam)
+        /// <summary>いまのまわりの明るさ(0 暗い・0.5 ふつう・1 明るい)。</summary>
+        public float LightLevel() { return LightLevel(Camera.main); }
+        float LightLevel(Camera cam)
         {
-            float level = brightness; if (forced >= 0f) level = forced; else if (autoLight)
+            float level = brightness; if (forced >= 0f) level = forced; else if (autoLight && !LDStream.Plain)      // 配信用の緑などの背景に替えた時は、明るくなったと見なさない
             {
                 float now = Bright(cam != null && cam.clearFlags != CameraClearFlags.SolidColor ? RenderSettings.ambientLight : cam != null ? cam.backgroundColor : new Color(.5f, .5f, .5f, 1f)); if (normal < 0f) normal = now; level = now < normal ? .5f * now / Mathf.Max(.001f, normal) : .5f + .5f * (now - normal) / Mathf.Max(.001f, 1f - normal);
             }
-            float want = level < .5f ? Mathf.Lerp(pupilOpen, 1f, level * 2f) : Mathf.Lerp(1f, pupilShut, level * 2f - 1f); if (Mathf.Abs(want - heard) > .003f) { heardFor += dt; if (heardFor >= .18f) heard = want; } else heardFor = 0f;
+            return level;
+        }
+        // 6 まわりの明るさに合わせて、少し遅れて瞳孔が変わる
+        void Light(float dt, Camera cam)
+        {
+            float level = LightLevel(cam), want = level < .5f ? Mathf.Lerp(pupilOpen, 1f, level * 2f) : Mathf.Lerp(1f, pupilShut, level * 2f - 1f); if (Mathf.Abs(want - heard) > .003f) { heardFor += dt; if (heardFor >= .18f) heard = want; } else heardFor = 0f;
             open += (heard - open) * Blend(dt, heard < open ? pupilShutSeconds : pupilOpenSeconds); if (Mathf.Abs(heard - open) < .0005f) open = heard;
         }
         static float Bright(Color c) { return Mathf.Clamp01(.3f * c.r + .59f * c.g + .11f * c.b); }

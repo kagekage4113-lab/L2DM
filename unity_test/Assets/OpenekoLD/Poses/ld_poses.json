@@ -17,7 +17,7 @@
    "headRoll": -4, "yaw": 0, "pitch": -6, "lean": 0, "hipsX": 0.0, "hipsY": 0.0, "hipsRoll": 0,
    "right": {"anchor": "Chest", "along": 1.35, "outward": 2.2, "contact": 0.0, "turn": 0},
    "left": {"anchor": "Chest", "along": 1.35, "outward": 2.2, "contact": 0.0, "turn": 0}},
-  {"name": "しょんぼり", "keys": ["sorrow", "slump", "sad"], "blend": 0.8, "hold": 0,
+  {"name": "しょんぼり", "keys": ["sorrow", "slump", "sad"], "blend": 0.8, "hold": 0, "tears": 1,
    "headRoll": 6, "yaw": 0, "pitch": 12, "lean": 2, "hipsX": 0.0, "hipsY": 0.02, "hipsRoll": 0,
    "right": {"anchor": "Hips", "along": 0.1, "outward": 0.05, "contact": 0.6, "turn": 0},
    "left": {"anchor": "Hips", "along": 0.1, "outward": 0.05, "contact": 0.6, "turn": 0}},

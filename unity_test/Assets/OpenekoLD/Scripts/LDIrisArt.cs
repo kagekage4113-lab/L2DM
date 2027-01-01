@@ -168,7 +168,7 @@ namespace OpenekoLD
         {
             if (src.isReadable) return src.GetPixels32();
             var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default); var was = RenderTexture.active; Graphics.Blit(src, rt); RenderTexture.active = rt;
-            var t = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false); t.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0); t.Apply(); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); var px = t.GetPixels32(); UnityEngine.Object.Destroy(t); return px;
+            var t = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false); t.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0); t.Apply(); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); var px = t.GetPixels32(); if (Application.isPlaying) UnityEngine.Object.Destroy(t); else UnityEngine.Object.DestroyImmediate(t); return px;
         }
         /// <summary>分けた絵を、シェーダーで読める形にする。</summary>
         public static Texture2D Make(Color32[] px, int w, int h) { var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave }; t.SetPixels32(px); t.Apply(false); return t; }

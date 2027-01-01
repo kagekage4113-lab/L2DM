@@ -24,6 +24,8 @@ namespace Openeko
         [LDLabel("切り替えた時の説明を出す時間(秒)", 0f, 10f)] public float noteSeconds = 4f;
         [LDLabel("映すカメラ(空なら Main Camera)")] public Camera cam;
 
+        /// <summary>配信用の1色か透明の背景になっているか(まわりの明るさとは見なさない)。</summary>
+        public static bool Plain { get; private set; }
         /// <summary>今の背景。</summary>
         public Back Now { get; private set; }
         /// <summary>今の背景の説明(OBS で何を選ぶか)。</summary>
@@ -43,7 +45,7 @@ namespace Openeko
         {
             if (cam == null) cam = Camera.main; if (cam == null) { Debug.LogWarning("LD 配信用: カメラがありません。", this); return; }
             if (!saved) { flags = cam.clearFlags; was = cam.backgroundColor; saved = true; }
-            Now = b;
+            Now = b; Plain = b != Back.Keep;
             if (b == Back.Keep) { cam.clearFlags = flags; cam.backgroundColor = was; saved = false; Note = ""; }
             else
             {

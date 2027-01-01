@@ -48,8 +48,9 @@ public class LDFaceEditor : Editor
         if (OpenekoUI.Btn("いま まばたき")) comp.BlinkNow();
 
         OpenekoUI.Title("仕上がり(ふつうは触らない)");
-        OpenekoUI.F(so, "lashThin", "閉じたとき まつ毛を細くする量");
-        OpenekoUI.F(so, "lashTrim", "閉じたとき 毛先を消す範囲(px) 開始〜終わり", "カーブより上へ飛び出した毛先(目じりの跳ね)を消す");
+        OpenekoUI.F(so, "lashThin", "閉じたとき まつ毛を細くする量", "0.45 で、開いている時とほぼ同じ太さ。0 で太く、大きくすると細くなる");
+        OpenekoUI.F(so, "closeDrop", "閉じた線の高さ(0=上まぶた 1=下まぶた)", "閉じた線の両端が来る高さ");
+        OpenekoUI.F(so, "closeSag", "閉じた線のたるみ(目幅に対する割合)", "真ん中が両端より下がる量。0 でまっすぐ");
         OpenekoUI.F(so, "lowerRaiseRate", "下まぶたが上がる最大(割合)");
         OpenekoUI.F(so, "smileLift", "笑い目の弧の高さ（目幅に対する割合）");
         OpenekoUI.F(so, "creaseFollow", "二重の線がついていく割合");

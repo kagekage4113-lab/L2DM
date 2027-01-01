@@ -61,6 +61,8 @@ public class LDPoseData
     [LDLabel("跳ねる高さ(1 が標準)", 0f, 2f)] public float hopHeight = 1f;
     [Tooltip("この姿勢の間、相手を見つめ続けずに、ときどき斜め上へ目をそらします。大きさや長さは LDEyes で変えられます。")]
     [LDLabel("考えている目(斜め上を見る)")] public bool avert;
+    [Tooltip("この姿勢の間に、下まぶたのふちにたまる涙の量です。厚さや速さは LDReact で変えられます。")]
+    [LDLabel("涙のたまり方(0 でたまらない・1 でいっぱい)", 0f, 1f)] public float tears;
 
     [Header("身ぶり(腕・手の形・指・頭・体・目を、1つの時計で一緒に動かす)")]
     [Tooltip("poses.json の gestures の名前(wave・point・peace など)。入れると、上の手の目標と頭・体の値は使いません。「続ける時間」が 0 なら、身ぶりが終わった後も表情は残り、腕はふだんの形へ戻ります(待つ所のある身ぶりは、次に呼ばれるまで待ちます)。")]

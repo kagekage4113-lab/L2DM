@@ -70,6 +70,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | [生きて見える動き](docs/使い方/3_姿勢・表情・ダンス.md)（まばたきの間・くり返さない揺れ・目の後に頭・喜ぶと跳ねる） | 全キャラ（再生すると自動で付く） | Unity 未確認 |
 | [口の動き](docs/使い方/3_姿勢・表情・ダンス.md#口の動き)（閉じた線から開く・あごも下がる）、足をつけたままの息と揺れ | 全キャラ（再生すると自動で付く） | Unity 未確認 |
 | [目の動き9つ](docs/使い方/3_姿勢・表情・ダンス.md)（動く物を追う・瞳孔・瞳の光・考える時に目をそらす など） | 全キャラ（再生すると自動で付く） | Unity 未確認 |
+| [光と気持ちの目の反応](docs/使い方/3_姿勢・表情・ダンス.md#光と気持ちの目の反応)（照れて目をそらす・まぶしがる・眠くなる・瞳に映る・涙がたまる） | 全キャラ（再生すると自動で付く） | Unity 未確認 |
 | カメラで動かす、演技の録画、動きと表情を別々に選ぶ | 11体の `scene_camera`。新しいキャラはメニュー LD > 18 | Unity・カメラ 未確認 |
 | キャラメイク（目・眉・口・色） | 霊夢・魔理沙・オペねこ全身で最後まで通した | ブラウザ未確認 |
 | 今の絵から腕を自動で切り離す | 6体 | 試作。**平たく見えるので Unity には入れない** |
@@ -79,6 +80,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | 物 | 使っている所 | 条件 |
 |---|---|---|
 | [iki](https://github.com/zeikar/iki)（Copyright (c) 2026 Zeikar） | 絵1枚のまま顔を向ける計算 | MIT License（[条文](LD_claude/Rig/one_picture/LICENSE-iki.txt)） |
+| iki | まばたきの、まつ毛の閉じ方 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | iki・[Anime2.5DRig](https://github.com/852wa/Anime2.5DRig)（Copyright (c) 2026 hakoniwa） | 口の開き方、あご、息 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
 | [uLipSync](https://github.com/hecomi/uLipSync)（hecomi） | 声に合わせた口パク | MIT License |
