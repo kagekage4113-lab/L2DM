@@ -22,7 +22,8 @@ namespace OpenekoLD
         public Transform mouthRoot;                          // 口の大きさ用の入れ物(口パクが口そのものの大きさを動かすので、その外側で拡大する)
 
         // ---- カメラや録画した演技の分(LDFaceDrive が毎コマ入れる。強さ 0 なら今までと同じ) ----
-        [System.NonSerialized] public float driveWeight;                       // 0〜1。自動まばたきとマウスを追う目を止める強さ(下の値には、もう掛けてある)
+        [System.NonSerialized] public float driveWeight;                       // 0〜1。マウスを追う目を止める強さ(下の値には、もう掛けてある)
+        [System.NonSerialized] public float driveMouth, driveBlink;            // 0〜1。口の絵を任せる強さ・自動まばたきを止める強さ(言葉で足した動きは、使っている所だけを止める)
         [System.NonSerialized] public float driveOpenL = 1f, driveOpenR = 1f;  // 画面の左・右の目の開き(1=ふつう)。表情のまぶたに掛けるので、眠い目のままでもまばたきする
         [System.NonSerialized] public Vector2 driveGaze;                       // 視線(-1〜1)
         [System.NonSerialized] public float driveBrow, driveSmile;             // 眉の上下(px)・下まぶたの上がり(0〜1)
@@ -83,7 +84,7 @@ namespace OpenekoLD
         {
             if (mouthRenderer == null || mouthSprites == null || mouthSprites.Length <= (int)Mouth.Closed) return;
             var shape = mouthShape == Mouth.Auto ? Rest(expression) : mouthShape;
-            if (driveWeight > .5f && mouthShape == Mouth.Auto)
+            if (driveMouth > .5f && mouthShape == Mouth.Auto)
             {
                 if (driveSmileMouth && shape == Mouth.Closed) shape = Mouth.Smile;
                 bool lipOn = Application.isPlaying && lip && lip.isActiveAndEnabled && lip.mouth == mouthRenderer;
@@ -333,7 +334,7 @@ namespace OpenekoLD
             // まばたき(閉じる→開く。止まらない)
             if (dt > 0)
             {
-                if (autoBlink && driveWeight <= .5f && blinkPhase < 0) { blinkTimer -= dt; if (blinkTimer <= 0) { blinkPhase = 0; twice = Random.value < doubleBlinkChance; } }
+                if (autoBlink && driveBlink <= .5f && blinkPhase < 0) { blinkTimer -= dt; if (blinkTimer <= 0) { blinkPhase = 0; twice = Random.value < doubleBlinkChance; } }
                 if (blinkPhase >= 0)
                 {
                     blinkPhase += dt; float c = Mathf.Max(0.01f, closeSeconds), o = Mathf.Max(0.01f, openSeconds);
