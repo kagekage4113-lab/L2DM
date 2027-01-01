@@ -48,7 +48,7 @@ POSES = [
     dict(name='point', keys=['指さす'], right=dict(UP, f=(.05, 1, .1), p=(-.8, 0, .6), shape='point')),
     dict(name='ok', keys=['オーケー'], right=dict(u=(.45, -.85, .35), l=(.1, .93, .4), f=(.05, 1, .1), p=(-.1, 0, 1), shape='ok')),
     dict(name='cheer', keys=['喜ぶ'], both=True, right=dict(u=(.55, -.75, .4), l=(.15, .95, .3), f=(0, 1, .15), p=(-.7, 0, .7), shape='fist'), pump=16, hz=1.6),
-    dict(name='think', keys=['悩む'], right=dict(at='chin', grip=.9, reach=(.02, -.03, .17), pole=(.5, -1.4, .2), f=(-.35, .93, .1), p=(-.3, -.1, -.9), shape='fist'), left=dict(at='elbow', grip=.9, reach=(0, -.028, .0), pole=(1, -1, -.2), f=(-.97, .1, .2), p=(0, .93, .35), shape='cup')),
+    dict(name='think', keys=['悩む'], right=dict(at='chin', grip=.9, reach=(.02, -.03, .17), pole=(.5, -1.4, .2), f=(-.35, .93, .1), p=(-.3, -.1, -.9), shape='fist'), left=dict(at='elbow', grip=.9, reach=(.02, .03, .09), pole=(1, -1, -.2), f=(-.95, .32, .1), p=(0, .35, -1), shape='hearts')),
     dict(name='前ならえ', keys=['front'], both=True, right=dict(u=(-.05, -.1, 1), l=(-.1, -.05, 1), f=(-.06, -.02, 1), p=(-1, 0, -.06), shape='flat')),
     dict(name='頭の上で丸', keys=['maru'], both=True, right=dict(reach=(.30, .93, .1), pole=(1, 0, 0), f=(-.9, .3, .05), p=(-.3, -.9, .1), shape='round')),
     dict(name='ばんざい', keys=['banzai'], both=True, right=dict(u=(.65, .6, .15), l=(.35, .9, .15), f=(.3, 1, 0), p=(-.1, 0, 1), shape='open'), swing=6, hz=1.2),
