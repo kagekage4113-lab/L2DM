@@ -52,6 +52,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | コードを直す（守ること・検査・ブランチ） | [コードを直す人へ](docs/使い方/6_コードを直す人へ.md) |
 | カメラで自分の顔に合わせて動かす、演技を録画する、OBS に映す | [カメラで動かす](docs/使い方/8_カメラで動かす.md) |
 | 顔の向きのしくみ、ほかの無料の道具との比べ | [絵1枚のまま顔を向ける](LD_claude/Rig/one_picture/README.md)・[6つの道具との比べ](LD_claude/Rig/one_picture/6つの道具.md) |
+| ほかの作品と比べて、どこを入れ替えたか | [ほかの作品との比べ](LD_claude/Rig/best_parts/README.md) |
 | 未確認の所、足りない絵 | [まだ無いもの・未確認](docs/使い方/7_まだ無いもの.md) |
 
 ## 今できること
@@ -63,10 +64,11 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | 全身リグ: 頭・手・腰・足をつかんで動かす。人の動く範囲で止まる | 見本は `Youmu04`。ほかは手順で付ける | Unity 未確認 |
 | 姿勢と表情を名前で呼ぶ（悩む・腕組み・喜ぶ など） | 全身リグを付けたキャラ | Unity 未確認 |
 | ダンス（120拍、8拍のくり返し） | 腕まで踊るのは `Youmu04`。ほかは体・首・ひじから先 | Unity 未確認 |
-| 顔を左右20度・上下12〜14度向ける（絵1枚のまま） | Unity にある11体。霊夢は横向きの絵で左右26度 | Unity 未確認 |
+| 顔を左右28度・上下12〜14度向ける（絵1枚のまま） | Unity にある11体。咲夜は左右22度、霊夢は横向きの絵で左右26度 | Unity 未確認 |
 | 背景を1色か透明にして OBS へ映す | `scene_camera` がある11体 | Unity・OBS 未確認 |
 | [See-through](docs/使い方/1_キャラを作る.md) で切り分けた絵からキャラを作る | 公開の見本1枚で通した | 試し |
 | [生きて見える動き](docs/使い方/3_姿勢・表情・ダンス.md)（まばたきの間・くり返さない揺れ・目の後に頭・喜ぶと跳ねる） | 全キャラ（再生すると自動で付く） | Unity 未確認 |
+| [口の動き](docs/使い方/3_姿勢・表情・ダンス.md#口の動き)（閉じた線から開く・あごも下がる）、足をつけたままの息と揺れ | 全キャラ（再生すると自動で付く） | Unity 未確認 |
 | [目の動き9つ](docs/使い方/3_姿勢・表情・ダンス.md)（動く物を追う・瞳孔・瞳の光・考える時に目をそらす など） | 全キャラ（再生すると自動で付く） | Unity 未確認 |
 | カメラで動かす、演技の録画、動きと表情を別々に選ぶ | 11体の `scene_camera`。新しいキャラはメニュー LD > 18 | Unity・カメラ 未確認 |
 | キャラメイク（目・眉・口・色） | 霊夢・魔理沙・オペねこ全身で最後まで通した | ブラウザ未確認 |
@@ -77,6 +79,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | 物 | 使っている所 | 条件 |
 |---|---|---|
 | [iki](https://github.com/zeikar/iki)（Copyright (c) 2026 Zeikar） | 絵1枚のまま顔を向ける計算 | MIT License（[条文](LD_claude/Rig/one_picture/LICENSE-iki.txt)） |
+| iki・[Anime2.5DRig](https://github.com/852wa/Anime2.5DRig)（Copyright (c) 2026 hakoniwa） | 口の開き方、あご、息 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
 | [uLipSync](https://github.com/hecomi/uLipSync)（hecomi） | 声に合わせた口パク | MIT License |
 

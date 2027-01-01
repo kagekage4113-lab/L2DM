@@ -46,6 +46,15 @@ namespace Openeko
         [System.NonSerialized] public float driveWeight, driveOpen;
         [System.NonSerialized] public string driveVowel = "";
 
+        // 口の形を LDMouth が作っている間は true。絵の重ね替えと大きさの変更をやめ、下の4つを渡すだけにする
+        [System.NonSerialized] public bool shaped;
+        /// <summary>いま出す口の絵・喋っていない時の口の絵</summary>
+        public Sprite Next { get; private set; }
+        public Sprite Rest { get; private set; }
+        /// <summary>開き具合(0〜1)と、母音ごとの大きさ</summary>
+        public float Open { get; private set; }
+        public Vector2 Size { get; private set; } = Vector2.one;
+
         string phoneme = "-";
         float targetVolume = 0f;
         float smooth = 0f;
@@ -155,6 +164,14 @@ namespace Openeko
             }
 
             Sprite next = (open01 <= 0.02f || vowelSprite == null) ? rest : vowelSprite;
+
+            Next = next; Rest = rest; Open = next == rest ? 0f : open01; Size = next == rest ? Vector2.one : VowelScale(next);
+            if (shaped)
+            {
+                current = next; fade = 1f; shape = Vector2.one; mouth.sprite = next != null ? next : mouth.sprite; mouth.color = Color.white; mouth.transform.localScale = baseScale;
+                if (prev != null) prev.color = new Color(1f, 1f, 1f, 0f);
+                return;
+            }
 
             // 口の絵の切り替え: 前の絵を残して、重ねながら入れ替える
             if (next != null && next != current)

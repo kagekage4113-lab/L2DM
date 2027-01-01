@@ -62,7 +62,7 @@ public sealed class LDForearm : MonoBehaviour
             float cycles = Time.time / Mathf.Max(.1f, motion ? motion.breathSeconds : 4f);
             float variation = Mathf.PerlinNoise(cycles * .83f, side > 0 ? 3.7f : 9.1f) * 2f - 1f;
             float gain = motion ? (motion.isActiveAndEnabled ? Mathf.Clamp(motion.breathLift / .012f, -1f, 1f) : 0f) : 1f;
-            float opening = Mathf.Sin(cycles * 2f * Mathf.PI) * gain * breathDegrees * (1f + breathNoise * variation);
+            float opening = (motion && motion.liveFeet ? motion.Breath : Mathf.Sin(cycles * 2f * Mathf.PI)) * gain * breathDegrees * (1f + breathNoise * variation);
             float lean = transform.parent ? Mathf.DeltaAngle(parentZ, transform.parent.eulerAngles.z) : 0f;
             float target = -side * opening - Mathf.Clamp(lean * leanFollow, -.35f, .35f);
             angle = Mathf.SmoothDamp(angle, target, ref speed, .22f);

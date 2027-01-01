@@ -2,6 +2,7 @@
 //   使い方: 何もしなくてよい。再生すると、LD のアバターに自動で付く。数字を変えて残したい時・止めたい時は、アバターに自分で付けて直す(メニュー LD > 18 でも付く)。
 //   どのキャラも同じ決まり。大きさは顔の高さから決め、足まで描かれていないキャラは、切れ目が見えないように、沈んでから戻る跳ね方にする。
 //     まばたき … 間隔を指数分布にする(短い間が多く、時々長い)。1分の回数はほぼ今までと同じ
+//     息       … 足をつけたまま、上ほど大きく伸びる。吸うのは速く、吐くのはゆっくりで、長さは1回ごとに変わる。揺れも足元から
 //     揺れ     … 決まった周期の正弦波の代わりに、くり返さない揺れ(パーリンノイズ)
 //     頭       … LDFace が見ている方へ、目より遅れて向く(一次遅れ)。前の作りのキャラは OpenekoGaze が同じことをするので、何もしない
 //     跳ねる   … 姿勢の一覧(poses.json)で「跳ねる回数」がある姿勢が始まった時と、全身リグの無いキャラの表情が「笑い（喜び）」になった時。高さは放物線
@@ -30,6 +31,15 @@ namespace Openeko
         [LDLabel("揺れをくり返さない")] public bool sway = true;
         [LDLabel("揺れの大きさ(1 で今までと同じくらい)", 0f, 3f)] public float swaySize = 1f;
 
+        [Header("足をつけたまま息をし、揺れる")]
+        [Tooltip("切ると、息をする時に足まで上下し、揺れる時に腰を中心に足が反対へ振れる、今までの動きに戻ります。")]
+        [LDLabel("足をつけたままにする")] public bool feet = true;
+        [Tooltip("1 で、今までの体の上下と同じ量だけ肩が上がります。足元は動かず、上ほど大きく動きます。")]
+        [LDLabel("息で肩が上がる大きさ", 0f, 4f)] public float breathSize = 1.5f;
+        [LDLabel("1回の息の長さ(秒)最短・最長")] public Vector2 breathRange = new Vector2(3.2f, 4.6f);
+        [Tooltip("足元から傾くので、同じ角度でも頭は大きく動きます。その分だけ弱めます。")]
+        [LDLabel("揺れと体の傾きの強さ", 0f, 1f)] public float feetLean = .6f;
+
         [Header("目の後に頭が追う(一次遅れ)")]
         [LDLabel("頭も見ている方へ向ける")] public bool headFollow = true;
         [Tooltip("大きくすると、目だけ先に向いて、頭がゆっくり付いてきます。")]
@@ -49,6 +59,7 @@ namespace Openeko
 
         OpenekoMotion motion; LDFace face; LDFaceDrive drive; OpenekoBlink old; LDPosePlayer poses; LDRigPlayer rig; Transform body;
         Vector2 look; float seed, px = 3f; int seen; bool joy, given;
+        float breathAt, breathLong = 4f; bool found;
         float hopAt = -1f, hopHigh, hopBase, applied, total; int hopTimes;
 
         // ---------------------------------------------------------------- 自動で付ける
@@ -70,7 +81,7 @@ namespace Openeko
             foreach (var r in GetComponentsInChildren<SpriteRenderer>(true)) { if (r.sprite == null) continue; if (r.name == "face_base") px = r.sprite.bounds.size.y * Mathf.Abs(r.transform.lossyScale.y); }
             seed = Mathf.Abs(GetInstanceID() % 997) * .37f + 11.3f; joy = face != null && face.expression == LDFace.Expression.Joy; if (poses != null) seen = poses.Started;
         }
-        void OnDisable() { hopAt = -1f; Rise(0f, 1f); Give(false, false, Vector3.zero); }
+        void OnDisable() { hopAt = -1f; Rise(0f, 1f); Give(false, false, Vector3.zero); if (motion != null) motion.liveFeet = false; }
 
         // ---------------------------------------------------------------- 計算
         /// <summary>次のまばたきまでの秒数。平均 mean の指数分布(min より短くはしない)。</summary>
@@ -105,8 +116,29 @@ namespace Openeko
             {
                 motion.liveSway = Noise(t, motion.swaySeconds, seed) * motion.swayDeg * swaySize; motion.liveIdle = Noise(t, motion.headIdleSeconds, seed + 41.7f) * motion.headIdleDeg * swaySize;
             }
+            if (motion != null) Feet(on && feet, dt);
             Watching(on); Jump(t, dt);
         }
+
+        /// <summary>息の形(-1 = 吐ききった、1 = 吸いきった)。u: 1回の中の進み(0〜1)。吸うのは速く(4割)、吐くのはゆっくり(88%まで)、残りは止まる。割合は iki(MIT)の idle-motion.ts と同じ。</summary>
+        public static float Breathe(float u)
+        {
+            u = Mathf.Repeat(u, 1f); float k = u < .4f ? u / .4f : u < .88f ? 1f - (u - .4f) / .48f : 0f; return k * k * (3f - 2f * k) * 2f - 1f;
+        }
+        // 足元の点と肩の高さを、体の絵から測って渡す。息は、1回ごとに長さを変える
+        void Feet(bool on, float dt)
+        {
+            if (on && !found)
+            {
+                var b = motion.bodyPivot; if (b == null) return; SpriteRenderer big = null; foreach (var r in b.GetComponentsInChildren<SpriteRenderer>(true)) if (r.sprite != null && (big == null || r.name == "body" && big.name != "body" || (r.name == "body") == (big.name == "body") && r.sprite.bounds.size.y > big.sprite.bounds.size.y)) big = r; if (big == null) return;
+                var c = big.sprite.bounds; var low = b.InverseTransformPoint(big.transform.TransformPoint(new Vector3(c.center.x, c.min.y, 0f))); motion.liveFoot = new Vector2(low.x, low.y);
+                var top = motion.headPivot != null ? b.InverseTransformPoint(motion.headPivot.position).y : b.InverseTransformPoint(big.transform.TransformPoint(c.max)).y; motion.liveTall = Mathf.Max(.1f, top - low.y); found = true;
+            }
+            motion.liveFeet = on && found; if (!motion.liveFeet) return;
+            breathAt += dt / Mathf.Max(.5f, breathLong); if (breathAt >= 1f) { breathAt = Mathf.Repeat(breathAt, 1f); breathLong = Pick(breathRange) * motion.breathSeconds / 4f; }
+            motion.liveBreath = Breathe(breathAt); motion.liveRise = breathSize; motion.liveLean = feetLean;
+        }
+        static float Pick(Vector2 v) { return UnityEngine.Random.Range(Mathf.Min(v.x, v.y), Mathf.Max(v.x, v.y)); }
 
         void Give(bool b, bool s, Vector3 add)
         {

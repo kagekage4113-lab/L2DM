@@ -346,6 +346,7 @@ GameObject:
   - component: {fileID: 1003770551}
   - component: {fileID: 1003770552}
   - component: {fileID: 1003770553}
+  - component: {fileID: 1003770554}
   m_Layer: 0
   m_Name: Avatar_LD
   m_TagString: Untagged
@@ -5379,7 +5380,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   json: {fileID: 4900000, guid: e603db56016e73661100d8dc3332fe3b, type: 3}
   images:
-  - {fileID: 21300000, guid: e927884cc6600b3b3f57465d0a8662c9, type: 3}
+  - {fileID: 21300000, guid: 91b48b6e82dc2720c9b4c93cc58edfa2, type: 3}
+  - {fileID: 21300000, guid: cdd1cceab8aceebbdc22b40351509ec0, type: 3}
   shadowShader: {fileID: 4800000, guid: 9ef0783521c8511ca52b99f7170ccf1e, type: 3}
 --- !u!114 &1003770548
 MonoBehaviour:
@@ -5448,6 +5450,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   use: 1
 --- !u!114 &1003770553
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 95633328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 814e58d7f7d7bf3fbb3e7e8572666504, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  use: 1
+--- !u!114 &1003770554
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

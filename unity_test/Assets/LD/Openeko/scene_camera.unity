@@ -3192,6 +3192,7 @@ GameObject:
   - component: {fileID: 1091488536}
   - component: {fileID: 1091488537}
   - component: {fileID: 1091488538}
+  - component: {fileID: 1091488539}
   m_Layer: 0
   m_Name: Avatar_LD
   m_TagString: Untagged
@@ -6312,6 +6313,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   use: 1
 --- !u!114 &1091488538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2089669194}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 814e58d7f7d7bf3fbb3e7e8572666504, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  use: 1
+--- !u!114 &1091488539
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
