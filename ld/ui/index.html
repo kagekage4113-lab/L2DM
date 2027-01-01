@@ -46,6 +46,7 @@ input[type=text],textarea{font:inherit;border:1px solid var(--line);border-radiu
 .thumb img{width:132px;height:132px;object-fit:contain;background:#ddd;border-radius:6px;display:block}
 .thumb .x{position:absolute;top:3px;right:3px;padding:0 7px;border-radius:12px;font-size:12px;background:rgba(255,255,255,.9)}
 .thumb .fn{font-size:11px;color:var(--sub);text-align:center}
+.ck{font-size:12px;border-radius:6px;padding:5px 8px;border:1px solid var(--line)}.ck.ok b{color:#2e9e5b}.ck.warn b{color:#c98a1b}.ck.bad b{color:#d1453b}
 .chk{margin:0;padding-left:18px;font-size:12px;color:var(--sub)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
@@ -237,6 +238,7 @@ function render(openSettings){
       <label><input type="checkbox" id="sGreen" ${s.green_in_character?'checked':''}> 髪や服に緑色がある</label>
       <label><input type="checkbox" id="sV2" ${s.five_images?'disabled':''} ${s.format==='v2'?'checked':''}> まとめて頼む形(枚数が少ない)</label>
       <label><input type="checkbox" id="sH01" ${s.five_images?'disabled':''} ${s.h01_back?'checked':''}> H01の後ろ髪を使う（v2・R04は任意）</label>
+      <label><input type="checkbox" id="sMap" ${s.format==='v2'||s.five_images?'':'disabled'} ${s.color_map?'checked':''}> 色分けの図で切り分ける（髪・飾り・揺れものを M01 の1枚で。H01 と C2 は頼まない）</label>
       <label><input type="checkbox" id="sNorm" ${s.five_images?'disabled':''} ${s.normalize?'checked':''}> 最初に立ち絵を整える(R00)</label>
     </div>
     <div class="muted" style="margin:10px 0 6px">飾り・動物の耳（${s.five_images?'衣装と同じC2にまとめる':s.cloth_sheet&&s.separate_accessories?'頭の飾りは衣装シート、重なる飾りは別画像':s.separate_accessories?'種類ごとに別画像':s.format==='v2'?'C2にまとめる':'種類ごとに別画像'}）</div>
@@ -251,12 +253,12 @@ function render(openSettings){
 
   <h2><span class="n">2</span>パーツを集める <span class="muted" style="font-weight:normal">${have}/${R.length} 枚</span></h2>
   <div class="panel" style="margin-bottom:12px">
-    ${s.five_images?`<p><b>参考絵から全${R.length}枚</b>　C1 は固定する体の下地。${R.some(x=>x.rid==='C2')?'C2 に動く衣装と飾りをまとめます。R00と部品が違う場合は、先に①設定で追加・削除してください。':'衣装や帽子を分ける場合は、①設定で追加して保存してください。'}</p>`:s.cloth_sheet?`<p><b>着衣の体と衣装シート</b>　C1 は服を着たまま。C3 は ${[...(s.accessories||[]).filter(x=>x.on_sheet),...(s.sway||[])].map(x=>esc(x.label)).join('・')} を1枚にまとめます。LDが元の位置で切り分けます。</p>`:s.separate_sway?`<p><b>揺れ物を別画像で登録</b>　C1 は布を外した体。${(s.sway||[]).map(x=>esc(x.id)+' は '+esc(x.label)).join('、')}。各画像を同じ立ち絵から作ります。胸飾りがない場合は①設定で該当する行を外して保存します。${s.separate_accessories?' 飾りも A 番号ごとに分けます。旧 C2 は使いません。':''}</p>`:''}
+    ${s.color_map?`<p><b>色分けの図で切り分け　全${R.length}枚</b>　M01 は絵ではなく、どこがどの部品かを色で塗り分けた図です。髪・飾り・揺れものは、この図どおりに立ち絵から切り出します。分ける物は①設定の飾りと揺れもので決まります。</p>`:s.five_images?`<p><b>参考絵から全${R.length}枚</b>　C1 は固定する体の下地。${R.some(x=>x.rid==='C2')?'C2 に動く衣装と飾りをまとめます。R00と部品が違う場合は、先に①設定で追加・削除してください。':'衣装や帽子を分ける場合は、①設定で追加して保存してください。'}</p>`:s.cloth_sheet?`<p><b>着衣の体と衣装シート</b>　C1 は服を着たまま。C3 は ${[...(s.accessories||[]).filter(x=>x.on_sheet),...(s.sway||[])].map(x=>esc(x.label)).join('・')} を1枚にまとめます。LDが元の位置で切り分けます。</p>`:s.separate_sway?`<p><b>揺れ物を別画像で登録</b>　C1 は布を外した体。${(s.sway||[]).map(x=>esc(x.id)+' は '+esc(x.label)).join('、')}。各画像を同じ立ち絵から作ります。胸飾りがない場合は①設定で該当する行を外して保存します。${s.separate_accessories?' 飾りも A 番号ごとに分けます。旧 C2 は使いません。':''}</p>`:''}
     ${s.separate_sway&&(have<R.length||DATA.needsBuild)&&DATA.report?'<p>下の比較画像とレポートは前回の結果です。新しい素材を登録してから作り直してください。</p>':''}
     ${s.five_images&&R.some(r=>r.rid==='R00'&&!r.files.length)?`<div class="row" style="margin:10px 0"><button class="main" onclick="copyText('R00',event)">まずR00だけコピー</button><span>手元の参考絵を添付。絵柄を確認してR00を登録すると、残りを一括コピーできます。</span></div>`:''}
     ${!s.five_images&&s.reference_r00&&!R.some(r=>r.rid==='R00'&&r.files.length)?`<p>${esc(s.reference_r00)} R00を登録すると、残りの部品の一括依頼文が表示されます。</p>`:''}
     ${DATA.batch?`<div class="row" style="margin-bottom:12px"><button class="main" onclick="copyBatch()">${s.five_images?(R.some(r=>r.rid==='R00'&&!r.files.length)?'参考絵から':'R00から')+(R.length-have)+'枚を一括コピー':'未登録の'+(R.length-have)+'枚の依頼文をまとめてコピー'}</button>
-        <span>${s.five_images?(R.some(r=>r.rid==='R00'&&!r.files.length)?'参考絵を添付して一度で依頼。最初にR00を登録してください。':'確定したR00だけを添付します。'):((R.some(r=>r.rid==='R00'&&!r.files.length)?'画像の添付は不要です。R00から順に各カードに登録してください。':'立ち絵を添付してください。')+'　後ろ髪はH01を使います。登録済みのR04があれば優先します。')}</span></div>`:''}
+        <span>${s.five_images?(R.some(r=>r.rid==='R00'&&!r.files.length)?'参考絵を添付して一度で依頼。最初にR00を登録してください。':'確定したR00だけを添付します。'):((R.some(r=>r.rid==='R00'&&!r.files.length)?'画像の添付は不要です。R00から順に各カードに登録してください。':'立ち絵を添付してください。')+(s.color_map?'　髪・飾り・揺れものは M01 の図で切り分けます。':'　後ろ髪はH01を使います。登録済みのR04があれば優先します。'))}</span></div>`:''}
     ${DATA.batch?'<div class="muted" style="margin:10px 0">個別に依頼する場合</div>':''}
     <div class="how">
       <b>①</b><span>カードを選んで「文をコピー」→ Gemini の<b>新しいチャット</b>に貼る</span>
@@ -271,7 +273,7 @@ function render(openSettings){
   </div>
   <div class="grid" id="cards">${R.map(card).join('')}</div>
 
-  ${optional.map(r=>`<details ${r.files.length||SEL===r.rid?'open':''}><summary>任意　後ろ髪を差し替える（R04）${r.files.length?'・登録済みのR04を優先':'・H01が合わないときだけ'}</summary>${card(r)}</details>`).join('')}
+  ${optional.map(r=>`<details ${r.files.length||SEL===r.rid?'open':''}><summary>任意　後ろ髪を差し替える（R04）${r.files.length?'・登録済みのR04を優先':''+(s.color_map?'・隠れた所が気になるときだけ':'・H01が合わないときだけ')}</summary>${card(r)}</details>`).join('')}
   <h2><span class="n">3</span>作る</h2>
   <div class="panel">
     <div class="row"><button class="main" id="bBuild" onclick="build()" ${s.separate_sway&&have<R.length?'disabled':''}>作る(30秒ほど)</button>
@@ -279,6 +281,7 @@ function render(openSettings){
     <div id="joblog"></div>
     <div id="qualityPanel">${qualityPanel()}</div>
     <div class="checks" style="margin-top:12px">${DATA.checks.map(f=>`<img src="${fileUrl(CUR,'out',f)}?t=${Date.now()}" onclick="zoom(this.src)" style="cursor:zoom-in">`).join('')}</div>
+    ${DATA.report?`<div class="row" style="margin-top:12px"><button onclick="psdOut()">PSD に書き出す</button><label class="btn">直した PSD を読み戻す<input type="file" accept=".psd" hidden onchange="psdIn(this)"></label><span class="muted" id="psdMsg">層の名前と画像の大きさは変えずに保存してください。直した層だけを使い、組み立て直しても残ります。</span></div>`:''}
     ${DATA.report?`<details><summary>レポート(report.md)</summary><pre id="reportText">${esc(DATA.report)}</pre></details>`:''}
   </div>
 
@@ -309,7 +312,7 @@ async function saveSpec(){
   if(DATA.spec.separate_sway && DATA.spec.sway?.some(w=>w.part==="skirt") && ![...document.querySelectorAll('#sways .acc')].some(r=>r.querySelector('.wK').value==='skirt' && r.querySelector('.wL').value.trim()) && !confirm('スカートが揺れ物から外れます。設定を保存しますか？'))return;
   const acc=[...document.querySelectorAll('#accs .acc')].map(r=>({id:r.dataset.id,label:r.querySelector('.aL').value.trim(),pair:r.querySelector('.aP').checked,
      kind:r.querySelector('.aK').value,part:r.querySelector('.aK').value==='kemomimi'?'ear':'acc',desc:r.querySelector('.aD').value.trim()}));
-  try{ await api('/api/spec/'+CUR,{spec:{display:$('#sDisp').value.trim(),side_hair:$('#sSide').checked,human_ears:$('#sEars').checked,green_in_character:$('#sGreen').checked,format:$('#sV2').checked?'v2':'',normalize:$('#sNorm').checked,h01_back:$('#sH01').checked,accessories:acc,sway:[...document.querySelectorAll('#sways .acc')].map(r=>({id:r.dataset.id,label:r.querySelector('.wL').value.trim(),part:r.querySelector('.wK').value,desc:r.querySelector('.wD').value.trim()}))}});
+  try{ await api('/api/spec/'+CUR,{spec:{display:$('#sDisp').value.trim(),side_hair:$('#sSide').checked,human_ears:$('#sEars').checked,green_in_character:$('#sGreen').checked,format:$('#sV2').checked?'v2':'',normalize:$('#sNorm').checked,h01_back:$('#sH01').checked,color_map:$('#sMap').checked,accessories:acc,sway:[...document.querySelectorAll('#sways .acc')].map(r=>({id:r.dataset.id,label:r.querySelector('.wL').value.trim(),part:r.querySelector('.wK').value,desc:r.querySelector('.wD').value.trim()}))}});
        toast('保存しました。依頼文を作り直しました'); openChar(CUR); }catch(e){toast(e.message)}
 }
 function card(r){
@@ -320,6 +323,7 @@ function card(r){
    <div class="row"><button onclick="copyText('${r.rid}',event)">文をコピー</button>${DATA.spec.five_images&&(r.rid==='R00'||!DATA.requests.some(q=>q.rid==='R00'&&q.files.length))?'':'<button onclick="copyImg(event)">立ち絵をコピー</button>'}
      <details style="flex:1" onclick="event.stopPropagation()"><summary class="muted">文を見る</summary><pre style="max-height:200px">${esc(r.text)}</pre></details></div>
    ${r.files.length?`<div class="thumbs">${r.files.map(f=>`<div class="thumb"><img loading="lazy" src="/api/preview/${CUR}/${r.rid}/${encodeURIComponent(f)}" onclick="zoom(this.src,event)" title="緑を抜いて、元絵(グレー)に重ねたもの"><button class="x" onclick="removeFile('${esc(f)}',event)">×</button><div class="fn">${esc(f)}</div></div>`).join('')}</div>`:''}
+   ${r.checked?`<div class="ck ${r.checked['判定']==='OK'?'ok':r.checked['判定']==='注意'?'warn':'bad'}"><b>点検: ${esc(r.checked['判定'])}</b>${(r.checked['理由']||[]).map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}
    <div class="drop">${r.rid===SEL?'ここに Ctrl+V で貼る / ドロップ':'クリックで選ぶ'}</div>
    ${r.check&&r.check.length?`<ul class="chk">${r.check.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
   </div>`;
@@ -337,8 +341,9 @@ async function uploadFiles(rid,files){
   files=files.filter(f=>/^image\/(png|jpeg|webp)$/.test(f.type));
   if(!files.length) return toast('PNG / JPEG / WebP の画像を入れてください');
   if(DATA.spec.separate_sway && (files.length>1 || DATA.requests.some(r=>r.rid===rid && r.files.length && !r.legacy))) return toast('1枚ずつ登録してください。差し替える画像は先に × で保管できます。');
-  for(const f of files){ try{ await api(`/api/upload/${CUR}/${rid}`,{image:await readAsDataURL(f)}) }catch(e){ return toast(e.message) } }
-  toast(`${rid} に入れました`);
+  let ck=null; toast(`${rid} を入れて点検しています…`);
+  for(const f of files){ try{ ck=(await api(`/api/upload/${CUR}/${rid}`,{image:await readAsDataURL(f)})).check }catch(e){ return toast(e.message) } }
+  toast(`${rid} に入れました`+(ck?`　点検: ${ck['判定']}`+(ck['判定']==='OK'?'':'（カードに理由を書きました）'):''));
   const wasMissing=!DATA.requests.find(r=>r.rid===rid).files.length;
   DATA=await charInfo(CUR);
   if(wasMissing){ const n=nextMissing(); if(n) SEL=n; }
@@ -376,6 +381,15 @@ function pollJob(){
     if(j.ok){ toast(`できました(${j.sec} 秒)`); DATA=await charInfo(CUR); render(); loadChars(); $('#jobmsg').textContent=`できました(${j.sec} 秒)。下の確認画像を見てください。`; }
     else { $('#bBuild').disabled=false; $('#jobmsg').textContent='止まりました。下のログを見てください。'; $('#joblog').innerHTML=`<pre>${esc(j.log)}</pre>`; }
   },1000);
+}
+async function psdOut(){
+  $('#psdMsg').textContent='書き出しています…';
+  try{ const j=await api('/api/psd/'+CUR,{}); $('#psdMsg').innerHTML=`${j.layers} 層を書き出しました。<a href="${fileUrl(CUR,...j.file.split('/'))}" download="${esc(CUR)}.psd">${esc(CUR)}.psd を保存</a>`; }catch(e){ $('#psdMsg').textContent=e.message }
+}
+async function psdIn(el){
+  const f=el.files[0]; el.value=''; if(!f) return; $('#psdMsg').textContent='読んでいます…';
+  try{ const j=await api('/api/psd/'+CUR,{psd:await readAsDataURL(f)}), k=Object.keys(j.changed);
+       $('#psdMsg').textContent=(k.length?`直した層: ${k.join('、')}。「作る」を押すと反映します。`:'組み立てた層と同じでした。')+(j.unused.length?` 名前が合わず使わなかった層: ${j.unused.join('、')}。`:'')+(j.missing.length?` PSD に無かった層は今のまま使います: ${j.missing.join('、')}。`:''); }catch(e){ $('#psdMsg').textContent=e.message }
 }
 async function install(){
   try{ const j=await api('/api/install/'+CUR,{project:$('#proj').value.trim()}); toast('Unity にコピーしました'); $('#joblog').innerHTML=`<pre>${esc(j.log)}</pre>`; }catch(e){toast(e.message)}

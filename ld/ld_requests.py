@@ -137,7 +137,7 @@ LAYER_RULE = """添付のR00を複製し、指定部分だけを残したPNGを1
 
 def cloth_items(spec):
     """同じ原寸キャンバス上で離れた段に置けるものだけをまとめる。"""
-    if not spec.get('cloth_sheet'): return []
+    if not spec.get('cloth_sheet') or spec.get('color_map'): return []
     head = [a for a in spec.get('accessories',[]) if a.get('on_sheet') and spec.get('separate_accessories')]
     return head + sorted(spec.get('sway',[]),key=lambda x:x['part']=='skirt')
 
@@ -293,7 +293,7 @@ def build_v2(spec):
          ('H01', '髪シート', '後ろ髪・前髪・左右の横髪を1枚に並べて。位置はこちらで元の絵に合わせる。', HAIR_SHEET.replace('{side}', (spec.get('side_hair_desc') or '')) + (("\n" + spec['hair_note']) if spec.get('hair_note') else ''), ['4つが横一列に離れて並んでいるか', '前髪に首や肩の形の切り口がないか', '前髪と横髪に同じ毛先を二重に描いていないか'], False),
          ('F01', '顔パーツシート', '目・眉・二重・口を1枚で。白目と閉じた口はこちらで作る。', FACE_SHEET, ['4つ・4つ・5つ の3段か', '口が左から あ・い・う・お・にっこり の順か'], False)]
     if spec.get('separate_sway'):
-        R = packed_layers(spec,R,items) if spec.get('cloth_sheet') else separate_layers(spec, R, items)
+        R = packed_layers(spec,R,items) if spec.get('cloth_sheet') and not spec.get('color_map') else separate_layers(spec, R, items)
         R = [(*r[:4], [*r[4], 'スカートの全幅、裾の下の両脚、胸元の装飾を確認'], *r[5:])
              if r[0]=='R00' else r for r in R]
     if spec.get('h01_back'):
@@ -319,6 +319,8 @@ def build_v2(spec):
                 body = body.replace('正面から見たキャラ', 'R00と同じ角度から見たキャラ')
                 body = "R00の顔・体の角度、奥行き、傾き、画面左右を保ってください。角度による左右の大きさの差も保ってください。\n\n" + body
             R[idx] = (rid, title, purpose, body, checks, *opts)
+    if spec.get('color_map'):
+        import ldmap; R = ldmap.cards(spec, R)
     return R
 
 def build(spec):
@@ -394,13 +396,13 @@ def build(spec):
     return R
 
 def optional_request(spec, rid):
-    return rid == 'R04' and spec.get('format') == 'v2' and bool(spec.get('h01_back'))
+    return rid == 'R04' and spec.get('format') == 'v2' and bool(spec.get('h01_back') or spec.get('color_map'))
 
 
 def batch_prompt(spec, received=()):
     """緑背景の独立画像をまとめて依頼する。R00があれば添付し、受領済みの画像は省く。"""
     if spec.get('five_images'): return ldfive.batch(spec,received)
-    if not optional_request(spec, 'R04') or spec.get('osage'):
+    if not optional_request(spec, 'R04') or spec.get('osage') and not spec.get('color_map'):
         return ''
     cards = build_v2(spec)
     requests = {r[0]: r[3] for r in cards}
@@ -441,6 +443,9 @@ def batch_prompt(spec, received=()):
         elif rid in ('C1', 'C2'):
             title = '体' if rid == 'C1' else '飾りと目印'
             text = "R00と同じキャンバス・座標・倍率のまま編集します。拡大や中央への移動は禁止。\n" + requests[rid].split('【今回のパーツ】', 1)[-1].strip()
+        elif rid == 'M01':
+            title = '色分けの図（これだけは絵ではなく、R00 と同じ形の塗り分け図）'
+            text = requests[rid]
         elif rid == 'H01':
             title = '髪だけの横長シート'
             text = """R00と同じ色・線・髪型で、次の4点を同じ縮尺で左から横一列に置きます。上下を切らず、各点の間は広い緑の空白にします。
@@ -486,7 +491,7 @@ def write(spec, outdir):
     elif optional_request(spec, 'R04'):
         rows = [f"| {r[0]} | {r[1]} |" for r in R if not optional_request(spec, r[0])]
         lines = [f"# {spec.get('display') or spec['name']} の依頼一覧（必須{len(rows)}枚）", "",
-                 "後ろ髪は H01 の左端を使用。形や色が合わない場合だけ、立ち絵を添付して R04 を追加できます。手動の R04 があればそちらを優先します。", ""]
+                 "髪・飾り・揺れものは M01 の図で立ち絵から切り分けます。後ろ髪の隠れた所が気になる時だけ R04 を足せます。" if spec.get('color_map') else "後ろ髪は H01 の左端を使用。形や色が合わない場合だけ、立ち絵を添付して R04 を追加できます。手動の R04 があればそちらを優先します。", ""]
         batch = batch_prompt(spec, {'R00'} if spec.get('reference_r00') else ())
         if spec.get('reference_r00'):
             lines += [spec['reference_r00'], 'R00の登録後、LDの画面から残りの素材の一括依頼文をコピーできます。', '']

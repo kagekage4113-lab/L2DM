@@ -8,7 +8,7 @@
 import os, json, shutil, numpy as np, cv2
 from PIL import Image
 import ldlib as L
-import ldcloth, ld_requests, ldfive
+import ldcloth, ld_requests, ldfive, ldmap
 import hairplace as HP
 from key_unmix import key_unmix
 
@@ -1562,6 +1562,10 @@ def virtualize(cdir, spec, ref, strong, log, problems):
     separate = spec.get('separate_sway')
     direct_acc = separate and spec.get('separate_accessories')
     c2 = None if direct_acc or sheet else first('C2')
+    m01 = first('M01') if ldmap.enabled(spec) else None      # 色分けの図: 髪・飾り・揺れものを、立ち絵から直接切り分ける(H01 と C2 は使わない)
+    if ldmap.enabled(spec) and not m01: raise SystemExit('色分けの図(M01)を登録してください。前の出力は保持します。')
+    if m01:
+        c2 = None; made = ldmap.to_sheet(m01, ref, spec, out, strong, log, problems, first('R04'), first('C1')); log['色分けの図']['部品'] = made
     accessories = spec.get('accessories', [])
     acc_paths = [p for a in accessories for p in L.raw_files(g, a['id'])] if direct_acc else None
     if sheet:
@@ -1602,7 +1606,7 @@ def virtualize(cdir, spec, ref, strong, log, problems):
         ba = np.zeros((ref.H, ref.W), np.float32)
     h01 = first('H01')
     have = {r for r in ('R04', 'R05', 'R06') if L.raw_files(g, r)}     # 立ち絵の編集で頼んだ髪(R04 後ろ髪・R05 前髪・R06 横髪)は、シートの方を使わない
-    if h01 and len(have) < 3: place_hair_sheet(h01, ref, out, strong, body_top or ref.H * .45, log, problems, skip=have, body_alpha=ba, c2_path=c2,
+    if h01 and len(have) < 3 and not m01: place_hair_sheet(h01, ref, out, strong, body_top or ref.H * .45, log, problems, skip=have, body_alpha=ba, c2_path=c2,
                                            select=spec.get('hair_select', True), accessory_paths=acc_paths)
     # 顔の土台・首を R00 から(頼んだ画像があればそちらを使う)
     if not L.raw_files(g, 'R03') or not L.raw_files(g, 'R02'):

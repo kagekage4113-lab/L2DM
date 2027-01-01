@@ -70,7 +70,7 @@ def cmd_status(cdir):
             fs=ld_requests.legacy_cloth(spec,lambda r:L.raw_files(P(cdir,'gemini'),r))
         if rid=='C1' and fs and ld_requests.previous_body(spec,fs[-1]): fs=[]
         if ld_requests.optional_request(spec, rid):
-            print('任意 R04', '登録済み（優先）' if fs else 'H01 の後ろ髪を使用')
+            print('任意 R04', '登録済み（優先）' if fs else '色分けの図から作る' if spec.get('color_map') else 'H01 の後ろ髪を使用')
             continue
         print(('○ ' if fs else '× ') + rid, ', '.join(os.path.basename(f) for f in fs))
         ok &= bool(fs)
@@ -79,8 +79,10 @@ def cmd_status(cdir):
 
 # ================================================================ build
 STRONG = True   # cmd_build で spec から決める
+MAPPED = ()     # 色分けの図(M01)から作った部品の番号。cmd_build で決める
 def rawf(cdir, rid):
     """Gemini の画像。無ければ、顔シート(F01)から作った画像(gemini/_sheet/)"""
+    if rid in MAPPED: return [P(cdir, 'gemini', '_sheet', rid + '.png')]      # 色分けの図(M01)から切り分けた部品
     return L.raw_files(P(cdir, 'gemini'), rid) or L.raw_files(P(cdir, 'gemini', '_sheet'), rid)
 
 def gather(cdir, rid, W, H, **kw):
@@ -185,8 +187,11 @@ def cmd_build(cdir):
     sheet=ldfive.active_sheet(spec,get)
     if spec.get('five_images'):
         missing=[rid for rid in requests_of(spec) if rid!='C2' and not get(rid)]
-        if ldfive.columns(spec) and not sheet and not ldfive.legacy(spec,get):missing.append('C2')
+        if ldfive.columns(spec) and not sheet and not ldfive.legacy(spec,get) and not spec.get('color_map'):missing.append('C2')
         if missing:raise SystemExit('未登録の素材　'+'、'.join(missing))
+    elif spec.get('color_map'):
+        missing=[rid for rid in requests_of(spec) if rid not in ('R00','R04') and not get(rid)]
+        if missing: raise SystemExit('未登録の素材（前の出力は保持）　'+'、'.join(missing))
     elif spec.get('format')=='v2' and spec.get('separate_sway'):
         # 古い一体型C1に別素材を重ねたり、_sheetの古い布を使ったりしない。
         required = ['C1'] + [s['id'] for s in spec.get('sway', [])]
@@ -210,6 +215,7 @@ def cmd_build(cdir):
     log0 = {}; problems0 = []
     if refreshed: log0['立ち絵をR00から抜き直した'] = refreshed
     dots = ldformat.virtualize(cdir, spec, ref, STRONG, log0, problems0) if spec.get('format') == 'v2' else None
+    global MAPPED; MAPPED = tuple(log0.get('色分けの図', {}).pop('部品', ()))
     out = P(cdir, 'out'); os.makedirs(out, exist_ok=True)
     log = dict(log0); problems = list(problems0); parts = {}
     packed = ({x['id'] for x in ld_requests.cloth_items(spec)}
@@ -226,7 +232,7 @@ def cmd_build(cdir):
     # ---- ベース・髪
     for rid, name in [('R01', 'body'), ('R02', 'neck'), ('R03', 'face_base'), ('R04', 'hair_back'), ('R05', 'hair_front')]:
         x = need(rid)
-        edited = rid == 'R04' and bool(L.raw_files(P(cdir, 'gemini'), 'R04'))   # 後ろ髪を立ち絵の編集で頼んだ物は、元の位置・大きさのまま(合わせ直すと、隠れた所に引っぱられてずれる)
+        edited = rid in MAPPED or rid == 'R04' and bool(L.raw_files(P(cdir, 'gemini'), 'R04'))   # 後ろ髪を立ち絵の編集で頼んだ物は、元の位置・大きさのまま(合わせ直すと、隠れた所に引っぱられてずれる)
         if x is not None: parts[name] = L.align(ref, x, name, log, allow=not ((spec.get('format') == 'v2' and name in ('neck', 'face_base')) or edited))   # v2 の首・顔の土台は、元絵から作ったもの。動かさない
     if 'face_base' not in parts: raise SystemExit('顔の土台(R03)が無いと進めません')
     fb = L.bbox(parts['face_base'][..., 3], .5); cx = (fb[0] + fb[2]) / 2
@@ -236,11 +242,11 @@ def cmd_build(cdir):
     if spec.get('side_hair', True):
         x = need('R06')
         if x is not None and (x[..., 3] > .5).any():
-            x = L.align(ref, x, 'hair_side', log); parts['hair_side_L'], parts['hair_side_R'] = L.split_lr(x, cx)
+            x = x if 'R06' in MAPPED else L.align(ref, x, 'hair_side', log); parts['hair_side_L'], parts['hair_side_R'] = L.split_lr(x, cx)
             # 横髪は「体の前に垂れている束」だけにする。Gemini は顔のまわりの髪まで横髪に描きがちで、前髪・後ろ髪と二重になる。
             # 元絵で、体(服)の上に髪が見えている所 = 体の手前にある束(後ろ髪は体の後ろなので見えない)。そこを種にして、
             # 束を上へたどり(1行ごとに、すぐ下の行の幅 ±3px の中だけ)、つながっている所だけを残す
-            if spec.get('side_strand_only', True) and 'body' in parts:
+            if spec.get('side_strand_only', True) and 'body' in parts and 'R06' not in MAPPED:
                 hsv_r = cv2.cvtColor((np.clip(ref.rgb, 0, 1) * 255).astype(np.uint8), cv2.COLOR_RGB2HSV_FULL).astype(np.float32)
                 for sn in ('hair_side_L', 'hair_side_R'):
                     sd = parts[sn]; sa = sd[..., 3] > .5
@@ -392,7 +398,7 @@ def cmd_build(cdir):
     for a in spec.get('accessories', []):
         x = need(a['id'])
         if x is None: continue
-        x = L.align_cover(ref, x, log, a['part'], near=a['id'] in packed and bool(sheet)) if (a.get('cover_head') or a['part'] == 'hat') else L.align(ref, x, a['part'], log)
+        x = x if a['id'] in MAPPED else L.align_cover(ref, x, log, a['part'], near=a['id'] in packed and bool(sheet)) if (a.get('cover_head') or a['part'] == 'hat') else L.align(ref, x, a['part'], log)
         if a.get('pair'):
             l, r = L.split_lr(x, cx); parts[a['part'] + '_L'] = l; parts[a['part'] + '_R'] = r; accs.append((a, [a['part'] + '_L', a['part'] + '_R']))
         else:
@@ -423,7 +429,10 @@ def cmd_build(cdir):
             col = np.nonzero(nonhat[:, x_])[0]
             if len(col) >= 8: yc[x_] = col.min()
         ok_ = np.isfinite(yc)
-        if ok_.sum() > 20:
+        if a['id'] in MAPPED:                                   # 色分けの図: 見えている所 = 手前、隠れていた所 = 奥、と分かっている
+            seen = L.load_rgba(P(cdir, 'gemini', '_sheet', 'M01_見えている所_' + a['id'] + '.png'))[..., 0]; deep = cv2.erode((seen > .5).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32)
+            front = full.copy(); front[..., 3] *= seen; full_b = full.copy(); full_b[..., 3] *= 1 - deep; carve = fa & (seen < .5)
+        elif ok_.sum() > 20:
             xs_ok = np.nonzero(ok_)[0]
             # 頭の幅: 接地線がある列のうち、まん中の大きなまとまり
             seg = median_filter(yc[xs_ok], 15, mode='nearest')
@@ -465,7 +474,7 @@ def cmd_build(cdir):
     # ---- 髪の色合わせ: 各部品を、元絵でその部品が見えている所(いちばん上に来る所)の色に合わせる。
     #      明るさは、明るい所・中間・暗い所(10/50/90%)をそれぞれ合わせ、色み(Lab の a・b)はずれの分だけ動かす。
     #      元絵の髪全体の平均に合わせると、手前の明るい前髪まで暗くなるため、場所ごとに合わせる
-    if spec.get('hair_color_match', True):
+    if spec.get('hair_color_match', True) and 'R05' not in MAPPED:      # 色分けの図から切った髪は、立ち絵の色そのもの
         def ordr(n):
             if n.startswith('hair_back'): return ORDER['hair_back']
             if n.startswith('hair_side'): return ORDER['hair_side']
@@ -508,7 +517,9 @@ def cmd_build(cdir):
             cm_log[n] = dict(明るさ_前=[round(float(v)) for v in sx], 明るさ_後=[round(float(v)) for v in sr], 色み=[round(float(da), 1), round(float(db), 1)], 比べた画素=int(m_.sum()))
         if cm_log: log['髪の色合わせ'] = cm_log
     # 影、目、口、髪の分割用のぼかしを作る前に、素材本来の外周だけを処理する。
+    mapped_names = {n_ for a_, names_ in accs for n_ in names_ if a_['id'] in MAPPED} | {'sway_' + s_['part'] for s_ in spec.get('sway', []) if s_['id'] in MAPPED}
     def finish_edge(name):
+        if name in mapped_names or MAPPED and name.startswith('hair_'): return                       # 立ち絵の画素そのもの。緑抜きのバリは無い
         parts[name], corrected, trimmed = L.clean_outline(parts[name])
         if corrected or trimmed:
             log.setdefault('輪郭のバリ取り', {})[name] = dict(色補正=corrected, 外縁=trimmed)
@@ -534,7 +545,7 @@ def cmd_build(cdir):
         if x is None: continue
         if not (x[..., 3] > .5).any():
             raise SystemExit(s_['id'] + ' の布が検出できません。背景色と素材を確認してください。')
-        n_ = 'sway_' + s_['part']; parts[n_] = L.align(ref, x, n_, log); sways.append((s_, n_))
+        n_ = 'sway_' + s_['part']; parts[n_] = x if s_['id'] in MAPPED else L.align(ref, x, n_, log); sways.append((s_, n_))
         finish_edge(n_)
     grouped=bool(spec.get('cloth_sheet') and spec.get('separate_sway'))
     if grouped and 'body' in parts:
@@ -840,7 +851,7 @@ def cmd_build(cdir):
             log['顔の土台のハイライトを消した画素'] = int(hi_.sum())
     # H01 の前髪にボブの後ろ側まで描かれている場合。額の前髪は残し、
     # 耳から下の重複部分を R04 に重ねる。髪を分割して支点・影を決める前に行う。
-    if (spec.get('front_includes_back', False) and 'hair_front' in parts
+    if (spec.get('front_includes_back', False) and not MAPPED and 'hair_front' in parts
             and 'hair_back' in parts and eye and not L.raw_files(P(cdir, 'gemini'), 'R05')):
         eye_y = float(np.mean([e['icy'] for e in eye.values()]))
         depth = max(1., chin_ - eye_y)
@@ -1121,15 +1132,25 @@ def cmd_build(cdir):
     # ---- 手で直した補正(corrections.json。素材とは別に保存。組み立て直しても残る)
     import ldfix
     ldfix.apply(cdir, parts, order, log, problems)
+    # ---- PSD で直した層(手直し/。ldpsd.py import が置く)に差し替える。無ければ何もしない
+    import ldpsd
+    edits = ldpsd.load_edits(cdir)
+    if edits:
+        rec = log['手直しした層'] = dict(差し替えた層=[], 今回の出力に無い層=[])
+        for n, x in edits.items():
+            to = parts if n in parts else mouth if n in mouth else None
+            if to is None or x.shape != to[n].shape: rec['今回の出力に無い層'].append(n); continue
+            to[n] = x; rec['差し替えた層'].append(n)
+        if rec['今回の出力に無い層']: problems.append('手直し: 今回の出力に無い(または大きさの違う)層があります(絵は残しています): ' + '、'.join(rec['今回の出力に無い層']))
     if grid17 and len(eye) == 2:
         # 白目・黒目を手で直した時は、直した後の絵から白目の上下のカーブと閉じ目の線を作り直す(Unity の白目の形・まばたき・視線の幅が直した絵に合うように)
-        fixed_ = set((log.get('手の補正') or {}).get('かけた層') or [])
+        fixed_ = set((log.get('手の補正') or {}).get('かけた層') or []) | set((log.get('手直しした層') or {}).get('差し替えた層') or [])
         redo_ = [sd for sd in 'LR' if {'eye_white_' + sd, 'eye_iris_' + sd} & fixed_ and 'eye_white_' + sd in parts and 'eye_iris_' + sd in parts]
         if redo_:
             for sd in redo_:
                 eye[sd] = ldsplitface.white_curve(parts['eye_white_' + sd], parts['eye_iris_' + sd])
             ldsplitface.fit_blink(eye, log['顔シート'])
-            log['手の補正']['白目とまばたきを作り直した目'] = redo_
+            log.setdefault('手の補正', {})['白目とまばたきを作り直した目'] = redo_
     bad_parts = [n for n, x in parts.items() if not np.isfinite(x).all()]
     if bad_parts:   # 一つの層の NaN で合成全体が消え、採点が nan になるのを防ぐ
         problems.append('数値が壊れた層を0で埋めました: ' + '、'.join(bad_parts))

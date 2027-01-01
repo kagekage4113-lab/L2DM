@@ -82,7 +82,10 @@ def cards(s):
              ('F01','顔パーツシート','横長1枚。顔の細部はR00と同じ描き方。',
               '横長。3段を離し、同一倍率で各段を左から次の順に並べる。左右は画面基準。上段4枠は左の上下まつ毛一組／左の瞳／右の瞳／右の上下まつ毛一組。目頭から目尻の幅と上下の間隔、瞳の形と光を保ち、隠れた瞳を補う。中段4枠は左眉／左二重線／右二重線／右眉。ない線の枠は空ける。下段5枠は口のみ、あ／い／う／お／口角を上げた開き笑顔。肌、白目、髪は描かない。',
               ['上から4・4・5枠で上下のまつ毛が対になっているか'],False)]
-    return [r if r[0]=='R00' else (*r[:3], '添付R00の線・塗り・質感を保つ。'+KEY+'\n'+r[3], *r[4:]) for r in rows]
+    rows=[r if r[0]=='R00' else (*r[:3], '添付R00の線・塗り・質感を保つ。'+KEY+'\n'+r[3], *r[4:]) for r in rows]
+    if s.get('color_map'):
+        import ldmap; rows=ldmap.cards(s,rows)
+    return rows
 
 
 def batch(s, received=()):
@@ -95,6 +98,7 @@ def batch(s, received=()):
              if first else '添付した確定済みの立ち絵をR00とする。R00の再出力は不要。')
     prefix='添付R00の線・塗り・質感を保つ。'+KEY+'\n'
     header+='全画像でR00の線・塗り・質感を保つ。'+KEY+' 番号は画像外の返答文だけに記す。途中で止まったら未出力番号を知らせる。'
+    if any(r[0]=='M01' for r in todo): header+=' M01だけは絵ではなく、R00と同じ形の塗り分け図にする（線・影・質感は入れない）。'
     return '\n\n'.join([header]+['【'+r[0]+'】\n'+r[3].removeprefix(prefix).removesuffix('\n'+KEY) for r in todo])
 
 
@@ -103,7 +107,7 @@ def wide(path):
 
 
 def active_sheet(spec, files):
-    if not spec.get('five_images'): return None
+    if not spec.get('five_images') or spec.get('color_map'): return None
     c2=files('C2')
     if not c2: return None
     return c2[-1] if len(columns(spec))==1 or wide(c2[-1]) else None
@@ -111,7 +115,7 @@ def active_sheet(spec, files):
 
 def legacy(spec, files):
     # 旧縦C2は飾りだけ。衣装・装飾とも揃っている時だけ旧方式で読む。
-    if not spec.get('cloth_sheet') or not spec.get('legacy_five'): return []
+    if not spec.get('cloth_sheet') or not spec.get('legacy_five') or spec.get('color_map'): return []
     present=[]
     if not spec.get('separate_accessories'):
         if not files('C2'): return []

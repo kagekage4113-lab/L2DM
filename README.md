@@ -83,6 +83,7 @@ GetComponent<LDRigPlayer>().SetEmotion("joy");     // 喜ぶ。"dance" で踊る
 | iki | まばたきの、まつ毛の閉じ方 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | iki・[Anime2.5DRig](https://github.com/852wa/Anime2.5DRig)（Copyright (c) 2026 hakoniwa） | 口の開き方、あご、息 | MIT License（[条文](LD_claude/Rig/best_parts/LICENSES.txt)） |
 | live2d-add-motion-sample-web-ui・MediaPipe | カメラで顔を読む画面 | MIT License・Apache License 2.0（[表示と条文](unity_test/Assets/StreamingAssets/LDCamera/README.md)） |
+| [still2rig-psd](https://github.com/shinshin86/still2rig-psd)（Copyright (c) 2026 Yuki Shindo） | 色分けの図で切り分ける・隠れた髪の描き足し・届いた絵の点検・PSD の受け渡しの考え方 | MIT License（[条文](LD_claude/Rig/still2rig/LICENSE-still2rig-psd.txt)） |
 | [uLipSync](https://github.com/hecomi/uLipSync)（hecomi） | 声に合わせた口パク | MIT License |
 
 ## フォルダ
