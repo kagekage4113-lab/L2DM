@@ -161,7 +161,7 @@ def yoke(full, rest, arm, a, T, B, same, g, out, cut):
         p = S + d * t + n * w[:, None]; k = np.nonzero(at(seen if same else aa, p))[0]
         if len(k): lo.append(p[k.min()])
     lo = np.array(lo)
-    if same: lo[1:] += n * 2      # 胴の色を拾わないよう、少し腕の側へ
+    lo[1 if same else 0:] += n * (2 if same else 6)      # 胴の色や、袖の絵のふちの線を拾わないよう、少し腕の側へ
 
     def ease(p, r):      # ふちのぎざぎざをならす(両端はそのまま)
         m = len(p); return np.array([p[max(0, j - min(r, j, m - 1 - j)):j + min(r, j, m - 1 - j) + 1].mean(0) for j in range(m)])
