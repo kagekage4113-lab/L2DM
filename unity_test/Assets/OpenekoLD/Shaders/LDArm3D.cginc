@@ -30,5 +30,5 @@ v2f LDVert(appdata v, float grow, float2 shift, float bias)
 // 体の丸みより後ろにある所は描かない
 void LDBehind(v2f i)
 {
-    if (_DepthMax > 0) { float b = tex2D(_Depth, i.canvas.xy).r; float inside = step(.002, b) * step(0, i.canvas.x) * step(i.canvas.x, 1) * step(0, i.canvas.y) * step(i.canvas.y, 1); clip(i.canvas.z - b * _DepthMax + (1 - inside) * 1e5); }
+    if (_DepthMax > 0) { float b = tex2D(_Depth, i.canvas.xy).r; float inside = step(.05, b) * step(0, i.canvas.x) * step(i.canvas.x, 1) * step(0, i.canvas.y) * step(i.canvas.y, 1); clip(i.canvas.z - b * _DepthMax + (1 - inside) * 1e5); }
 }
