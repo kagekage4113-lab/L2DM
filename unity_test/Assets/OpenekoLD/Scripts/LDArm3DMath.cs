@@ -72,10 +72,10 @@ public class LDArm3DPoses { public int schema; public LDArm3DShape[] shapes = ne
 [Serializable]
 public class LDArm3DHandPic
 {
-    public string name = ""; public float[] rect = new float[0], wrist = new float[0], edges = new float[0], marks = new float[0]; public float width, line;   // marks: 指の関節20点(手首から見た右・上。親指から小指、付け根から先)、rect: 左下と大きさ、wrist: 左下から見た手首、edges: 下の端から手首までの左右のふち(8か所、手首の真ん中から)
+    public string name = ""; public float[] rect = new float[0], wrist = new float[0], edges = new float[0], marks = new float[0], shape = new float[0], palmShape = new float[0]; public float width, line;   // marks: 指の関節20点(手首から見た右・上。親指から小指、付け根から先)、rect: 左下と大きさ、wrist: 左下から見た手首、edges: 下の端から手首までの左右のふち(8か所、手首の真ん中から)
 }
 [Serializable]
-public class LDArm3DHands { public int schema, width, height; public LDArm3DHandPic[] hands = new LDArm3DHandPic[0]; }
+public class LDArm3DHands { public int schema, width, height; public LDArm3DHandPic[] hands = new LDArm3DHandPic[0]; public float[] palmAt = new float[0]; }   // shape・palmShape・palmAt: サインごとの形の直し(LDArm3DFingers)
 
 public struct LDV3
 {

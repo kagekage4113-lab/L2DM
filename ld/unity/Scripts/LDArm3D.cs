@@ -82,6 +82,8 @@ public sealed class LDArm3D : MonoBehaviour
     [Header("手の絵(ピース・いいね など。描いた手の形を、立体の手のお手本にする)")]
     [Tooltip("オンで、立体の指を、描いた絵の指の長さと位置へ寄せます。手はずっと同じ立体の手のままです。")]
     [LDLabel("絵の手の形に寄せる")] public bool useHandArt = true;
+    [Tooltip("サインの形になった時に、指の並び・太さ・手のひらを、お手本の絵の形へ直す強さ。0 で関節の角度だけの形。")]
+    [LDLabel("お手本の形に直す強さ", 0f, 1f)] public float handShape = 1f;
     [Tooltip("オンで、手首から先を絵そのものに入れ替えます。塗りが変わるので、入れ替わりが目に付きます。")]
     [LDLabel("絵そのものに入れ替える(ふだんはオフ)")] public bool swapHandArt = false;
     [LDLabel("絵の手の大きさ", .6f, 1.6f)] public float handArtSize = .94f;
@@ -231,7 +233,7 @@ public sealed class LDArm3D : MonoBehaviour
         for (int i = 0; i < 2; i++)
         {
             var s = sides[i]; var a = s.limb != null ? s.limb.src : null; foreach (var q in file.arms) if ((q.id == "L" ? 0 : 1) == i) a = q;
-            var m = s.limb = new LDArm3DLimb(fine, a, thickness, handSize, fingerFold, fingerThick, fingerBone, fingerTaper); Rest(s); Array.Copy(s.flat, s.goal, s.goal.Length); if (s.spring == null) s.spring = new LDArm3DSpring(s.goal);
+            var m = s.limb = new LDArm3DLimb(fine, a, thickness, handSize, fingerFold, fingerThick, fingerBone, fingerTaper); if (hands != null && fingerFold > 0f) m.PalmPoints(hands.palmAt); Rest(s); Array.Copy(s.flat, s.goal, s.goal.Length); if (s.spring == null) s.spring = new LDArm3DSpring(s.goal);
             s.node = new GameObject("立体の腕 " + a.id) { hideFlags = HideFlags.DontSave }.transform; s.node.SetParent(s.root, false); s.node.localPosition = new Vector3(s.s0.x, s.s0.y, 0f); s.node.localScale = new Vector3(s.sx, 1f, 1f);
             int n = m.skin.Length, c = m.cloth.Length; s.sv = new Vector3[n]; s.sn = new Vector3[n]; s.s2 = new Vector2[n]; s.cv = new Vector3[c]; s.cn = new Vector3[c]; s.c2 = new Vector2[c]; var uv = new Vector2[c]; for (int j = 0; j < c; j++) uv[j] = new Vector2(a.ringUv[2 * j], a.ringUv[2 * j + 1]); var h = new Vector2[n]; for (int j = 0; j < n; j++) h[j] = new Vector2(m.hollow[j], 0f);
             var mo = new Vector2[n]; for (int j = 0; j < n; j++) mo[j] = new Vector2((float)m.hand[j], (float)m.fore[j]); var co = new Vector2[c]; for (int j = 0; j < c; j++) co[j] = new Vector2(m.Mouth(j) ? 1f : 0f, .4f);   // 線を袖口の外まで出す点・線を手前へ寄せる割合
@@ -409,7 +411,9 @@ public sealed class LDArm3D : MonoBehaviour
         if (want != null && (s.art == want || s.artOn <= 0f)) { m.MarksOf(s.aim, s.aim20, out face0, D, file.center[0], file.center[1]); s.art = want; s.artFace = face0; s.aimed = true; } bool same = want != null && s.art == want;
         if (s.aimed) { for (int i = 0; i < 20; i++) { double g = Math.Sqrt(Sq(s.now20[2 * i] - s.aim20[2 * i]) + Sq(s.now20[2 * i + 1] - s.aim20[2 * i + 1])) / s.artWide; far += g / 20; tip = Math.Max(tip, g); } far = Math.Max(far, .5 * tip); if (Math.Abs(face - s.artFace) > .55) far = 9; }
         bool show = s.aimed && useHandArt && far < handArtMove * (same && s.artOn > 0f ? 1.5 : same ? 1 : .42); bool pts = s.art != null && s.art.marks != null && s.art.marks.Length == 40;
-        double k = s.art != null ? s.artWide / s.art.width * handArtSize : 1, t = 1 - Math.Exp(-dt / Math.Max(.01, handArtMorph * .5)), big = 0; for (int i = 0; i < 40; i++) { double to = show && pts ? s.art.marks[i] * k - s.aim20[i] : 0; s.bend[i] += (to - s.bend[i]) * t; big = Math.Max(big, Math.Abs(s.bend[i])); }
+        double k = s.art != null ? s.artWide / s.art.width * handArtSize : 1, t = 1 - Math.Exp(-dt / Math.Max(.01, handArtMorph * .5)), big = 0; bool own = s.art != null && !swapHandArt && fingerFold > 0f && s.art.shape != null && s.art.shape.Length == m.shape.Length;      // お手本から計算した形の直しがある時は、そちらを使う
+        m.shapeOn += ((show && own ? Math.Min(1, 2 * handShape) : 0) - m.shapeOn) * t; for (int i = 0; i < m.shape.Length; i++) m.shape[i] += ((show && own ? s.art.shape[i] * handShape : 0) - m.shape[i]) * t; for (int i = 0; i < m.shapePalm.Length; i++) m.shapePalm[i] += ((show && own && s.art.palmShape.Length == m.shapePalm.Length ? s.art.palmShape[i] * handShape : 0) - m.shapePalm[i]) * t;
+        for (int i = 0; i < 40; i++) { double to = show && pts && !own ? s.art.marks[i] * k - s.aim20[i] : 0; s.bend[i] += (to - s.bend[i]) * t; big = Math.Max(big, Math.Abs(s.bend[i])); }
         float step = handArtFade <= 0f ? 1f : (float)(dt / handArtFade); s.artOn = Mathf.Clamp01(s.artOn + (show && swapHandArt ? step : -1.3f * step)); if (s.artOn <= 0f && !same) s.aimed = false;
         bool cut = s.artOn >= 1f; if (cut != s.cut) { s.cut = cut; s.skin.triangles = cut ? s.triCut : m.tri; } s.handR.enabled = s.artOn > 0f; if (big > .002 * s.artWide || s.artOn > 0f) m.Bend(s.bend, .1 * s.artWide * Ease(s.artOn * 2 - 1));
         for (int i = 0; i < 40; i++) s.warp[i] = pts ? s.now20[i] + s.bend[i] - s.art.marks[i] * k : 0;

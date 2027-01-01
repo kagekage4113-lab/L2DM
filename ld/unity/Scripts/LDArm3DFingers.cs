@@ -30,7 +30,7 @@ public sealed partial class LDArm3DLimb
     // 指の太さ(手首の太さが1)。お手本の手の絵8枚で測った値: 付け根の側・真ん中の節・先の節。指ごとに、ほぼ同じ太さの丸い棒になる
     static readonly double[] Thick = { .40, .375, .32, .345, .33, .315, .355, .34, .325, .34, .325, .305, .31, .29, .265 };
     const int Steps = 48;                       // 指1本を、付け根から先まで何こまに分けて曲げるか
-    sealed class Tube { public double from, step, end; public readonly double[] joint = new double[3], half = new double[3]; public readonly LDM3[] rest = new LDM3[3]; public readonly LDV3[] c = new LDV3[Steps + 1], t = new LDV3[Steps + 1], y = new LDV3[Steps + 1], z = new LDV3[Steps + 1], k = new LDV3[Steps + 1]; }
+    sealed class Tube { public double from, step, end; public readonly double[] joint = new double[3], half = new double[3]; public readonly LDM3[] rest = new LDM3[3]; public readonly LDV3[] c = new LDV3[Steps + 1], t = new LDV3[Steps + 1], y = new LDV3[Steps + 1], z = new LDV3[Steps + 1], k = new LDV3[Steps + 1]; public readonly double[] g = new double[Steps + 1]; }
     readonly Tube[] tubes = new Tube[5]; int[] swV, swF, swI, swU; double[] swA, swX, swY, swZ, swS, swL; LDV3[] swN; double knuckle;
 
     /// <summary>指の関節を作る。width: 関節の曲がる長さ(指の太さが1)、thick: 指の太さ(1 でお手本の絵と同じ)、bone: 曲げた関節の出っぱり、taper: 指先を細くする量。</summary>
@@ -71,6 +71,9 @@ public sealed partial class LDArm3DLimb
             if (all > .99) { for (int i = W.Count - 1; i >= 0 && V[i] == v; i--) W[i] /= all; all = 1; } U.Add(v); left.Add(1 - all); if (rem > 1e-6) for (int j = 0; j < 4; j++) bw[4 * v + j] = (float)(bw[4 * v + j] * (1 - all) / rem); else { bi[4 * v] = Hand; bw[4 * v] = (float)(1 - all); }
         }
         swV = V.ToArray(); swF = F.ToArray(); swI = I.ToArray(); swA = A.ToArray(); swX = X.ToArray(); swY = Y.ToArray(); swZ = Z.ToArray(); swS = W.ToArray(); swN = N.ToArray(); swU = U.ToArray(); swL = left.ToArray();
+        // 指と手のひらの境(形を直した時に、ここの段をならす)
+        var all_ = new double[n]; for (int i = 0; i < V.Count; i++) all_[V[i]] = Math.Max(all_[V[i]], W[i]); var wv = new List<int>(); var wk = new List<double>(); var wide_ = new double[n]; for (int v = 0; v < n; v++) wide_[v] = all_[v] > .02 && all_[v] < .985 ? 1 : 0; for (int it = 0; it < 3; it++) { var old = (double[])wide_.Clone(); for (int v = 0; v < n; v++) if (near[v] != null) { double a = 0; foreach (int q in near[v]) a += old[q]; wide_[v] = Math.Max(old[v], .75 * a / near[v].Count); } } for (int v = 0; v < n; v++) if (wide_[v] > .05 && near[v] != null) { wv.Add(v); wk.Add(Math.Min(1, wide_[v])); }
+        webV = wv.ToArray(); webK = wk.ToArray(); webN = new int[webV.Length][]; for (int i = 0; i < webN.Length; i++) { webN[i] = new int[near[webV[i]].Count]; near[webV[i]].CopyTo(webN[i]); } webT = new LDV3[webV.Length];
         Lines(m);
     }
     static void Frame(Tube T, int i, double x, out LDV3 c, out LDV3 t, out LDV3 y, out LDV3 z) { c = T.c[i] + (T.c[i + 1] - T.c[i]) * x; t = (T.t[i] + (T.t[i + 1] - T.t[i]) * x).Unit; y = (T.y[i] + (T.y[i + 1] - T.y[i]) * x).Unit; z = (T.z[i] + (T.z[i + 1] - T.z[i]) * x).Unit; }
@@ -100,20 +103,58 @@ public sealed partial class LDArm3DLimb
         Func<double, LDM3> at_ = s => { var R = P[0]; for (int q = 0; q < 3; q++) { double g = T.half[q] <= 0 ? (s >= T.joint[q] ? 1 : 0) : Smooth((s - T.joint[q]) / (2 * T.half[q]) + .5); if (g > 0) R = R * LDM3.Exp(log[q] * g); } return R; };
         var xx = new LDV3(1, 0, 0); var yy = new LDV3(0, 1, 0); var zz = new LDV3(0, 0, 1); for (int i = 0; i <= Steps; i++) { var R = at_(T.from + i * T.step); T.t[i] = R * xx; T.y[i] = R * yy; T.z[i] = R * zz; }
         T.c[0] = at[b] + P[0] * xx * T.from; const int Sub = 4; for (int i = 0; i < Steps; i++) { var d = new LDV3(); for (int j = 0; j < Sub; j++) { double s = T.from + (i + (j + .5) / Sub) * T.step, w = 1; for (int q = 0; q < 3; q++) if (Math.Abs(s - T.joint[q]) < T.half[q]) w *= fix[q]; d += at_(s) * xx * (w * T.step / Sub); } T.c[i + 1] = T.c[i] + d; }
+        Shape(f, T);
         for (int i = 0; i <= Steps; i++) { int p = Math.Max(0, i - 1), q = Math.Min(Steps, i + 1); double l = (T.c[q] - T.c[p]).Length; T.k[i] = l > 1e-9 ? (T.t[q] - T.t[p]) * (1 / l) : new LDV3(); }
+    }
+
+    // ---------------------------------------------------------------- サインごとの形の直し
+    // 関節の角度だけでは、お手本の絵の形に届かない。そこで、サインの形になった時だけ、指の真ん中の線・太さ・手のひらを少し動かす(ゲームや映画の人の体で使う「姿勢ごとの形の直し」と同じ考え)。
+    // 動かす量は、お手本の絵から ld/rig/arm3d_match.py が計算で出す。手首の太さが1、手の骨と一緒に回る向き(x=指先の方。左手は左右を逆にして使う)。どのキャラも同じ値。
+    public const int ShapeAt = 8, ShapeFrom = 10; static double[] hill;      // 指1本を8か所で動かす(付け根〜先)
+    /// <summary>今の直し。shape: 指5本×8か所×(x, y, z, 太さの log)。shapePalm: 手のひらの点ごとの (x, y, z)。</summary>
+    public readonly double[] shape = new double[5 * ShapeAt * 4]; public double[] shapePalm = new double[0]; int[] palmV, webV; float[] palmK; int palmN; double[] webK; int[][] webN; LDV3[] webT; public double shapeOn;
+    static double[] Hill()
+    {
+        const int d = 3; var t = new double[ShapeAt + d + 1]; for (int i = 0; i < t.Length; i++) t[i] = Clamp((i - d) / (double)(ShapeAt - d)); var o = new double[(Steps + 1) * ShapeAt];
+        for (int i = 0; i <= Steps; i++) { double x = Math.Min(1 - 1e-9, Clamp((i - ShapeFrom) / (double)(Steps - ShapeFrom))); var b = new double[ShapeAt + d]; for (int j = 0; j < b.Length; j++) b[j] = x >= t[j] && x < t[j + 1] ? 1 : 0; for (int e = 1; e <= d; e++) for (int j = 0; j < ShapeAt + d - e; j++) { double l = t[j + e] - t[j], r = t[j + e + 1] - t[j + 1]; b[j] = (l > 0 ? (x - t[j]) / l * b[j] : 0) + (r > 0 ? (t[j + e + 1] - x) / r * b[j + 1] : 0); } for (int j = 0; j < ShapeAt; j++) o[i * ShapeAt + j] = b[j]; }
+        return o;
+    }
+    LDV3 FromHand(double x, double y, double z) { double w = palm * .481; return world[Hand] * new LDV3(x * sg * w, y * w, z * w); }
+    void Shape(int f, Tube T)
+    {
+        bool any = false; for (int j = 0; j < ShapeAt * 4; j++) any |= shape[f * ShapeAt * 4 + j] != 0; for (int i = 0; i <= Steps; i++) T.g[i] = 1; if (!any) return; if (hill == null) hill = Hill();
+        for (int i = 0; i <= Steps; i++) { double x = 0, y = 0, z = 0, g = 0; for (int j = 0; j < ShapeAt; j++) { double h = hill[i * ShapeAt + j]; if (h == 0) continue; int q = 4 * (f * ShapeAt + j); x += h * shape[q]; y += h * shape[q + 1]; z += h * shape[q + 2]; g += h * shape[q + 3]; } T.c[i] += FromHand(x, y, z); T.g[i] = Math.Exp(g); }
+        for (int i = 0; i <= Steps; i++) { var d = T.c[Math.Min(Steps, i + 1)] - T.c[Math.Max(0, i - 1)]; if (d.Length < .2 * T.step) continue; var R = LDM3.Swing(T.t[i], d.Unit); T.t[i] = R * T.t[i]; T.y[i] = R * T.y[i]; T.z[i] = R * T.z[i]; }
+    }
+    /// <summary>手のひらの、動かす点の場所(手首から、手首の太さが1)を決める。</summary>
+    public void PalmPoints(float[] at_)
+    {
+        palmN = at_ == null ? 0 : at_.Length / 3; shapePalm = new double[3 * palmN]; var V = new List<int>(); var K_ = new List<float>(); double w = palm * .481; var k = new double[palmN];
+        if (palmN > 0) for (int v = 0; v < rest.Length; v++) { double a = Smooth((along_[v] - 2) / .2), b = 0, sum = 0; for (int j = 0; j < 4; j++) b += bw[4 * v + j]; a *= b; if (a <= 1e-3) continue; var q = (rest[v] - jp[Hand]) * (1 / w); for (int i = 0; i < palmN; i++) { var d = q - new LDV3(at_[3 * i] * sg, at_[3 * i + 1], at_[3 * i + 2]); sum += k[i] = Math.Exp(-d.Dot(d) / (2 * .3 * .3)) + 1e-9; } V.Add(v); for (int i = 0; i < palmN; i++) K_.Add((float)(a * k[i] / sum)); }
+        palmV = V.ToArray(); palmK = K_.ToArray();
+    }
+    // 直しの量が違う指と手のひらの境で、網目が折れたり段が付いたりしないように、境の所だけをならす
+    void Web()
+    {
+        if (shapeOn <= 1e-3 || webV == null) return; for (int it = 0; it < 10; it++) { for (int i = 0; i < webV.Length; i++) { var a = new LDV3(); var k = webN[i]; for (int j = 0; j < k.Length; j++) a += skin[k[j]]; var p = skin[webV[i]]; webT[i] = p + (a * (1.0 / k.Length) - p) * (.6 * webK[i] * shapeOn); } for (int i = 0; i < webV.Length; i++) skin[webV[i]] = webT[i]; }
+    }
+    void PosePalm()
+    {
+        if (palmN == 0) return; var d = new LDV3[palmN]; bool any = false; for (int i = 0; i < palmN; i++) { any |= shapePalm[3 * i] != 0 || shapePalm[3 * i + 1] != 0 || shapePalm[3 * i + 2] != 0; d[i] = FromHand(shapePalm[3 * i], shapePalm[3 * i + 1], shapePalm[3 * i + 2]); } if (!any) return;
+        for (int v = 0; v < palmV.Length; v++) { var o = new LDV3(); for (int i = 0; i < palmN; i++) { double k = palmK[v * palmN + i]; if (k > 1e-4) o += d[i] * k; } skin[palmV[v]] += o; }
     }
 
     /// <summary>指を、曲がった真ん中の線に沿って並べる。Pose の中で、肌を動かした後に呼ぶ。</summary>
     void PoseFingers()
     {
-        if (swV == null) return; for (int f = 0; f < 5; f++) Sweep(f); for (int i = 0; i < swU.Length; i++) skinN[swU[i]] = skinN[swU[i]] * swL[i];
+        if (swV == null) return; PosePalm(); for (int f = 0; f < 5; f++) Sweep(f); for (int i = 0; i < swU.Length; i++) skinN[swU[i]] = skinN[swU[i]] * swL[i];
         for (int i = 0; i < swV.Length; i++)
         {
-            var T = tubes[swF[i]]; int a = swI[i], b = a + 1, v = swV[i]; double x = swA[i], S = swS[i]; var c = T.c[a] + (T.c[b] - T.c[a]) * x; var ty = T.y[a] + (T.y[b] - T.y[a]) * x; var tz = T.z[a] + (T.z[b] - T.z[a]) * x; var k = T.k[a] + (T.k[b] - T.k[a]) * x; var o = ty * swY[i] + tz * swZ[i];
+            var T = tubes[swF[i]]; int a = swI[i], b = a + 1, v = swV[i]; double x = swA[i], S = swS[i]; var c = T.c[a] + (T.c[b] - T.c[a]) * x; var ty = T.y[a] + (T.y[b] - T.y[a]) * x; var tz = T.z[a] + (T.z[b] - T.z[a]) * x; var k = T.k[a] + (T.k[b] - T.k[a]) * x; double fat = T.g[a] + (T.g[b] - T.g[a]) * x; var o = ty * (swY[i] * fat) + tz * (swZ[i] * fat);
             double e = o.Dot(k); if (e > .9) o -= k * ((e - .9) / k.Dot(k)); else if (e < 0 && knuckle > 0) o = o * (1 + knuckle * Math.Min(1, -e));      // 内側は、折れ目で止める(裏返らない)。外側は、節を少し出す
             var t = T.t[a] + (T.t[b] - T.t[a]) * x; skin[v] += (c + o + t * swX[i]) * S; var n = t * swN[i].x + ty * swN[i].y + tz * swN[i].z; skinN[v] += n * S;
         }
-        for (int i = 0; i < swU.Length; i++) skinN[swU[i]] = skinN[swU[i]].Unit;
+        for (int i = 0; i < swU.Length; i++) skinN[swU[i]] = skinN[swU[i]].Unit; Web();
     }
 
     /// <summary>手の網目を細かくする(1回で、三角形が4つに分かれる。手から先だけ)。輪郭の角ばりを減らす。</summary>
@@ -215,10 +256,16 @@ const int G = 15, H = 7; var P2_ = new List<LDV3>(); var D2 = new List<LDV3>(); 
     }
     /// <summary>指の関節(0〜14)が曲がり始めてから曲がり終わるまでの長さ。指の太さが1(確かめ用)。</summary>
     public double FoldLength(int k) { int f = k / 3, q = k % 3; return q == 0 || tubes[f] == null ? 0 : tubes[f].half[q] * 2 * .8 / (2 * fingerR[k]); }
+    /// <summary>指 f の真ん中の線の i 番目(0〜48)の場所と、そこの太さ(半径)。形を測る道具用。</summary>
+    public LDV3 Line(int f, int i, out double radius) { double d; radius = 0; if (tubes[f] == null) return at[Finger + 3 * f]; Radius(f, tubes[f].from + i * tubes[f].step, 0, out radius, out d); return tubes[f].c[i]; }
+    /// <summary>点の、立ち姿での場所(手首から)。形を測る道具用。</summary>
+    public LDV3 Rest0(int i) { return rest[i] - jp[Hand]; }
+    /// <summary>点ごとに、一番近い指(-1 は手のひら・腕)と、その指の付け根からどこまで先か(1 で2つ目の関節)、その指に付いて動く割合(0〜1)。形を測る道具用。</summary>
+    public int[] Parts(out double[] far, out double[] share) { int n = rest.Length; var o = new int[n]; share = new double[n]; far = new double[n]; for (int i = 0; i < n; i++) o[i] = -1; if (swV != null) for (int i = 0; i < swV.Length; i++) if (swS[i] > share[swV[i]]) { int v = swV[i]; var T = tubes[swF[i]]; share[v] = swS[i]; o[v] = swF[i]; far[v] = (T.from + (swI[i] + swA[i]) * T.step) / T.joint[1]; } return o; }
     /// <summary>今の指の太さの、真ん中の線から測ったむら(曲がった所の外側で、立ち姿の太さから最大どれだけ違うか。確かめ用)。</summary>
     public double Uneven()
     {
-        double worst = 0; if (swV == null) return 0; for (int i = 0; i < swV.Length; i++) { if (swS[i] < .999) continue; var T = tubes[swF[i]]; int a = swI[i]; var c = T.c[a] + (T.c[a + 1] - T.c[a]) * swA[i]; var o = skin[swV[i]] - c; if (o.Dot(T.k[a]) > 0) continue; double r = Math.Sqrt(swY[i] * swY[i] + swZ[i] * swZ[i]); if (r > .3 * fingerR[3 * swF[i] + 2]) worst = Math.Max(worst, Math.Abs(o.Length / Math.Sqrt(r * r + swX[i] * swX[i]) - 1)); } return worst;
+        double worst = 0; if (swV == null) return 0; for (int i = 0; i < swV.Length; i++) { if (swS[i] < .999) continue; var T = tubes[swF[i]]; int a = swI[i]; var c = T.c[a] + (T.c[a + 1] - T.c[a]) * swA[i]; var o = skin[swV[i]] - c; if (o.Dot(T.k[a]) > 0) continue; double r = Math.Sqrt(swY[i] * swY[i] + swZ[i] * swZ[i]) * T.g[a]; if (r > .3 * fingerR[3 * swF[i] + 2]) worst = Math.Max(worst, Math.Abs(o.Length / Math.Sqrt(r * r + swX[i] * swX[i]) - 1)); } return worst;
     }
     /// <summary>爪が、どれだけ見ている側を向いているか(-1〜1)。</summary>
     public double NailFacing(Crease q) { return (world[Finger + 3 * q.finger + 2] * back[3 * q.finger + 2]).z; }
