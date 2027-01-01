@@ -1,7 +1,7 @@
 {
  "version": 1,
- "name": "ウインク",
- "keys": ["wink", "ウィンク"],
+ "name": "顔だけウインク",
+ "keys": ["facewink", "片目をつぶる"],
  "about": "首をかしげて、画面の右の目をつぶる",
  "loop": false,
  "duration": 1.9,
