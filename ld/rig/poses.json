@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "poses": [
-  {"name": "悩む", "keys": ["think", "worry", "nayamu", "考える"], "blend": 0.5, "hold": 0,
+  {"name": "悩む", "keys": ["think", "worry", "nayamu", "考える"], "blend": 0.5, "hold": 0, "avert": true,
    "headRoll": 9, "yaw": 6, "pitch": 7, "lean": 2, "hipsX": -0.03, "hipsY": 0.0, "hipsRoll": 0,
    "right": {"anchor": "Head", "along": 0.02, "outward": -0.1, "contact": 0.8, "turn": 0},
    "left": {"anchor": "OtherLowerArm", "along": -0.15, "outward": 0.0, "contact": 0.4, "turn": 0}},

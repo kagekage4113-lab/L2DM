@@ -5,6 +5,7 @@
 #   3) 値を1つずつ入れて、画面の正しい側へ、上限の中で動くか。見失ったら元へ戻るか。全身リグがある時と無い時
 #   4) 演技の録画 → ファイル → 読み直し → 名前で再生。動きと表情を別々に選ぶ
 #   4b) 生きて見える動き(LDLively): まばたきの間、くり返さない揺れ、目の後に頭、喜ぶと跳ねる(放物線・切れ目を見せない)、笑った口のちらつき止め。切れば2)と同じ
+#   4c) 目の動き9つ(LDEyes): 固視微動・サッケード・追従・前庭動眼反射・輻輳・対光反射・ベル現象・キャッチライト・視線回避。動いていない時は元の絵のままか。切れば2)と同じ
 #   5) うなずき・横向きの部品の一覧が、LD のメニューで作った物(場面に入っている物)と同じか
 #   6) ブラウザ(node で代わりに送る)とつなぐ: 数字が届くか、ほかのサイト・ほかの PC からの呼び出しを断るか
 #   使い方: sh camera_check.sh [<作業フォルダ>]    キャラを選ぶ: SCENES="名前 ..."
@@ -13,7 +14,7 @@ W=${1:-$(mktemp -d)}; mkdir -p "$W"; export LANG=C.UTF-8; N="-nowarn:0169,0649,0
 SCENES=${SCENES-OpenekoFull Openeko Youmu04 Reimu Meiling Mokou Alice Sakuya Marisa Sanae Reisen}
 echo "== 1) 組み立て(仮の Unity の型)"
 python3 "$HERE/camera_prep.py" "$HERE/rig_player_unity.cs.txt" "$W/u.cs" || exit 1; cp "$HERE/camera_unity.cs.txt" "$W/more.cs"; cp "$HERE/camera_run.cs.txt" "$W/run.cs"
-F=""; for f in LDFace LDLabel LDArmIK LDArmMesh LDArmMeshMath LDElbowProfile LDArmDetail LDArmHinge LDHandMath LDHandSwitch LDArmOverlap LDArmOverlapMath LDShadow LDFaceTurn LDKeyformMesh LDRigHinge LDRigSeam LDRigMeshTools LDRigBones LDRigChain LDRigPartMesh LDRigAsset LDRigSolver LDRigSolverCore LDRigNeck LDPose LDPosePlayer LDRigFaceHook LDRigBodyShape LDRigCollar LDRigLegArt LDRigPlayer LDFaceValues LDPerformance LDHeadWiring LDFaceDrive LDActor LDLocalServer LDCameraLink LDLively; do F="$F $S/$f.cs"; diff -q --strip-trailing-cr "$S/$f.cs" "$A/OpenekoLD/Scripts/$f.cs" > /dev/null || { echo "unity_test の写しが違う: $f"; exit 1; }; done
+F=""; for f in LDFace LDLabel LDArmIK LDArmMesh LDArmMeshMath LDElbowProfile LDArmDetail LDArmHinge LDHandMath LDHandSwitch LDArmOverlap LDArmOverlapMath LDShadow LDFaceTurn LDKeyformMesh LDRigHinge LDRigSeam LDRigMeshTools LDRigBones LDRigChain LDRigPartMesh LDRigAsset LDRigSolver LDRigSolverCore LDRigNeck LDPose LDPosePlayer LDRigFaceHook LDRigBodyShape LDRigCollar LDRigLegArt LDRigPlayer LDFaceValues LDPerformance LDHeadWiring LDFaceDrive LDActor LDLocalServer LDCameraLink LDLively LDIrisArt LDEyes; do F="$F $S/$f.cs"; diff -q --strip-trailing-cr "$S/$f.cs" "$A/OpenekoLD/Scripts/$f.cs" > /dev/null || { echo "unity_test の写しが違う: $f"; exit 1; }; done
 for f in OpenekoMotion OpenekoSoftBody OpenekoNeck OpenekoHeadTurn OpenekoChin OpenekoLipSync OpenekoEmotion OpenekoGaze OpenekoBlink OpenekoEars; do F="$F $O/$f.cs"; done
 mcs $N -out:"$W/run.exe" "$W/run.cs" "$W/u.cs" "$W/more.cs" $F || exit 1
 sed 's/public static class OpenekoRoot {.*/public static class OpenekoRoot { public static string Dir = "", AvatarName = "Avatar_LD"; }/; s/public static bool IsValidFolder(string s){return true;}/public static bool IsValidFolder(string s){return true;} public static bool CopyAsset(string a,string b){return true;} public static bool DeleteAsset(string a){return true;}/; s/^namespace UnityEditor {/namespace UnityEditor { public static class Selection { public static UnityEngine.Object activeGameObject; }/; s/public static class EditorSceneManager {/public static class EditorSceneManager { public static bool SaveScene(UnityEngine.SceneManagement.Scene s){return true;}/' "$HERE/fake_unity_editor.cs.txt" > "$W/ed.cs"
@@ -24,10 +25,10 @@ echo "   通った"
 READY=""; for c in $SCENES; do if [ -f "$A/LD/$c/scene_camera.unity" ]; then READY="$READY 渡すシーン_$c"; python3 "$HERE/rig_player_scene.py" scene "$A/LD/$c/scene_camera.unity" "$A/LD/$c/Rig/rig.json" "$W/渡すシーン_$c" || exit 1; fi; done
 for c in $SCENES; do r="$R/chars/$c/rig/rig.json"; [ -f "$A/LD/$c/Rig/rig.json" ] && r="$A/LD/$c/Rig/rig.json"; python3 "$HERE/rig_player_scene.py" scene "$A/LD/$c/scene.unity" "$r" "$W/$c" || exit 1; done
 X="mono --debug $W/run.exe"
-{ for c in $SCENES; do for m in rig norig; do echo "drive $c $m"; echo "still $c 0 $m"; echo "still $c 1 $m"; echo "still $c 2 $m"; echo "live $c $m"; done; echo "act $c"; echo "wire $c"; done; for c in $READY; do echo "drive $c rig"; echo "act $c"; echo "live $c rig"; done; } > "$W/jobs"
+{ for c in $SCENES; do for m in rig norig; do echo "drive $c $m"; echo "still $c 0 $m"; echo "still $c 1 $m"; echo "still $c 2 $m"; echo "live $c $m"; echo "eyes $c $m"; done; echo "act $c"; echo "wire $c"; done; for c in $READY; do echo "drive $c rig"; echo "act $c"; echo "live $c rig"; echo "eyes $c rig"; done; } > "$W/jobs"
 cat > "$W/job.sh" <<'SH'
 W=$1; k=$2; c=$3; o="$W/$k.$c.$4$5"; X="mono --debug $W/run.exe"
-case $k in drive) $X drive "$W/$c" $4;; still) $X still "$W/$c" $4 $5 "$o.txt";; act) $X act "$W/$c" "$W/act_$c";; live) $X live "$W/$c" $4;; wire) $X wire "$W/$c";; esac > "$o.log" 2>&1; echo $? > "$o.rc"
+case $k in drive) $X drive "$W/$c" $4;; still) $X still "$W/$c" $4 $5 "$o.txt";; act) $X act "$W/$c" "$W/act_$c";; live) $X live "$W/$c" $4;; eyes) $X eyes "$W/$c" $4;; wire) $X wire "$W/$c";; esac > "$o.log" 2>&1; echo $? > "$o.rc"
 SH
 xargs -P "$(nproc)" -L 1 sh "$W/job.sh" "$W" < "$W/jobs"
 bad=0; show() { cat "$W/$1.log"; [ "$(cat "$W/$1.rc")" = 0 ] || bad=1; }
@@ -39,7 +40,7 @@ import numpy as np
 W, bad = sys.argv[1], 0; read = lambda f: np.frombuffer(open(f, 'rb').read()[8:], np.uint8).astype(int)
 for c in sys.argv[2:]:
     for m in ('rig', 'norig'):
-      for z, name in ('1', '付けただけ'), ('2', '「生きて見える動き」を付けて切る'):
+      for z, name in ('1', '付けただけ'), ('2', '「生きて見える動き」と「目の動き」を付けて切る'):
         a, b = (open(f'{W}/still.{c}.{k}{m}.txt').read().split('\n') for k in '0' + z); same = a == b; more = ''
         if not same:
             skip = re.compile(r'/face_base( R |/face_base_soft )'); same = len(a) > 100 and [l for l in a if not skip.search(l)] == [l for l in b if not skip.search(l)]; more = '、顔の土台は網目に替わる'
@@ -51,6 +52,7 @@ echo "== 3) カメラの値で動く"; for c in $SCENES; do echo " [$c 全身リ
 for c in $READY; do echo " [$c]"; show "drive.$c.rig"; done
 echo "== 4) 録画・動きと表情"; for c in $SCENES $READY; do echo " [$c]"; show "act.$c."; done
 echo "== 4b) 生きて見える動き(まばたきの間・くり返さない揺れ・目の後に頭・跳ねる・笑った口)"; for c in $SCENES; do echo " [$c 全身リグあり]"; show "live.$c.rig"; echo " [$c 全身リグなし]"; show "live.$c.norig"; done; for c in $READY; do echo " [$c]"; show "live.$c.rig"; done
+echo "== 4c) 目の動き9つ(LDEyes)"; for c in $SCENES; do echo " [$c 全身リグあり]"; show "eyes.$c.rig"; echo " [$c 全身リグなし]"; show "eyes.$c.norig"; done; for c in $READY; do echo " [$c]"; show "eyes.$c.rig"; done
 echo "== 5) 部品の一覧"; for c in $SCENES; do echo " [$c]"; show "wire.$c."; done
 if command -v node > /dev/null; then
   echo "== 6) ブラウザとつなぐ"; c=$(echo $READY $SCENES | cut -d' ' -f1); rm -rf "$W/serve"; mkdir -p "$W/serve"

@@ -28,6 +28,15 @@ namespace OpenekoLD
         [System.NonSerialized] public string driveVowel = "";                  // 口の絵(A/I/U/E/O、閉じていれば空)
         [System.NonSerialized] public bool driveSmileMouth;                    // 閉じた口を、微笑みの絵にする
 
+        // ---- 目の動き(LDEyes が毎コマ入れる。eyesOn が false なら今までと同じ) ----
+        [System.NonSerialized] public bool eyesOn;                             // 視線の動かし方を LDEyes に任せる(跳ぶ・追う・首の逆へ回す など)
+        [System.NonSerialized] public Vector2 eyeGaze, eyeLook;                // 視線(px。カメラの分は入れない)・頭が追う向き(-1〜1)
+        [System.NonSerialized] public Vector2 eyeAddL, eyeAddR;                // 画面の左・右の目だけに足す分(px)
+        [System.NonSerialized] public float bellPx, bellBack = .14f;           // 目を閉じる間に黒目が上へ逃げる量(px)・開いた時に戻る時間(秒)
+        [System.NonSerialized] public bool artOn;                              // 黒目の絵を、光と瞳孔に分けて描く
+        [System.NonSerialized] public float pupilScale = 1f, lightStay;        // 瞳孔の大きさ(1=絵のまま)・黒目が動いた時に光が元の所に残る割合
+        readonly float[] bell01 = new float[2]; readonly LDIrisArt[] art = new LDIrisArt[2]; Texture2D[] artTex;
+
         // ---- 口 ----
         [Range(0.5f, 1.6f)] public float mouthSize = 1.1f;  // 口の大きさ(1 = オペねこと同じ)
 
@@ -164,7 +173,20 @@ namespace OpenekoLD
         public float gazeSmooth = 0.12f;      // 視線が追いつく遅さ(秒)
         Vector2 mouseGaze, mouseVel;
         /// <summary>いま目が追っている向き(-1〜1、右と上が正)。表情で動く分は入れない。</summary>
-        public Vector2 Look { get { return Vector2.ClampMagnitude((mouseGaze + gaze) / Mathf.Max(.01f, gazeLimit), 1f); } }
+        public Vector2 Look { get { return eyesOn ? eyeLook : Vector2.ClampMagnitude((mouseGaze + gaze) / Mathf.Max(.01f, gazeLimit), 1f); } }
+
+        /// <summary>画面の点(px)が、目からどちらへどれだけ離れているか(-1〜1、右と上が正)。</summary>
+        public Vector2 Toward(Vector2 screen)
+        {
+            var cam = Camera.main; if (cam == null || !HasEyes) return Vector2.zero; Vector2 sp = cam.WorldToScreenPoint(EyeMiddle); return Vector2.ClampMagnitude((screen - sp) / Mathf.Max(1f, Screen.height * mouseRange), 1f);
+        }
+        public bool HasEyes { get { return eyeL != null && eyeR != null && eyeL.Length > 1 && eyeR.Length > 1 && eyeL[0] != null && eyeR[0] != null; } }
+        public Vector3 EyeMiddle { get { return (Middle(eyeL[0]) + Middle(eyeR[0])) * 0.5f; } }
+        static Vector3 Middle(SpriteRenderer r) { return r.sprite != null ? r.transform.TransformPoint(r.sprite.bounds.center) : r.transform.position; }
+        /// <summary>今の表情が目を向けたい方(px)。</summary>
+        public Vector2 ExpressionGaze { get { return Preset(expression).gaze * Mathf.Clamp01(expressionStrength); } }
+        /// <summary>分けた黒目(0 = 画面の左)。分けられない時は null。</summary>
+        public LDIrisArt IrisArt(int s) { var r = s == 0 ? eyeL : eyeR; return HasEyes && r[1] != null && r[1].sprite != null ? LDIrisArt.Of(r[1].sprite.texture) : null; }
 
         // ---- まばたき ----
         public bool autoBlink = true;
@@ -192,7 +214,8 @@ namespace OpenekoLD
         {
             if (curveTex != null) foreach (var t in curveTex) if (t) DestroyImmediate(t);
             if (mats != null) foreach (var m in mats) if (m) DestroyImmediate(m);
-            curveTex = null; mats = null; data = null;
+            if (artTex != null) foreach (var t in artTex) if (t) DestroyImmediate(t);
+            curveTex = null; mats = null; data = null; artTex = null; art[0] = art[1] = null;
         }
 
         void Init()
@@ -293,9 +316,10 @@ namespace OpenekoLD
         {
             if (data == null || mats == null) return;
             if (mouthRoot != null && mouthRoot.localScale.x != mouthSize) mouthRoot.localScale = new Vector3(mouthSize, mouthSize, 1f);
-            ApplyMouth();
+            ApplyMouth(); SplitIris();
             float dw = Mathf.Clamp01(driveWeight);
-            Vector2 g = cur.gaze + gaze + mouseGaze * (1f - dw) + driveGaze * gazeLimit; if (g.magnitude > gazeLimit) g = g.normalized * gazeLimit;
+            Vector2 g = eyesOn ? eyeGaze + driveGaze * gazeLimit : cur.gaze + gaze + mouseGaze * (1f - dw) + driveGaze * gazeLimit; if (g.magnitude > gazeLimit) g = g.normalized * gazeLimit;
+            var off = new Vector2[2]; for (int s = 0; s < 2; s++) { var q = eyesOn ? Vector2.ClampMagnitude(g + (s == 0 ? eyeAddL : eyeAddR), gazeLimit) : g; off[s] = new Vector2(Mathf.Clamp(q.x, data.eyes[s].gazeMinX, data.eyes[s].gazeMaxX), -q.y); }   // 画像は下向きが +y。横は、白目からはみ出さない範囲まで
             for (int s = 0; s < 2; s++)
             {
                 var e = data.eyes[s];
@@ -304,18 +328,38 @@ namespace OpenekoLD
                 float open = s == 0 ? driveOpenL : driveOpenR; if (open < 1f) lid += (1f - Mathf.Max(0f, open)) * (1f - lid); else if (open > 1f) lid -= Mathf.Min(open - 1f, .25f) * .3f * (1f - Mathf.Clamp01(lid));
                 float sm = Mathf.Clamp01((s == 0 ? cur.smile : cur.rightSmile) + smileAdd), rs = Mathf.Clamp01(cur.lowerRaise + lowerRaiseAdd + driveSmile);
                 WriteEyeCurve(curveTex[s], e, lid, sm, rs);
+                // 閉じる間だけ、黒目が上へ逃げる。開いた時は、少し遅れて下りてくる
+                float up = eyesOn && bellPx > 0f ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.6f, 1f, lid)) : 0f; bell01[s] = eyesOn && bellPx > 0f && Application.isPlaying ? Mathf.Max(up, bell01[s] - Time.deltaTime / Mathf.Max(.01f, bellBack)) : up; off[s].y -= bell01[s] * bellPx;
                 for (int m = 0; m < 5; m++)
                 {
                     var mat = mats[s * 5 + m]; if (mat == null) continue;
                     if (m == 2) mat.SetVector("_Marks", new Vector4(cur.squeeze, cur.calm, s == 0 ? 1 : -1, 0));
                     mat.SetFloat("_T", Mathf.Max(0, lid)); mat.SetFloat("_Smile", sm); mat.SetFloat("_Thin", lashThin); mat.SetFloat("_Follow", creaseFollow);
                     mat.SetVector("_Trim", new Vector4(lashTrim.x, Mathf.Max(lashTrim.x + 0.5f, lashTrim.y), e.xa / (float)Mathf.Max(1, e.w), e.xb / (float)Mathf.Max(1, e.w)));   // zw = 目頭・目じりの位置(0〜1)
-                    mat.SetVector("_Offset", new Vector4(Mathf.Clamp(g.x, e.gazeMinX, e.gazeMaxX), -g.y, 0, 0));   // 画像は下向きが +y。横は、白目からはみ出さない範囲まで
+                    mat.SetVector("_Offset", new Vector4(off[s].x, off[s].y, 0, 0));
                     mat.SetVector("_Iris", new Vector4(e.irisX, e.irisY, cur.iris * irisSize, 0));
+                    if (m == 1) DrawIris(mat, s, off[s], Mathf.Max(.2f, cur.iris * irisSize));
                 }
                 var b = data.brows[s];
                 WriteBrowCurve(curveTex[2 + s], b, cur.browHeight + browHeightAdd + driveBrow, cur.browInner + browInnerAdd, cur.browArch + browArchAdd);
             }
+        }
+
+        // 黒目の絵を「光を消した黒目」と「光」に分けて渡す(元の絵は書き換えない)。数字の変更で作り直した時も、ここで付け直す
+        void SplitIris()
+        {
+            if (!artOn || artTex != null || mats == null || !Application.isPlaying) return;
+            artTex = new Texture2D[4]; for (int s = 0; s < 2; s++) art[s] = IrisArt(s); LDIrisArt.Pair(art[0], art[1]);
+            for (int s = 0; s < 2; s++) { var a = art[s]; var m = mats[s * 5 + 1]; if (a == null || m == null || !(a.hasLight || a.hasPupil)) { art[s] = null; continue; } artTex[s * 2] = LDIrisArt.Make(a.iris, a.w, a.h); artTex[s * 2 + 1] = LDIrisArt.Make(a.light, a.w, a.h); m.SetTexture("_IrisTex", artTex[s * 2]); m.SetTexture("_LightTex", artTex[s * 2 + 1]); if (a.hasPupil) m.SetVector("_Pupil", new Vector4(a.pupil.x, a.pupil.y, a.pupilSize.x, a.pupilSize.y)); }
+        }
+        void DrawIris(Material mat, int s, Vector2 o, float size)
+        {
+            var a = artOn ? art[s] : null; if (a == null) { mat.SetVector("_Art", new Vector4(0f, 1f, 2f, 0f)); return; }
+            float k = a.hasPupil ? Mathf.Clamp(pupilScale, .4f, 1f + (a.outer - 1f) * .6f) : 1f;
+            // 光は、黒目が動いた分のうち lightStay だけ元の所に残る。左右で同じだけ動くように、短い方に合わせて止める
+            var want = o * (-Mathf.Clamp01(lightStay) / size); var b = art[1 - s]; float r = a.Reach(want); if (b != null && b.hasLight) r = Mathf.Min(r, b.Reach(want)); var l = LDIrisArt.Hold(want, r);
+            mat.SetVector("_Art", new Vector4(1f, k, a.outer, Mathf.Clamp01(Mathf.Max(l.magnitude * 2f, Mathf.Abs(k - 1f) * 20f))));   // w: 光も瞳孔も動いていない間(0)は、元の絵をそのまま出す
+            mat.SetVector("_Light", new Vector4(l.x, l.y, a.hasLight ? 1f : 0f, 0f));
         }
 
         void WriteEyeCurve(Texture2D t, EyeData e, float lid, float smile, float raise)

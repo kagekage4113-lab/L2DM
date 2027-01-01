@@ -65,6 +65,8 @@ namespace OpenekoLD
 
         /// <summary>いま実際に向いている角度(度)</summary>
         public Vector2 Current { get { return new Vector2(curX, curY); } }
+        /// <summary>カメラ・演技・頭の追いかけの分も入れて、いま見えている角度(度)</summary>
+        public Vector2 Shown { get; private set; }
         /// <summary>この向きまで回せる(絵がある所まで)。x = 左の端(マイナス)、y = 右の端</summary>
         public Vector2 RangeX { get { return Range("yaw"); } }
         public Vector2 RangeY { get { return Range("pitch"); } }
@@ -152,11 +154,11 @@ namespace OpenekoLD
         public void Apply(float x, float y)
         {
             Key kx = Pick("yaw", x, limitX), ky = Pick("pitch", y, limitY);
-            if (kx == null && ky == null) { if (turned) foreach (var it in items) foreach (var m in it.meshes) m.Rest(); foreach (var q in fills) q.Hide(); turned = false; return; }
+            Shown = Vector2.zero; if (kx == null && ky == null) { if (turned) foreach (var it in items) foreach (var m in it.meshes) m.Rest(); foreach (var q in fills) q.Hide(); turned = false; return; }
             turned = true;
             float wx = 0, cx = 0, wy = 0, cy = 0, tx = 0;
             if (kx != null) { float l = Mathf.Abs(kx.at); x = Mathf.Clamp(x, -l, l); LDKeyformMath.TurnWeights(x, kx.at, out wx, out cx); tx = Mathf.Abs(x) / l; }
-            if (ky != null) { float l = Mathf.Abs(ky.at); y = Mathf.Clamp(y, -l, l); LDKeyformMath.TurnWeights(y, ky.at, out wy, out cy); }
+            if (ky != null) { float l = Mathf.Abs(ky.at); y = Mathf.Clamp(y, -l, l); LDKeyformMath.TurnWeights(y, ky.at, out wy, out cy); } Shown = new Vector2(kx != null ? x : 0f, ky != null ? y : 0f);
             foreach (var kv in poses) { var p = kv.Value; p.yaw = Find(kx, kv.Key); p.pitch = Find(ky, kv.Key); p.wx = wx; p.cx = cx; p.wy = wy; p.cy = cy; }
             foreach (var q in fills) if (useFills && q.key == kx) q.Draw(pixelsPerUnit, Mathf.Max(3, step), plain); else q.Hide();
             foreach (var it in items)

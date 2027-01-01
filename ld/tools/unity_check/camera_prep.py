@@ -23,8 +23,13 @@ rep('public static string ToJson(object o,bool b=false)=>"";', 'public static st
 rep('public class TextAsset : Object { ', 'public class TextAsset : Object { public byte[] bytes; ')
 rep('public static float Dot(Vector2 a,Vector2 b)', 'public void Normalize(){ float m=magnitude; if(m>1e-5f){ x/=m; y/=m; } else x=y=0; } public static Vector2 SmoothDamp(Vector2 c,Vector2 t,ref Vector2 v,float s)=>new Vector2(Mathf.SmoothDamp(c.x,t.x,ref v.x,s),Mathf.SmoothDamp(c.y,t.y,ref v.y,s)); public static Vector2 ClampMagnitude(Vector2 a,float m)=>a.sqrMagnitude>m*m?a*(m/a.magnitude):a; public static float Dot(Vector2 a,Vector2 b)')
 rep('var a)) return null; var q=', 'var a)) return t==typeof(Shader)?Shader.Find("LD/FaceLayer"):null; var q=')
+rep('public static Vector2 ClampMagnitude(Vector2 a,float m)', 'public static Vector2 MoveTowards(Vector2 a,Vector2 b,float d){ var v=b-a; float m=v.magnitude; return m<=d||m==0?b:a+v*(d/m); } public static Vector2 ClampMagnitude(Vector2 a,float m)')
 rep('public static float PerlinNoise(float a,float b)=>.5f;', 'public static float PerlinNoise(float a,float b)=>MorePerlin.At(a,b);')
 rep('namespace UnityEngine.SceneManagement { ', 'namespace UnityEngine.SceneManagement { public enum LoadSceneMode { Single, Additive } public static class SceneManager { public static event Action<Scene,LoadSceneMode> sceneLoaded; public static void Loaded(){ var e=sceneLoaded; if(e!=null) e(default(Scene),LoadSceneMode.Single); } } ')
+rep('public static Camera main; public bool orthographic=true;', 'public static Camera main; public bool orthographic=true; public CameraClearFlags clearFlags=CameraClearFlags.SolidColor; public Color backgroundColor=new Color(.2f,.2f,.2f,1);')
+rep('public Bounds bounds; public void GetPropertyBlock', 'Bounds own; public Bounds bounds { get{ var s=this as SpriteRenderer; return s!=null&&s.sprite!=null?new Bounds(transform.TransformPoint(s.sprite.bounds.center),s.sprite.bounds.size):own; } set{ own=value; } } public void GetPropertyBlock')
+# 名前の番号を、表で引く(目のアップを描く時に、1画素ごとに何度も呼ぶので)
+rep('static readonly List<string> ids=new List<string>(); public static int PropertyToID(string s){ int i=ids.IndexOf(s); if(i<0){ i=ids.Count; ids.Add(s); } return i; }', 'static readonly Dictionary<string,int> ids=new Dictionary<string,int>(); public static int PropertyToID(string s){ int i; if(!ids.TryGetValue(s,out i)) ids[s]=i=ids.Count; return i; }')
 # 本物の Unity は、設定が付いていない時は空にして返す
 rep('{ if(blk!=null) o.tex=blk.tex; }', '{ o.tex=blk!=null?blk.tex:null; }')
 # 目・眉の層は、普通の絵の読み方の代わりに、シェーダーの式で色を決める

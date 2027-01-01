@@ -17,6 +17,12 @@ Shader "LD/FaceLayer"
         _Trim ("Trim px (start,end)", Vector) = (5,11,0,0)
         _Follow ("Crease follow", Float) = 0.5
         _Iris ("Iris center px (x,y), scale", Vector) = (0,0,1,0)
+        // 黒目の絵を光と瞳孔に分けて描く時(LDEyes。_Art.x が 0 なら、絵をそのまま描く)
+        _IrisTex ("Iris without light", 2D) = "black" {}
+        _LightTex ("Light in the iris", 2D) = "black" {}
+        _Art ("Split on, pupil scale, pupil outer, mix", Vector) = (0,1,2,0)
+        _Pupil ("Pupil center px (x,y), radius px (x,y)", Vector) = (0,0,1,1)
+        _Light ("Light shift px (x,y), on", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -29,7 +35,7 @@ Shader "LD/FaceLayer"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _MainTex; sampler2D _CurveTex; sampler2D _WhiteTex;
+            sampler2D _MainTex; sampler2D _CurveTex; sampler2D _WhiteTex; sampler2D _IrisTex; sampler2D _LightTex; float4 _Art, _Pupil, _Light;
             float _Mode, _T, _Smile, _Thin, _Follow; float4 _Size, _Offset, _Trim, _Iris, _Marks;
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
@@ -76,8 +82,21 @@ Shader "LD/FaceLayer"
                 // 閉じ際だけ、まつ毛の中央の色でカーブをなぞる。画素を縦に潰した時の段差・目尻の突起を防ぐ。
                 float shut = smoothstep(.82, .99, _T);
                 if (_Mode > 2.5 && _Mode < 3.5) a *= 1 - shut;
+                // 分けた黒目: 瞳孔を、まわりの模様ごとなめらかに広げ・縮める(外側の端では動かさない)
+                bool split = _Mode > 0.5 && _Mode < 1.5 && _Art.x > 0.5;
+                if (split && abs(_Art.y - 1) > 0.0005)
+                {
+                    float2 q = (float2(sx, sy) - _Pupil.xy) / _Pupil.zw; float r = max(length(q), 0.0001), k = _Art.y, rim = _Art.z;
+                    if (r < rim) { float z = r < k ? 1 / k : (1 + (r - k) * (rim - 1) / (rim - k)) / r; suv = float2((_Pupil.x + q.x * z * _Pupil.z) / W, 1 - (_Pupil.y + q.y * z * _Pupil.w) / H); }
+                }
                 if (suv.x < 0 || suv.x > 1 || suv.y < 0 || suv.y > 1) a = 0;
                 float4 col = tex2Dlod(_MainTex, float4(suv, 0, 0)) * i.color;
+                if (split)
+                {
+                    float4 asIs = tex2Dlod(_MainTex, float4(suv, 0, 0)); col = tex2Dlod(_IrisTex, float4(suv, 0, 0));
+                    float4 light = tex2Dlod(_LightTex, float4((sx - _Light.x) / W, 1 - (sy - _Light.y) / H, 0, 0));   // 光は、黒目とは別に置く。色には濃さを掛けてある。全体の濃さは黒目のまま(外へは出ない)
+                    col.rgb = col.rgb * (1 - light.a * _Light.z) + light.rgb * _Light.z; col = lerp(asIs, col, _Art.w) * i.color;
+                }
                 col.a *= a;
                 if (_Mode > 1.5 && _Mode < 2.5 && shut > 0 && _Trim.w > _Trim.z)
                 {

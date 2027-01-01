@@ -3,6 +3,7 @@ using System; using System.Collections; using System.Collections.Generic; using 
 namespace uLipSync { public struct LipSyncInfo { public string phoneme; public float volume; } public class Ev { readonly List<Action<LipSyncInfo>> l=new List<Action<LipSyncInfo>>(); public void AddListener(Action<LipSyncInfo> a)=>l.Add(a); public void RemoveListener(Action<LipSyncInfo> a)=>l.Remove(a); public void Invoke(LipSyncInfo i){ foreach(var a in l.ToArray()) a(i); } } public class uLipSync : MonoBehaviour { public Ev onLipSyncUpdate=new Ev(); } }
 namespace UnityEngine {
   public class SpriteMask : Renderer { public Sprite sprite; } public class AudioClip : Object {} public class AudioSource : Behaviour { public AudioClip clip; public bool isPlaying; public void Play(){} public void Stop(){} }
+  public enum ColorSpace { Gamma, Linear } public static class QualitySettings { public static ColorSpace activeColorSpace=ColorSpace.Gamma; } public enum CameraClearFlags { Skybox=1, SolidColor, Depth, Nothing } public static class RenderSettings { public static Color ambientLight=new Color(.2f,.2f,.2f,1); }
   public class WaitForSeconds { public WaitForSeconds(float s){} }
   public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
   public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad } public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t){} }
@@ -26,10 +27,16 @@ namespace StageRun { public static class FaceLayer {
     else if(mode<2.5f){ float th=1-thin*T; sy=up0+(py-u)/th; if(trim.w>trim.z){ Corner(Cv,px,py,trim.z*W,-1,th,H,ref sx,ref sy); Corner(Cv,px,py,trim.w*W,1,th,H,ref sx,ref sy); }
       float closing=Step(.7f,1,T)*(1-sm); a=1-closing*Sat(((u-py)-trim.x)/(trim.y-trim.x)); float s=Sat(sm*T*2); if(trim.w>trim.z){ float outD=Math.Max(trim.z*W-px,px-trim.w*W); a*=1-s*Sat((outD+3)/3); } a*=1-s*Sat(((u-py)-4)/3); }
     else if(mode<3.5f){ sy=py-(lo-lo0); a=1-sm*T; } else if(mode<4.5f){ sy=py-follow*(u-up0); a=1-T; } else sy=py-c.r*H;
-    float qx=sx/W,qy=1-sy/H,shut=Step(.82f,.99f,T); if(mode>2.5f&&mode<3.5f) a*=1-shut; if(qx<0||qx>1||qy<0||qy>1) a=0;
-    Stage.Sample(tex,qx,qy,out R,out G,out B,out A); A*=a;
+    float qx=sx/W,qy=1-sy/H,shut=Step(.82f,.99f,T); if(mode>2.5f&&mode<3.5f) a*=1-shut; var art=m.Get("_Art",new Vector4(0,1,2,0)); var pu=m.Get("_Pupil",new Vector4(0,0,1,1)); var li=m.Get("_Light",new Vector4(0,0,0,0)); bool split=mode>.5f&&mode<1.5f&&art.x>.5f;
+    if(split&&Math.Abs(art.y-1)>.0005f){ float ax=(sx-pu.x)/pu.z,ay=(sy-pu.y)/pu.w,r=(float)Math.Sqrt(ax*ax+ay*ay),k=art.y,far=art.z; if(r<far){ float z=r<k?1/k:(1+(r-k)*(far-1)/(far-k))/r; qx=(pu.x+ax*z*pu.z)/W; qy=1-(pu.y+ay*z*pu.w)/H; } }
+    if(qx<0||qx>1||qy<0||qy>1) a=0;
+    Stage.Sample(split?(Texture2D)m.Get<Texture>("_IrisTex",null):tex,qx,qy,out R,out G,out B,out A); A*=a;
+    if(split&&li.z>0){ var l=Raw((Texture2D)m.Get<Texture>("_LightTex",null),(sx-li.x)/W,1-(sy-li.y)/H); R=R*(1-l.a*li.z)+l.r*li.z; G=G*(1-l.a*li.z)+l.g*li.z; B=B*(1-l.a*li.z)+l.b*li.z; }
+    if(split&&art.w<1){ Stage.Sample(tex,qx,qy,out float mr,out float mg,out float mb,out _); R=Lerp(mr,R,art.w); G=Lerp(mg,G,art.w); B=Lerp(mb,B,art.w); }
     if(mode>1.5f&&mode<2.5f&&shut>0&&trim.w>trim.z){ float span=(trim.w-trim.z)*W,mid=.5f*(trim.z+trim.w)*W,t=(px-mid)/span; var ce=Cv((float)Math.Floor(mid)); Stage.Sample(tex,((float)Math.Floor(mid)+.5f)/W,1-ce.b+1.5f/H,out float ir,out float ig,out float ib,out float ia); if(ia<=.3f){ ir=.21f; ig=.13f; ib=.10f; }
       float cap=Sat(span*(.5f-Math.Abs(t))+.5f),rad=Math.Max(.6f,span*.083f*(1-thin))*(float)Math.Sqrt(Sat(1-4*t*t)),ink=cap*Sat(rad+.5f-Math.Abs(py-u+.6f)),dy=Math.Abs(py-ce.r*H),v=Sat(.5f-t*marks.z)*span*.31f,sq=cap*Sat(.5f+span*.065f-Math.Abs(dy-v)),calm=cap*Sat(.5f+span*.12f-dy); ink=Lerp(Lerp(ink,sq,marks.x),calm,marks.y);
       R=Lerp(R,ir,shut); G=Lerp(G,ig,shut); B=Lerp(B,ib,shut); A=Lerp(A,ink,shut); } }
+  // 濃さを掛けてある絵を、そのまま混ぜて読む(Stage.Sample は、濃さを掛けてから混ぜて、割り戻す)
+  static Color Raw(Texture2D t,float u,float v){ int n=Stage.Blur>1.5f?2:1; double r=0,g=0,b=0,a=0; for(int j=0;j<n;j++) for(int i=0;i<n;i++){ double x=u*t.width-.5+(n==1?0:(i-.5)*Stage.Blur*.5),y=v*t.height-.5+(n==1?0:(j-.5)*Stage.Blur*.5); int ix=(int)Math.Floor(x),iy=(int)Math.Floor(y); double qx=x-ix,qy=y-iy; for(int k=0;k<4;k++){ var c=t.pix[Math.Max(0,Math.Min(t.height-1,iy+(k>>1)))*t.width+Math.Max(0,Math.Min(t.width-1,ix+(k&1)))]; double w=((k&1)==1?qx:1-qx)*((k>>1)==1?qy:1-qy)/(n*n*255.0); r+=w*c.r; g+=w*c.g; b+=w*c.b; a+=w*c.a; } } return new Color((float)r,(float)g,(float)b,(float)a); }
   static void Corner(Func<float,Color> Cv,float px,float py,float xc,float sgn,float th,float H,ref float sx,ref float sy){ float xi=xc-sgn*5; var cc=Cv(xc); var ci=Cv(xi); double s0=(cc.b-ci.b)*H/(xc-xi),s1=(cc.r-ci.r)*H/(xc-xi),d=Math.Max(-1.047,Math.Min(1.047,Math.Atan(s1)-Math.Atan(s0))); float dx=px-xc,dy=py-cc.r*H,cs=(float)Math.Cos(-d),sn=(float)Math.Sin(-d),rx=xc+cs*dx-sn*dy,ry=cc.b*H+(sn*dx+cs*dy)/th,t=Sat((sgn*(px-xc)+6)/6); sx=Lerp(sx,rx,t); sy=Lerp(sy,ry,t); }
 } }
