@@ -34,6 +34,12 @@
   {"name": "いいね", "keys": ["good", "thumbsup"], "gesture": "good", "face": "Smile", "blend": 0.2, "hold": 2.5, "right": {}, "left": {}},
   {"name": "ウインク", "keys": ["wink"], "gesture": "goodwink", "face": "Smile", "blend": 0.2, "hold": 2.5, "right": {}, "left": {}},
   {"name": "指ハート", "keys": ["heart", "love"], "gesture": "heart", "face": "Smile", "blend": 0.2, "hold": 2.5, "right": {}, "left": {}},
+  {"name": "オーケー", "keys": ["ok"], "face": "Smile", "blend": 0.3, "hold": 3, "right": {}, "left": {}},
+  {"name": "前ならえ", "keys": ["front", "maenarae"], "face": "Normal", "blend": 0.3, "hold": 3, "right": {}, "left": {}},
+  {"name": "頭の上で丸", "keys": ["maru", "circle"], "face": "Joy", "blend": 0.3, "hold": 3, "right": {}, "left": {}},
+  {"name": "ばんざい", "keys": ["banzai", "hooray"], "face": "Joy", "blend": 0.3, "hold": 3, "right": {}, "left": {}},
+  {"name": "両手でハート", "keys": ["hearts", "loveyou"], "face": "Smile", "blend": 0.3, "hold": 3, "right": {}, "left": {}},
+  {"name": "お願い", "keys": ["please", "onegai"], "face": "Smile", "blend": 0.3, "hold": 3, "right": {}, "left": {}},
   {"name": "ダンス", "keys": ["dance", "踊る", "odoru"], "blend": 0.4, "hold": 0, "bpm": 120, "loops": 0, "bounce": 0.08, "stepLift": 0.07, "alternate": true,
    "elbowLag": 0.16, "wristLag": 0.34, "wristDrag": 0.45, "headLag": 0.14,
    "beats": [

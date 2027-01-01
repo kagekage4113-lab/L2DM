@@ -134,6 +134,9 @@ public sealed class LDRigPlayer : MonoBehaviour
     }
     static bool Same(string a, string b) { return string.Equals((a ?? "").Trim(), (b ?? "").Trim(), StringComparison.OrdinalIgnoreCase); }
 
+    /// <summary>一度外して元の並びへ戻し、次のフレームで入り直す。部品の並びや絵を替える部品(LDArm3D)が、替える前に呼ぶ。</summary>
+    public void Restart() { if (on) Exit(); failed = false; }
+
     // ---------------------------------------------------------------- 中身
     sealed class Wrap { public Transform node, parent; public int bone, parentBone; public bool waist; public LDRigPlane T, inv; }   // waist: 腰に巻いた服(スカート)。背骨の曲がりにも少し付いて傾く
     sealed class Moved { public Transform t, parent; public int index; }

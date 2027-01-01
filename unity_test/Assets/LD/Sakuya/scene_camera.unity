@@ -1220,6 +1220,7 @@ GameObject:
   - component: {fileID: 1123408506}
   - component: {fileID: 1123408507}
   - component: {fileID: 1123408508}
+  - component: {fileID: 1123408509}
   m_Layer: 0
   m_Name: Avatar_LD
   m_TagString: Untagged
@@ -5395,6 +5396,30 @@ MonoBehaviour:
   m_GameObject: {fileID: 518151210}
   m_Enabled: 1
   m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5678681516d9d07008ce9c26fd4449fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  use3D: 1
+  armJson: {fileID: 4900000, guid: 674f9da06c557493b029330700957e1c, type: 3}
+  meshJson: {fileID: 4900000, guid: 7df4bf457426ecb228a6cfb900397e8c, type: 3}
+  posesJson: {fileID: 4900000, guid: 3e3b1470c44c66f8d3ccdbeeb3168871, type: 3}
+  rigJson: {fileID: 4900000, guid: d925f13a6f07e89b65f68ef74998994d, type: 3}
+  shader: {fileID: 4800000, guid: 9c997089926f9ab13ac7ad7d7657ae42, type: 3}
+  lineShader: {fileID: 4800000, guid: 92771a9e91c93263970d5056678d4dde, type: 3}
+  sleeveL: {fileID: 2800000, guid: d7b1b79506b9ebf21fd1989c11883ffe, type: 3}
+  sleeveR: {fileID: 2800000, guid: c10a605f3742a7f4db2da4bb4339b13f, type: 3}
+  depth: {fileID: 2800000, guid: 24e46be3d7c5f921a57b0072f9e01191, type: 3}
+  body: {fileID: 2800000, guid: bd72b26e34f507ad08af94348d0861e6, type: 3}
+  bodyLegs: {fileID: 2800000, guid: 85b218818bb18d6369a222d4c2adf3c8, type: 3}
+--- !u!114 &1123408502
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 518151210}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b9c4658437275b4ab619de2fa5dfa56c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
@@ -5407,7 +5432,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 62f4c1b5d95c8ea996d0929d89a24693, type: 3}
   - {fileID: 21300000, guid: bfed26b8f238426112422e7fdf80e79f, type: 3}
   shadowShader: {fileID: 4800000, guid: 9ef0783521c8511ca52b99f7170ccf1e, type: 3}
---- !u!114 &1123408502
+--- !u!114 &1123408503
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -5420,7 +5445,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   use: 1
---- !u!114 &1123408503
+--- !u!114 &1123408504
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -5432,8 +5457,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d549c29f36833f6fcb33397e0bab27f5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  drive: {fileID: 1123408502}
---- !u!114 &1123408504
+  drive: {fileID: 1123408503}
+--- !u!114 &1123408505
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -5445,9 +5470,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 247c1325960d100a3f3c1a36f6649b64, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  drive: {fileID: 1123408502}
-  actor: {fileID: 1123408503}
---- !u!114 &1123408505
+  drive: {fileID: 1123408503}
+  actor: {fileID: 1123408504}
+--- !u!114 &1123408506
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -5460,7 +5485,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   use: 1
---- !u!114 &1123408506
+--- !u!114 &1123408507
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -5473,7 +5498,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   use: 1
---- !u!114 &1123408507
+--- !u!114 &1123408508
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -5486,7 +5511,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   use: 1
---- !u!114 &1123408508
+--- !u!114 &1123408509
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -74,6 +74,17 @@ def arm_art(folder, objs, assets, out):
     if 'bodyRest' in d and os.path.exists(folder + '/body_rest_legs.png'): d['bodyRest'] = img('body_rest_legs')
 
 
+def arm3d(folder, root, objs, assets, out):
+    """立体の腕(rig.arm3d)があれば、メニュー LD > 20 立体の腕 と同じように LDArm3D を付ける"""
+    if not os.path.exists(folder + '/arm3d.json'): raise SystemExit('立体の腕がありません: ' + folder)
+    d = {}; T = lambda k, f: (assets.__setitem__('a3_' + k, dict(kind='text', file=os.path.abspath(f), name=os.path.basename(f)[:-5])), d.__setitem__(k, {'fileID': '1', 'guid': 'a3_' + k}))
+    def I(k, f):
+        if os.path.exists(f'{folder}/{f}.png'): assets['a3_' + k] = dict(kind='image', file=image(f'{folder}/{f}.png', out, f"a3_{k}_{int(os.path.getmtime(f'{folder}/{f}.png'))}"), name=f, ppu=100., px=.5, py=.5); d[k] = {'fileID': '1', 'guid': 'a3_' + k}
+    T('armJson', folder + '/arm3d.json'); T('meshJson', REPO + '/ld/rig/arm3d/ld_arm3d.json'); T('posesJson', REPO + '/ld/rig/arm3d/ld_arm3d_poses.json'); I('sleeveL', 'arm_L'); I('sleeveR', 'arm_R'); I('depth', 'depth'); I('body', 'body_rest'); I('bodyLegs', 'body_rest_legs')
+    if os.path.exists(folder + '/rig.json'): T('rigJson', folder + '/rig.json')
+    objs.append(dict(type='LDArm3D', id='a3', go=root, enabled=True, data=d))
+
+
 def add_rig(objs, root_go, rig, assets):
     have = {o['type'] for o in objs}
     assets['rigjson'] = {'kind': 'text', 'file': os.path.abspath(rig), 'name': 'rig'}
@@ -146,6 +157,7 @@ def scene(path, rig, out):
     root = next(o['go'] for o in objs if o['type'] == 'Transform' and o['top'] and names[o['go']].startswith('Avatar'))
     add_rig(objs, root, rig, assets); leg_art(os.path.dirname(path) + '/Rig/legs', objs, assets, out)
     if os.environ.get('ARMS'): arm_art(os.path.dirname(rig) + '/generated/arms', objs, assets, out)
+    if os.environ.get('ARM3D'): arm3d(os.path.dirname(path) + '/Rig/arm3d', root, objs, assets, out)
     json.dump(dict(root=names[root], objects=objs, assets=assets), open(out + '/scene.json', 'w'), ensure_ascii=False)
 
 

@@ -1,0 +1,175 @@
+"""立体の腕: 2D の体に、3D の腕と手を付けるための素材を、キャラの絵から自動で作る(LD_claude/Rig/arm3d/README.md)。
+
+  python ld/rig/arm3d.py build <Unityプロジェクト>/Assets/LD/<名前> [<chars/名前>]      1体分を作る
+  python ld/rig/arm3d.py poses                                                       姿勢の一覧(poses.py の書き方)を Unity 用の JSON にする
+
+キャラ名で分ける処理は無い。使う絵は、腕が体と分かれたキャラ(Arms/L・R)ならその腕、1枚のキャラなら rig.arms が切り離した腕(chars/<名前>/rig/generated/arms)。
+絵から自動で測る物: 肩・ひじ・手首の場所、袖の輪郭(袖は絵を貼った筒にする)、袖の終わり、肌の色と影の色、体の丸み(腕が体の前か後ろかを画素ごとに決める)。
+腕と手の形は、どのキャラも ld/rig/arm3d/ld_arm3d.json(MakeHuman の CC0 の体から取り出した物)を、そのキャラの腕の長さに合わせて使う。
+
+出力 <Rig>/arm3d/: arm3d.json、arm_L.png・arm_R.png、depth.png。1枚のキャラは body_rest.png と rig.json も。
+座標は「元絵の画素 × scale」、x は右、y は上(元絵の y の符号を逆にした物)、z は手前。L/R は画面の左右、right/left はキャラ本人の左右。"""
+import hashlib
+import json
+import os
+import shutil
+import sys
+
+import cv2
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+WIDE = 1728.     # 線の太さなどは、この幅の絵での画素で決めてある。小さい絵は scale 倍して同じに扱う
+
+
+def unit(v):
+    return v / np.linalg.norm(v)
+
+
+def side_of(v):
+    return np.array([-v[1], v[0]])
+
+
+def mirror(a, cx):
+    """左右を逆に描いてある腕(鏡の部品)を、画面の正しい側の向きへ返す"""
+    for k in ('S', 'E', 'W'):
+        a[k] = np.array([2 * cx - a[k][0], a[k][1]])
+    a['o'] = (2 * cx - a['o'][0] - a['pic'].shape[1], a['o'][1])
+    a['pic'] = a['pic'][:, ::-1].copy()
+
+
+def fade(mask, r=3):
+    return cv2.GaussianBlur(mask.astype(np.float32), (0, 0), r)
+
+
+def sleeve(a, n=20, step=6.):
+    """袖の輪郭を腕に沿って測る。ひじより先まである袖は、ひじで折れた線に沿って測る。戻り値は、絵を貼る筒"""
+    pic = a['pic']; h, w = pic.shape[:2]
+    d1 = a['E'] - a['S']; ln = np.linalg.norm(d1); d1 = d1 / ln; d2 = unit(a['W'] - a['E'])
+    y, x = np.mgrid[0:h, 0:w]; px = np.stack([x + a['o'][0], -(y + a['o'][1])], -1).astype(float); A = pic[..., 3] > .5
+    p1, p2 = px - a['S'], px - a['E']; lower = (p2 @ (d1 + d2)) > 0
+    t = np.where(lower, ln + p2 @ d2, p1 @ d1); cr = np.where(lower, p2 @ side_of(d2), p1 @ side_of(d1))
+    r, g, b = pic[..., 0], pic[..., 1], pic[..., 2]; skin = A & (r - b > .045) & (r > .75) & (g > .6)
+    at = np.arange(t[A].min(), t[A].max(), step); end = None
+    for q in at:
+        m = A & (abs(t - q) < 4)
+        if q > .3 * ln and m.sum() > 20 and (skin & m).sum() / m.sum() > .5: end = q; break
+    if end is None: end = at[-1]
+    rows = []
+    for q in np.arange(at[0] + 2, end + 4, step):
+        m = A & (abs(t - q) < 3)
+        if q > end - 16: m &= ~skin
+        if m.sum() >= 15: rows.append((q, cr[m].min(), cr[m].max()))
+    # となりの輪より急に細い・太い所は、絵の切れ目やしわの線の測り違いなので、前後の輪とならす
+    M = np.array(rows); n_ = len(M)
+    for c in (1, 2):
+        v = np.array([np.median(M[max(0, i - 3):i + 4, c]) if 3 <= i < n_ - 3 else M[i, c] for i in range(n_)]); M[:, c] = [v[max(0, i - 1):i + 2].mean() if 1 <= i < n_ - 2 else v[i] for i in range(n_)]
+    rows = [tuple(m) for m in M]
+    P, T, I = [], [], []
+    for q, l, r_ in rows:
+        o, d = (a['S'] + d1 * q, d1) if q <= ln else (a['E'] + d2 * (q - ln), d2)
+        for i in range(n):
+            u = 2 * np.pi * i / n; hw = (r_ - l) / 2; c = o + d * max(0, at[0] + 14 - q) + side_of(d) * ((l + r_) / 2 + np.cos(u) * max(1, min(hw - 6, (q - at[0]) * 3)))   # 絵のふちの線を避けて読む
+            P.append([(l + r_) / 2 + np.cos(u) * hw, np.sin(u) * hw * .95]); T.append([(c[0] - a['o'][0]) / w, 1 - (-c[1] - a['o'][1]) / h])
+    for j in range(len(rows) - 1):
+        for i in range(n): p, q = j * n + i, j * n + (i + 1) % n; I += [p, q, p + n, q, q + n, p + n]
+    c = pic[A & (t > end - 40) & (t < end - 8) & ~skin][:, :3]; c = np.median(c, 0) if len(c) > 30 else np.ones(3); inside = c * [.64, .64, .75]      # 袖口の内側: 袖口の色を暗くする
+    k = pic[skin][:, :3]
+    if len(k) < 200: base, shade = np.array([1., .945, .902]), np.array([.972, .80, .765])
+    else:
+        L = k.sum(1); base = np.median(k[L > np.percentile(L, 45)], 0); lo = k[(L < np.percentile(L, 16)) & (L > np.percentile(L, 4))]; shade = np.median(lo, 0)
+        # 影がほとんど描かれていない肌は、手の丸みが見えるだけの影を作る(赤みを残して少し暗く)
+        want = base * [.965, .845, .835]; shade = np.minimum(shade, want)
+    return dict(n=n, q=[r[0] for r in rows], ring=np.array(P).ravel(), uv=np.array(T).ravel(), tri=I, end=float(end), half=float(np.median([(r[2] - r[1]) / 2 for r in rows])), skin=base, shade=shade, inside=inside)
+
+
+def body_depth(alpha, k=.5):
+    """体の絵に丸みの奥行きを付ける(ふちは 0、まん中ほど手前)"""
+    d = cv2.distanceTransform((alpha > .5).astype(np.uint8), cv2.DIST_L2, 5)
+    if not (d > 0).any(): return d
+    R = np.percentile(d[d > 0], 97); d = np.minimum(d, R); return k * np.sqrt(d * (2 * R - d))
+
+
+def load_png(f):
+    return Image.open(f).convert('RGBA')
+
+
+def read_split(folder):
+    """腕が体と分かれた絵のキャラ(Arms/L・R の arm_layout.json)"""
+    out = {}; W = H = None
+    for s in 'LR':
+        j = json.load(open(f'{folder}/Arms/{s}/arm_layout.json', encoding='utf-8-sig')); W, H = j['width'], j['height']; p = lambda k: np.array([j[k]['x'], -j[k]['y']])
+        out[s] = dict(S=p('shoulder'), E=p('elbow'), W=p('wrist'), o=(j['armTopLeft']['x'], j['armTopLeft']['y']), img=load_png(f'{folder}/Arms/{s}/arm.png'), flip=(j['shoulder']['x'] > W / 2) != (s == 'R'))   # 左右を逆に描いてある腕もある
+    rig = json.load(open(folder + '/Rig/rig.json')); body = next(p for p in rig['parts'] if p['id'] == 'body'); box = body['variants'][0]['box']
+    return W, H, out, load_png(folder + '/Parts/body.png'), box, None
+
+
+def read_cut(folder, char):
+    """腕を絵から切り離したキャラ(rig.arms)"""
+    d = char + '/rig/generated/arms'; J = json.load(open(d + '/arms.json')); W, H = J['image']; out = {}
+    for a in J['arms']:
+        p = lambda k: np.array([a[k][0], -a[k][1]]); out[a['id']] = dict(S=p('shoulder'), E=p('elbow'), W=p('wrist'), o=tuple(a['topLeft']), img=load_png(f"{d}/arm_{a['id']}.png"), flip=a['mirror'])
+    if set(out) != {'L', 'R'}: raise SystemExit('両腕を切り離せていないので、立体の腕は付けられません: ' + str(J.get('failed')))
+    return W, H, out, load_png(d + '/body_rest.png'), J['body']['box'], d
+
+
+def meta(path, body, project):
+    """Unity の .meta が無い時だけ作る。番号は場所の名前から決める(何度作っても同じ)"""
+    if not os.path.exists(path + '.meta'): open(path + '.meta', 'w', encoding='utf-8', newline='\n').write('fileFormatVersion: 2\nguid: %s\n' % hashlib.md5(os.path.relpath(path, project).replace(os.sep, '/').encode()).hexdigest() + body)
+
+
+TEXT = 'TextScriptImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n'
+
+
+def metas(folder):
+    """置いた物の取り込みの設定。共通の物(腕の形・姿勢の一覧)も、Unity の Assets/OpenekoLD/Arm3D へ写す"""
+    i = os.path.abspath(folder).replace(os.sep, '/').rfind('/Assets/')
+    if i < 0: return
+    project = os.path.abspath(folder)[:i]; d = project + '/Assets/OpenekoLD/Arm3D'; os.makedirs(d, exist_ok=True)
+    for f in ('ld_arm3d.json', 'ld_arm3d_poses.json'): shutil.copy(f'{HERE}/arm3d/{f}', f'{d}/{f}'); meta(f'{d}/{f}', TEXT, project)
+    out = os.path.abspath(folder) + '/Rig/arm3d'; like = folder + '/Parts/body.png.meta'
+    for f in sorted(os.listdir(out)):
+        if f.endswith('.json'): meta(f'{out}/{f}', TEXT, project)
+        elif f.endswith('.png') and os.path.exists(like):
+            t = open(like, encoding='utf-8').read().split('\n', 2)[2]      # 絵の取り込みの設定は、体の絵と同じ
+            if f == 'depth.png':                                             # 色ではなく数字なので、色の変換をしない
+                for a, b in (('sRGBTexture: 1', 'sRGBTexture: 0'), ('textureType: 8', 'textureType: 0'), ('spriteMode: 1', 'spriteMode: 0'), ('alphaIsTransparency: 1', 'alphaIsTransparency: 0')): t = t.replace(a, b)
+            meta(f'{out}/{f}', t, project)
+
+
+def build(folder, char=None):
+    folder = folder.rstrip('/'); name = os.path.basename(folder)
+    split = os.path.exists(folder + '/Arms/L/arm_layout.json')
+    char = char or f'{REPO}/chars/{name}'
+    if not split and not os.path.exists(char + '/rig/generated/arms/arms.json'): raise SystemExit(f'{name}: 腕を切り離した絵がありません。先に python -m rig.arms {char} を動かしてください。')
+    W, H, arms, body, box, src = read_split(folder) if split else read_cut(folder, char)
+    k = max(1, round(WIDE / W)); out = folder + '/Rig/arm3d'; os.makedirs(out, exist_ok=True)
+    J = dict(schema=1, name=name, width=W, height=H, scale=k, cut=not split, center=[W * k / 2, -.35 * H * k], distance=4100., bodyBox=[float(v) for v in box], arms=[])
+    for s, a in sorted(arms.items()):
+        im = a['img']; im = im.resize((im.width * k, im.height * k), Image.LANCZOS) if k > 1 else im
+        b = dict(S=a['S'] * k, E=a['E'] * k, W=a['W'] * k, o=(a['o'][0] * k, a['o'][1] * k), pic=np.asarray(im, np.float32) / 255)
+        if a['flip']: mirror(b, W * k / 2)
+        t = sleeve(b); f = f'arm_{s}.png'
+        # 筒に貼る絵は、ふちの外へ色を伸ばしておく(ふちに背景の色が混ざらないように)
+        p = b['pic']; solid = p[..., 3] > .9; _, lab = cv2.distanceTransformWithLabels((~solid).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        ys, xs = np.nonzero(solid); lut = np.zeros((lab.max() + 1, 3), np.float32); lut[lab[ys, xs]] = p[ys, xs, :3]
+        Image.fromarray((np.dstack([lut[lab], np.ones_like(p[..., 3])]) * 255).round().astype('uint8')).convert('RGB').save(f'{out}/{f}')
+        r4 = lambda v: [round(float(x), 4) for x in np.ravel(v)]
+        J['arms'].append(dict(id=s, side='right' if s == 'L' else 'left', shoulder=r4(b['S']), elbow=r4(b['E']), wrist=r4(b['W']), texture=f, skin=r4(t['skin']), shade=r4(t['shade']), inside=r4(t['inside']), ringSize=t['n'], ringAt=r4(t['q']), ring=r4(t['ring']), ringUv=r4(t['uv']), tri=t['tri'], sleeveEnd=round(t['end'], 3), sleeveHalf=round(t['half'], 3)))
+    # 体の丸み: 元絵の半分の大きさの白黒。255 が depthMax
+    m = Image.new('L', (W, H)); m.paste(body.getchannel('A'), tuple(int(round(v)) for v in box[:2])); z = body_depth(np.asarray(m.resize((W * k, H * k)), np.float32) / 255)
+    J['depthMax'] = round(float(z.max()), 3); q = cv2.resize(z / max(z.max(), 1e-6), (512, round(512 * H / W)), interpolation=cv2.INTER_AREA); Image.fromarray((q * 255).round().astype('uint8')).save(out + '/depth.png')
+    if src:
+        for f in ('body_rest.png', 'body_rest_legs.png', 'rig.json'):
+            if os.path.exists(f'{src}/{f}'): shutil.copy(f'{src}/{f}', f'{out}/{f}')
+    json.dump(J, open(out + '/arm3d.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); metas(folder)
+    print(f"{name}: 袖の終わり {[round(a['sleeveEnd']) for a in J['arms']]}、上腕 {[round(float(np.linalg.norm(np.subtract(a['elbow'], a['shoulder'])))) for a in J['arms']]}、肌 {J['arms'][0]['skin']}・影 {J['arms'][0]['shade']} → {out}")
+
+
+if __name__ == '__main__':
+    if len(sys.argv) > 2 and sys.argv[1] == 'build': build(*sys.argv[2:4])
+    elif len(sys.argv) > 1 and sys.argv[1] == 'poses':
+        sys.path.insert(0, HERE + '/arm3d'); import poses; poses.write(HERE + '/arm3d/ld_arm3d_poses.json')
+    else: print(__doc__)

@@ -1,0 +1,324 @@
+// 立体の腕の計算だけ(Unity の部品は LDArm3D)。3D の腕と手の網目(ld_arm3d.json)を、キャラの絵の腕の長さに合わせ、骨で曲げ、絵を貼った袖の筒をかぶせる。
+//   座標: x 右・y 上・z 手前。単位は「元絵の画素 × scale」(arm3d.json)。全キャラ同じ計算で、キャラごとの処理は無い。
+//   腕と手の形: MakeHuman の体(CC0)。ひねりを腕の長さに沿って少しずつ分ける考え方: aigamedev916/anime-body の twist.rs(Apache-2.0)。
+using System;
+using System.Collections.Generic;
+using Openeko;
+
+[Serializable]
+public class LDArm3DMesh
+{
+    public int schema; public string source = ""; public string[] bones = new string[0];
+    public float[] joint = new float[0], x = new float[0], normal = new float[0], hollow = new float[0], weight = new float[0]; public int[] bone = new int[0], tri = new int[0];
+}
+
+[Serializable]
+public class LDArm3DSleeve
+{
+    public string id = "", side = "", texture = ""; public float[] shoulder = new float[0], elbow = new float[0], wrist = new float[0], skin = new float[0], shade = new float[0], inside = new float[0];
+    public int ringSize; public float[] ringAt = new float[0], ring = new float[0], ringUv = new float[0]; public int[] tri = new int[0]; public float sleeveEnd, sleeveHalf;
+}
+
+[Serializable]
+public class LDArm3DFile
+{
+    public int schema; public string name = ""; public int width, height; public float scale = 1f, distance = 4100f, depthMax; public bool cut; public float[] center = new float[0], bodyBox = new float[0]; public LDArm3DSleeve[] arms = new LDArm3DSleeve[0];
+}
+
+[Serializable]
+public class LDArm3DShape
+{
+    [LDLabel("名前")] public string name = "";
+    [LDLabel("指の関節の回転(度、親指から小指、付け根から先)")] public float[] rot = new float[0];
+}
+
+[Serializable]
+public class LDArm3DSide
+{
+    [LDLabel("上腕の向き(外・上・手前)")] public float[] u = new float[0];
+    [LDLabel("前腕の向き(外・上・手前)")] public float[] l = new float[0];
+    [LDLabel("手首の行き先(体の真ん中から。腕の長さが1)")] public float[] reach = new float[0];
+    [LDLabel("ひじを向ける方(外・上・手前)")] public float[] pole = new float[0];
+    [LDLabel("指先の向き(外・上・手前)")] public float[] f = new float[0];
+    [LDLabel("手のひらの向き(外・上・手前)")] public float[] p = new float[0];
+    [LDLabel("指の形")] public string shape = "";
+    public bool Used { get { return f != null && f.Length == 3; } }
+}
+
+[Serializable]
+public class LDArm3DPose
+{
+    [LDLabel("名前")] public string name = "";
+    [LDLabel("別の呼び名")] public string[] keys = new string[0];
+    [LDLabel("右腕(骨の名前が Right の側)")] public LDArm3DSide right = new LDArm3DSide();
+    [LDLabel("左腕(骨の名前が Left の側)")] public LDArm3DSide left = new LDArm3DSide();
+    [LDLabel("左右に振る角度(度)", 0f, 45f)] public float swing;
+    [LDLabel("上下に動かす角度(度)", 0f, 45f)] public float pump;
+    [LDLabel("1秒に振る回数", .2f, 4f)] public float hz = 1f;
+    public bool Matches(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return false; key = key.Trim(); if (string.Equals(name, key, StringComparison.OrdinalIgnoreCase)) return true;
+        if (keys != null) foreach (var k in keys) if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase)) return true; return false;
+    }
+}
+
+[Serializable]
+public class LDArm3DPoses { public int schema; public LDArm3DShape[] shapes = new LDArm3DShape[0]; public LDArm3DPose[] poses = new LDArm3DPose[0]; }
+
+public struct LDV3
+{
+    public double x, y, z; public LDV3(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }
+    public static LDV3 operator +(LDV3 a, LDV3 b) { return new LDV3(a.x + b.x, a.y + b.y, a.z + b.z); }
+    public static LDV3 operator -(LDV3 a, LDV3 b) { return new LDV3(a.x - b.x, a.y - b.y, a.z - b.z); }
+    public static LDV3 operator *(LDV3 a, double k) { return new LDV3(a.x * k, a.y * k, a.z * k); }
+    public double Dot(LDV3 b) { return x * b.x + y * b.y + z * b.z; }
+    public LDV3 Cross(LDV3 b) { return new LDV3(y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x); }
+    public double Length { get { return Math.Sqrt(x * x + y * y + z * z); } }
+    public LDV3 Unit { get { double l = Length; return l < 1e-12 ? new LDV3(1, 0, 0) : this * (1 / l); } }
+}
+
+/// <summary>3×3 の回転。</summary>
+public struct LDM3
+{
+    public double a, b, c, d, e, f, g, h, i;
+    public static readonly LDM3 One = new LDM3 { a = 1, e = 1, i = 1 };
+    public static LDM3 Columns(LDV3 x, LDV3 y, LDV3 z) { return new LDM3 { a = x.x, b = y.x, c = z.x, d = x.y, e = y.y, f = z.y, g = x.z, h = y.z, i = z.z }; }
+    public LDM3 T { get { return new LDM3 { a = a, b = d, c = g, d = b, e = e, f = h, g = c, h = f, i = i }; } }
+    public static LDV3 operator *(LDM3 m, LDV3 v) { return new LDV3(m.a * v.x + m.b * v.y + m.c * v.z, m.d * v.x + m.e * v.y + m.f * v.z, m.g * v.x + m.h * v.y + m.i * v.z); }
+    public static LDM3 operator *(LDM3 m, LDM3 n)
+    {
+        return new LDM3 { a = m.a * n.a + m.b * n.d + m.c * n.g, b = m.a * n.b + m.b * n.e + m.c * n.h, c = m.a * n.c + m.b * n.f + m.c * n.i, d = m.d * n.a + m.e * n.d + m.f * n.g, e = m.d * n.b + m.e * n.e + m.f * n.h, f = m.d * n.c + m.e * n.f + m.f * n.i, g = m.g * n.a + m.h * n.d + m.i * n.g, h = m.g * n.b + m.h * n.e + m.i * n.h, i = m.g * n.c + m.h * n.f + m.i * n.i };
+    }
+    public static LDM3 Axis(LDV3 n, double t)
+    {
+        n = n.Unit; double s = Math.Sin(t), k = 1 - Math.Cos(t), o = 1 - k;
+        return new LDM3 { a = o + k * n.x * n.x, b = k * n.x * n.y - s * n.z, c = k * n.x * n.z + s * n.y, d = k * n.x * n.y + s * n.z, e = o + k * n.y * n.y, f = k * n.y * n.z - s * n.x, g = k * n.x * n.z - s * n.y, h = k * n.y * n.z + s * n.x, i = o + k * n.z * n.z };
+    }
+    public static LDM3 Exp(LDV3 v) { double t = v.Length; return t < 1e-9 ? One : Axis(v, t); }
+    public LDV3 Log
+    {
+        get
+        {
+            double t = Math.Acos(Math.Max(-1, Math.Min(1, (a + e + i - 1) / 2))); if (t < 1e-6) return new LDV3();
+            if (t > Math.PI - 1e-3)
+            {
+                // ほぼ半回転: 回る軸は (R + 1) の一番長い列
+                var p = new LDV3(a + 1, d, g); var q = new LDV3(b, e + 1, h); var r = new LDV3(c, f, i + 1); var m = p.Length > q.Length ? p : q; if (r.Length > m.Length) m = r; m = m.Unit;
+                var w = new LDV3(h - f, c - g, d - b); return m * (w.Dot(m) < 0 ? -t : t);
+            }
+            return new LDV3(h - f, c - g, d - b) * (t / (2 * Math.Sin(t)));
+        }
+    }
+    /// <summary>p を q の向きへ、一番近い道で回す。</summary>
+    public static LDM3 Swing(LDV3 p, LDV3 q)
+    {
+        p = p.Unit; q = q.Unit; double c = p.Dot(q); var v = p.Cross(q); if (c < -.9999) return Axis(Math.Abs(p.y) < .9 ? new LDV3(0, 1, 0) : new LDV3(0, 0, 1), Math.PI); double s = v.Length;
+        return s < 1e-12 ? One : Axis(v, Math.Atan2(s, c));
+    }
+    /// <summary>x 軸(腕の向き)まわりのひねり。</summary>
+    public double Roll { get { double w = Math.Sqrt(Math.Max(0, 1 + a + e + i)) / 2, x = (h - f) / (4 * w + 1e-9), t = 2 * Math.Atan2(x, w); return t - 2 * Math.PI * Math.Floor((t + Math.PI) / (2 * Math.PI)); } }
+}
+
+/// <summary>1本の腕。</summary>
+public sealed class LDArm3DLimb
+{
+    public const int Upper = 0, Lower = 1, Hand = 2, Finger = 3, Bones = 18;
+    public static int Parent(int b) { return b < 3 ? b - 1 : (b - 3) % 3 == 0 ? Hand : b - 1; }
+    const double DEG = Math.PI / 180;
+
+    public readonly bool right; public readonly double sg, lu, ll; public readonly LDV3 S, E, W; public readonly LDArm3DSleeve src;
+    readonly LDV3[] rest, nrm, jp = new LDV3[Bones]; readonly int[] bi; readonly float[] bw; public readonly int[] tri, sleeveTri; public readonly float[] hollow;
+    /// <summary>曲げた後の点と面の向き(腕・袖)。</summary>
+    public readonly LDV3[] skin, skinN, cloth, clothN; public readonly double[] fore;   // fore: ひじより先か(0〜1)
+    readonly LDV3 d1, d2; readonly double ln; readonly double[] along;               // along: 上腕 0〜1・前腕 1〜2 の場所
+    readonly LDM3[] world = new LDM3[Bones]; readonly LDV3[] at = new LDV3[Bones];
+    readonly int[] near; readonly float[] nearK; readonly int[][] link; readonly LDV3[] tmp; readonly int[] order; readonly int lastRing;
+    /// <summary>今の関節の位置(肩・ひじ・手首)。</summary>
+    public LDV3 Joint(int b) { return at[b]; }
+    /// <summary>今の関節の、画面から見た回転。</summary>
+    public LDM3 World(int b) { return world[b]; }
+    /// <summary>立ち姿の、関節ごとの回転(親から見た値)。</summary>
+    public readonly LDM3[] restPose = new LDM3[Bones];
+
+    public LDArm3DLimb(LDArm3DMesh m, LDArm3DSleeve s, double thick, double handSize)
+    {
+        src = s; right = s.side == "right"; sg = right ? -1 : 1; S = P2(s.shoulder); E = P2(s.elbow); W = P2(s.wrist); lu = (E - S).Length; ll = (W - E).Length;
+        for (int b = 0; b < Bones; b++) jp[b] = new LDV3(m.joint[3 * b] * (right ? 1 : -1), m.joint[3 * b + 1], m.joint[3 * b + 2]);
+        double mu = Math.Abs(jp[Lower].x - jp[Upper].x), ml = Math.Abs(jp[Hand].x - jp[Lower].x), k = (lu + ll) / (mu + ml), ku = lu / mu, kl = ll / ml, kh = k * handSize, end = s.sleeveEnd;
+        var u = jp[Upper]; Func<LDV3, LDV3> fit = v =>
+        {
+            double t = (v.x - u.x) * sg, x = t < mu ? t * ku : t < mu + ml ? lu + (t - mu) * kl : lu + ll + (t - mu - ml) * kh, f = Clamp((t - mu - ml * .55) / (ml * .45)), r = k * thick * (1 - f) + kh * f;
+            return new LDV3(sg * x, (v.y - u.y) * r, (v.z - u.z) * r);
+        };
+        int n = m.x.Length / 3; rest = new LDV3[n]; nrm = new LDV3[n]; hollow = m.hollow; bi = m.bone; bw = m.weight; along = new double[n]; fore = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double mx = right ? 1 : -1; var q = fit(new LDV3(m.x[3 * i] * mx, m.x[3 * i + 1], m.x[3 * i + 2])); nrm[i] = new LDV3(m.normal[3 * i] * mx, m.normal[3 * i + 1], m.normal[3 * i + 2]); double t = q.x * sg;
+            // 袖の中に入る所は、少し細くする(袖の布から突き出ないように)
+            double thin = 1 - Clamp((end - 4 - t) / 20) * .24; q.y *= thin; q.z *= thin; rest[i] = q; along[i] = t < lu ? t / lu : 1 + (t - lu) / ll; fore[i] = Smooth((t - lu) / (.35 * ll));
+        }
+        for (int b = 0; b < Bones; b++) jp[b] = fit(jp[b]);
+        var list = new List<int>(); for (int i = 0; i < m.tri.Length; i += 3)
+        {
+            int p = m.tri[i], q = m.tri[i + 1], r = m.tri[i + 2]; if (rest[p].x * sg < end - 40 && rest[q].x * sg < end - 40 && rest[r].x * sg < end - 40) continue;   // 袖に隠れる所は描かない
+            if (right) { list.Add(p); list.Add(q); list.Add(r); } else { list.Add(p); list.Add(r); list.Add(q); }
+        }
+        tri = list.ToArray(); skin = new LDV3[n]; skinN = new LDV3[n]; tmp = new LDV3[n];
+        // ひじのまわりの点と、隣の点(曲げた角をならすのに使う)
+        var ids = new List<int>(); var ks = new List<float>(); var idx = new int[n]; for (int i = 0; i < n; i++) { idx[i] = -1; double w = Clamp(1.5 - (rest[i] - jp[Lower]).Length / (.17 * (lu + ll))); if (w > 0) { idx[i] = ids.Count; ids.Add(i); ks.Add((float)w); } }
+        near = ids.ToArray(); nearK = ks.ToArray(); var ln_ = new HashSet<int>[near.Length]; for (int i = 0; i < ln_.Length; i++) ln_[i] = new HashSet<int>();
+        for (int i = 0; i < m.tri.Length; i += 3) for (int a = 0; a < 3; a++) { int p = m.tri[i + a], q = m.tri[i + (a + 1) % 3]; if (idx[p] >= 0) ln_[idx[p]].Add(q); if (idx[q] >= 0) ln_[idx[q]].Add(p); }
+        link = new int[near.Length][]; for (int i = 0; i < link.Length; i++) { link[i] = new int[ln_[i].Count]; ln_[i].CopyTo(link[i]); }
+        // 袖
+        d1 = (E - S).Unit; d2 = (W - E).Unit; ln = lu; int rings = s.ringAt.Length; cloth = new LDV3[s.ring.Length / 2]; clothN = new LDV3[cloth.Length]; order = new int[rings]; var keys = new double[rings]; for (int i = 0; i < rings; i++) { order[i] = i; keys[i] = s.ringAt[i]; } Array.Sort(keys, order); lastRing = rings > 0 ? order[rings - 1] : 0;
+        Rest(); Pose(restPose);
+        // 筒の面の表が外を向く並びにする(一番手前の面が手前を向いているか)
+        sleeveTri = (int[])s.tri.Clone(); int best = -1; double far = double.MinValue; for (int i = 0; i < sleeveTri.Length; i += 3) { double z = cloth[sleeveTri[i]].z + cloth[sleeveTri[i + 1]].z + cloth[sleeveTri[i + 2]].z; if (z > far) { far = z; best = i; } }
+        if (best >= 0 && (cloth[sleeveTri[best + 1]] - cloth[sleeveTri[best]]).Cross(cloth[sleeveTri[best + 2]] - cloth[sleeveTri[best]]).z > 0) for (int i = 0; i < sleeveTri.Length; i += 3) { int t = sleeveTri[i + 1]; sleeveTri[i + 1] = sleeveTri[i + 2]; sleeveTri[i + 2] = t; }
+        Pose(restPose);
+    }
+    static LDV3 P2(float[] v) { return new LDV3(v[0], v[1], 0); }
+    static double Clamp(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+    static double Smooth(double v) { v = Clamp(v); return v * v * (3 - 2 * v); }
+
+    /// <summary>身ぶりの1本分(向きと手)を、関節ごとの回転(親から見た値)にする。cx: 体の真ん中の x。swing・pump: 前腕と手を振る角度(ラジアン)。</summary>
+    public void Solve(LDArm3DSide q, float[] shape, double cx, double swing, double pump, LDM3[] o)
+    {
+        LDV3 u, l, x = new LDV3(sg, 0, 0); Func<float[], LDV3> v = a => new LDV3(a[0] * sg, a[1], a[2]);
+        if (q.reach != null && q.reach.Length == 3)
+        {
+            double A = lu + ll; var d = new LDV3(cx + sg * q.reach[0] * A, S.y + q.reach[1] * A, q.reach[2] * A) - S; double top = A * .985, h2 = top * top - d.x * d.x - d.z * d.z; if (d.Length > top && h2 > 0) d.y = Math.Sign(d.y) * Math.Sqrt(h2);   // 届かない時は、左右と奥行きを守って高さで合わせる
+            double L = Math.Max(Math.Abs(lu - ll) * 1.05, Math.Min(A * .998, d.Length)); d = d.Unit;
+            double k = (lu * lu + L * L - ll * ll) / (2 * L), h = Math.Sqrt(Math.Max(0, lu * lu - k * k)); var p = v(q.pole != null && q.pole.Length == 3 ? q.pole : new[] { 1f, -1f, 0f }); p = (p - d * p.Dot(d)).Unit; var e = d * k + p * h; u = e.Unit; l = (d * L - e).Unit;
+        }
+        else { u = v(q.u).Unit; l = v(q.l).Unit; }
+        var f = v(q.f).Unit; var pm = v(q.p);
+        if (swing != 0) { var z = new LDV3(0, 0, 1); l = LDM3.Axis(z, swing) * l; var r = LDM3.Axis(z, 1.55 * swing); f = r * f; pm = r * pm; }
+        if (pump != 0) { var r = LDM3.Axis(u.Cross(l), pump); l = r * l; f = r * f; pm = r * pm; }
+        pm = (pm - f * pm.Dot(f)).Unit; var H = LDM3.Columns(f, pm, f.Cross(pm)) * LDM3.Columns(x, new LDV3(0, -1, 0), x.Cross(new LDV3(0, -1, 0))).T;
+        From(u, l, H, o); Fingers(shape, o);
+    }
+    void From(LDV3 u, LDV3 l, LDM3 H, LDM3[] o)
+    {
+        var x = new LDV3(sg, 0, 0); var hx = H * x; double bend = Math.Acos(Math.Max(-1, Math.Min(1, hx.Dot(l)))), max = 75 * DEG; if (bend > max) { var k = LDM3.Axis(hx.Cross(l), bend - max); H = k * H; hx = H * x; }   // 人の手首は 75 度ほどまで
+        var Rl = LDM3.Swing(hx, l) * H; var Ru = LDM3.Swing(Rl * x, u) * Rl; o[Upper] = Ru; o[Lower] = Ru.T * Rl; o[Hand] = Rl.T * H;
+    }
+    /// <summary>指の形。null なら立ち姿の指。</summary>
+    public void Fingers(float[] shape, LDM3[] o)
+    {
+        for (int i = 0; i < 15; i++) o[Finger + i] = shape == null || shape.Length < 45 ? restPose[Finger + i] : LDM3.Exp(new LDV3(shape[3 * i], shape[3 * i + 1] * (right ? 1 : -1), shape[3 * i + 2] * (right ? 1 : -1)) * DEG);
+    }
+    /// <summary>上げ下げの途中で前腕が真横へ振り出さないよう、体の前を通る道へ目標を寄せる(人が手を上げる時と同じ)。今の前腕が目標の向きに近づくと、元の目標へ戻る。</summary>
+    public void Front(LDM3[] now, LDM3[] goal, double strength)
+    {
+        var x = new LDV3(sg, 0, 0); var Ru = goal[Upper]; var Rl = Ru * goal[Lower]; var c = now[Upper] * now[Lower] * x; var g = Rl * x; double ang = Math.Acos(Math.Max(-1, Math.Min(1, c.Dot(g)))) / DEG, w = Smooth((ang - 30) / 50) * strength; if (w <= 0) return;
+        var mid = (c * .55 + g + new LDV3((Ru * x).y > 0 ? .5 * sg : -.35 * sg, 0, 1.5)).Unit; var R = LDM3.Exp(LDM3.Swing(g, mid).Log * w) * Rl; goal[Lower] = Ru.T * R;
+    }
+    void Rest()
+    {
+        var x = new LDV3(sg, 0, 0); var d = E - S; var l = W - E; l.z += .1 * (lu + ll); var Ru = LDM3.Swing(x, d) * LDM3.Axis(new LDV3(1, 0, 0), -20 * DEG); var Rl = LDM3.Swing(d, l) * Ru; restPose[Upper] = Ru; restPose[Lower] = Ru.T * Rl; restPose[Hand] = LDM3.One; for (int i = Finger; i < Bones; i++) restPose[i] = LDM3.One;
+    }
+    /// <summary>平面の腕の向き(画面の中の上腕・前腕。長さ 1 より短い分は手前へ出ている)から。ダンスやマウスでつかむ時、立ち姿に使う。turn: 手首の回転(外へがプラス、ラジアン)。</summary>
+    public void Flat(double ux, double uy, double lx, double ly, double turn, LDM3[] o)
+    {
+        // 前腕は少し手前へ出す。上を向いた前腕は手のひらを前へ、下を向いた前腕は手のひらを体へ向ける
+        double way = Math.Atan2(sg * lx, -ly), up = Smooth((Math.Abs(way) / DEG - 60) / 60), a = way + turn, du = ux * ux + uy * uy, dl = lx * lx + ly * ly;
+        var u = new LDV3(ux, uy, Math.Max(.1, Math.Sqrt(Math.Max(0, 1 - du)))); var l = new LDV3(lx, ly, Math.Max(.14 + .2 * up, Math.Sqrt(Math.Max(0, 1 - dl)))); var f = new LDV3(sg * Math.Sin(a), -Math.Cos(a), .1);
+        var p = new LDV3(-sg * Math.Cos(a), -Math.Sin(a), .2) * (1 - up) + new LDV3(0, 0, 1) * up; f = f.Unit; p = (p - f * p.Dot(f)).Unit; var x = new LDV3(sg, 0, 0); var y = new LDV3(0, -1, 0);
+        From(u.Unit, l.Unit, LDM3.Columns(f, p, f.Cross(p)) * LDM3.Columns(x, y, x.Cross(y)).T, o);
+    }
+
+    /// <summary>関節ごとの回転(親から見た値)で、腕と袖を曲げる。</summary>
+    public void Pose(LDM3[] r)
+    {
+        for (int b = 0; b < Bones; b++) { int p = Parent(b); if (p < 0) { world[b] = r[b]; at[b] = S; } else { world[b] = world[p] * r[b]; at[b] = at[p] + world[p] * (jp[b] - jp[p]); } }
+        double ru = -r[Upper].Roll, rl = -r[Lower].Roll, rh = r[Hand].Roll;
+        for (int i = 0; i < rest.Length; i++)
+        {
+            LDV3 v = new LDV3(), n = new LDV3(); double t = along[i];
+            for (int j = 0; j < 4; j++)
+            {
+                double w = bw[4 * i + j]; if (w <= 0) continue; int b = bi[4 * i + j]; var q = rest[i] - jp[b]; var m = nrm[i];
+                if (b < 2)
+                {
+                    // ひねり: 上腕は付け根で、前腕はひじで、ひねりを全部戻す。前腕の先は手のひねりに合わせる
+                    double x = b == 0 ? t : t - 1, s, tw; if (b == 0) { s = Clamp((.65 - x) / .69); s = (s < .5 ? s * s : s - .25) / .75; tw = ru * s; } else { s = Clamp((1 - x) / .95); tw = rl * s + rh * (1 - s); }
+                    double c = Math.Cos(tw), k = Math.Sin(tw); q = new LDV3(q.x, q.y * c - q.z * k, q.y * k + q.z * c); m = new LDV3(m.x, m.y * c - m.z * k, m.y * k + m.z * c);
+                }
+                v += (world[b] * q + at[b]) * w; n += (world[b] * m) * w;
+            }
+            skin[i] = v; skinN[i] = n.Unit;
+        }
+        // ひじを深く曲げた角を、まわりの点とならして丸める。細くなった分は面の向きへ戻す
+        double g = Clamp(((world[Upper].T * world[Lower]).Log.Length / DEG - 50) / 70);
+        if (g > 0)
+        {
+            for (int it = 0; it < 10; it++)
+            {
+                for (int i = 0; i < near.Length; i++) { var a = new LDV3(); var k = link[i]; for (int j = 0; j < k.Length; j++) a += skin[k[j]]; tmp[i] = k.Length == 0 ? skin[near[i]] : skin[near[i]] + (a * (1.0 / k.Length) - skin[near[i]]) * (nearK[i] * g * .5); }
+                for (int i = 0; i < near.Length; i++) skin[near[i]] = tmp[i];
+            }
+            double fat = .0075 * (lu + ll); for (int i = 0; i < near.Length; i++) skin[near[i]] += skinN[near[i]] * (nearK[i] * g * fat);
+        }
+        PoseSleeve();
+    }
+
+    // 輪の中心を、ひじでなめらかに曲がる線に沿って並べる
+    LDM3 R1, R2; LDV3 lv, dR; double k0; bool longSleeve; double wElbow;
+    void Frame(double x, out LDM3 R, out LDV3 d)
+    {
+        double k = k0 + (1 - k0) * Smooth((x / ln + .05) / .6), g = longSleeve ? Smooth((x - ln + wElbow) / (2 * wElbow)) : 0; R = k < 1 ? LDM3.Exp(lv * k) : R1; if (g > 0) R = R1 * LDM3.Exp(dR * g); d = (d1 + (d2 - d1) * g).Unit;
+    }
+    void PoseSleeve()
+    {
+        int n = src.ringSize, m = src.ringAt.Length; if (n == 0 || m == 0) return;
+        R1 = LDM3.Swing(d1, at[Lower] - at[Upper]); R2 = LDM3.Swing(R1 * d2, at[Hand] - at[Lower]) * R1; lv = R1.Log; dR = (R1.T * R2).Log; wElbow = src.sleeveHalf * 1.7; longSleeve = src.ringAt[lastRing] > ln * 1.2;
+        k0 = Clamp((lv.Length / DEG - 50) / 80) * .8;   // 腕を高く上げた時は、袖の付け根も一緒に回す(裏返らないように)
+        // 長袖: なめらかな線は、ひじの角を近道するので、袖口が手首からずれる。その分を、ひじから先で少しずつ戻す
+        LDV3 off = new LDV3(); double tl = src.ringAt[lastRing];
+        if (longSleeve) { LDV3 e = S; double st = tl / 60; for (int i = 0; i < 60; i++) { double xm = (i + .5) * st; LDM3 q; LDV3 v; Frame(xm, out q, out v); if (xm < ln * .6) q = R1; e += (q * v) * st; } off = at[Lower] + (at[Hand] - at[Lower]).Unit * (tl - ln) - e; }
+        LDV3 c = S; double x = 0; LDM3 R; LDV3 d;
+        for (int q = 0; q < m; q++)
+        {
+            int j = order[q]; double t = src.ringAt[j]; LDV3 o;
+            if (t < 0) { LDM3 r0; LDV3 e0; Frame(0, out r0, out e0); o = S + (r0 * e0) * t; Frame(t, out R, out d); }
+            else { int s = Math.Max(1, (int)((t - x) / 3)); double st = (t - x) / s; for (int i = 0; i < s; i++) { double xm = x + st / 2; Frame(xm, out R, out d); if (xm < ln * .6) R = R1; c += (R * d) * st; x += st; } o = c; Frame(t, out R, out d); }
+            if (longSleeve) o += off * Smooth((t - .55 * ln) / (.75 * (tl - .55 * ln)));
+            if (k0 > 0) { double b = k0 / .8 * (1 - Smooth((t + .22 * ln) / (.34 * ln))); o.z -= 3.2 * src.sleeveHalf * b; o.x -= sg * .8 * src.sleeveHalf * b; }   // 高く上げた腕の付け根は、体の後ろから出す
+            var nx = new LDV3(-d.y, d.x, 0); for (int i = 0; i < n; i++) { int v = j * n + i; cloth[v] = o + R * (nx * src.ring[2 * v] + new LDV3(0, 0, src.ring[2 * v + 1])); }
+            if (j == lastRing) tip = (R * d).Unit;
+        }
+        if (sleeveTri == null) return; for (int i = 0; i < clothN.Length; i++) clothN[i] = new LDV3();
+        for (int i = 0; i < sleeveTri.Length; i += 3) { int a = sleeveTri[i], b = sleeveTri[i + 1], e = sleeveTri[i + 2]; var w = (cloth[e] - cloth[a]).Cross(cloth[b] - cloth[a]); clothN[a] += w; clothN[b] += w; clothN[e] += w; }
+        for (int i = 0; i < clothN.Length; i++) clothN[i] = clothN[i].Unit;
+    }
+    LDV3 tip;
+    /// <summary>袖の先の向き(縁の線を袖口の外まで出すのに使う)。</summary>
+    public LDV3 Tip { get { return tip; } }
+    /// <summary>袖口の点か。</summary>
+    public bool Mouth(int v) { return v / src.ringSize == lastRing; }
+}
+
+/// <summary>関節ごとの目標へ、肩 → ひじ → 手首 → 指の順に少し遅れて、ばねのように追いつく。</summary>
+public sealed class LDArm3DSpring
+{
+    const int N = LDArm3DLimb.Bones, Keep = 16; public const double Dt = 1 / 120.0; readonly LDM3[] now = new LDM3[N]; readonly LDV3[] v = new LDV3[N]; readonly LDM3[][] past = new LDM3[Keep][]; int head; double rest;
+    public LDM3[] Now { get { return now; } }
+    public LDArm3DSpring(LDM3[] start) { for (int i = 0; i < Keep; i++) past[i] = (LDM3[])start.Clone(); Array.Copy(start, now, N); }
+    static void Kind(int b, out double delay, out double w, out double z) { if (b == 0) { delay = 0; w = 9; z = .95; } else if (b == 1) { delay = .035; w = 10; z = .88; } else if (b == 2) { delay = .06; w = 11; z = .82; } else { delay = .07; w = 14; z = .85; } }
+    /// <summary>dt 秒進める。speed: 追いつく速さ(1 が標準)、follow: 先へ行くほど遅れる強さ(1 が標準)。</summary>
+    public void Step(LDM3[] goal, double dt, double speed, double follow)
+    {
+        rest += dt; int guard = 0;
+        while (rest >= Dt && guard++ < 60)
+        {
+            rest -= Dt; head = (head + 1) % Keep; Array.Copy(goal, past[head], N);
+            for (int b = 0; b < N; b++)
+            {
+                double delay, w, z; Kind(b, out delay, out w, out z); w *= speed; int k = Math.Min(Keep - 1, (int)Math.Round(delay * follow / Dt)); var g = (now[b].T * past[(head - k + Keep) % Keep][b]).Log;
+                v[b] += (g * (w * w) - v[b] * (2 * z * w)) * Dt; now[b] = now[b] * LDM3.Exp(v[b] * Dt);
+            }
+        }
+        if (guard >= 60) rest = 0;
+    }
+}

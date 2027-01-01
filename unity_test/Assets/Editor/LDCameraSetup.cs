@@ -30,6 +30,7 @@ public static class LDCameraSetup
         }
         var avatar = Avatar(); if (avatar == null) return;
         if (avatar.GetComponent<LDRigPlayer>() == null && File.Exists(dir + "/Rig/rig.json")) LDRigSetup.AttachFrom(avatar, dir).showButtons = false;   // 動きは、ブラウザの画面から選ぶ
+        if (avatar.GetComponent<LDArm3D>() == null && avatar.GetComponent<LDRigPlayer>() != null) LDArm3DSetup.Attach(avatar, dir);   // Rig/arm3d があれば立体の腕
         if (avatar.GetComponent<LDFaceTurn>() == null && File.Exists(dir + "/Layout/ld_faceturn.json")) LDFaceTurnSetup.Setup();
         var link = Attach(avatar); EditorSceneManager.MarkSceneDirty(avatar.scene); EditorSceneManager.SaveScene(avatar.scene); Selection.activeGameObject = avatar;
         Debug.Log("[LD カメラ] " + copy + " に付けました。再生すると、ブラウザにカメラの画面が開きます。", link);
@@ -52,7 +53,7 @@ public static class LDCameraSetup
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         string name = Path.GetFileName(Path.GetDirectoryName(scene)), root = Path.GetFullPath(Path.Combine(Application.dataPath, "../../LD_Stream")), exe = Path.Combine(Path.Combine(root, name), "LD_" + name + ".exe");
         if (Avatar().GetComponent<LDStream>() == null) { Get<LDStream>(Avatar()); EditorSceneManager.MarkSceneDirty(Avatar().scene); EditorSceneManager.SaveScene(Avatar().scene); }
-        foreach (var s in new[] { "LD/Shadow", "LD/ShadowTurn", "LD/FaceLayer" }) Include(s);
+        foreach (var s in new[] { "LD/Shadow", "LD/ShadowTurn", "LD/FaceLayer", "LD/Arm3D", "LD/Arm3DLine" }) Include(s);
         var mode = PlayerSettings.fullScreenMode; int w = PlayerSettings.defaultScreenWidth, h = PlayerSettings.defaultScreenHeight; bool back = PlayerSettings.runInBackground, size = PlayerSettings.resizableWindow, flip = PlayerSettings.useFlipModelSwapchain; string product = PlayerSettings.productName; bool ok = false;
         try
         {
