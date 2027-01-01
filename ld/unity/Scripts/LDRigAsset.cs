@@ -52,6 +52,14 @@ namespace Openeko
     [Serializable] public class LDRigDataValue { [LDLabel("パラメータ")] public string param = ""; [LDLabel("値")] public float value; }
     [Serializable] public class LDRigDataAnchor { [LDLabel("骨")] public string bone = ""; [LDLabel("絵の中の関節(元絵の画素)")] public Vector2 point; }
 
+    /// <summary>手の絵の指1本(ld/rig/hands.py が書く)。id は 0 親指・1 人差し指・2 中指・3 薬指・4 小指。</summary>
+    [Serializable] public class LDRigDataFinger
+    {
+        [LDLabel("どの指(0 親指〜4 小指)", 0, 4)] public int id;
+        [LDLabel("付け根・関節・先(元絵の画素)")] public Vector2[] points = new Vector2[0];
+        [LDLabel("太さの半分(画素)")] public float radius;
+    }
+
     [Serializable] public class LDRigDataVariant
     {
         [LDLabel("キー(向きや姿勢)")] public string key = "";
@@ -62,6 +70,7 @@ namespace Openeko
         [LDLabel("大きさ(元絵の画素)")] public Vector2 size;
         [LDLabel("左右反転して使う")] public bool flip;
         [LDLabel("関節の位置")] public LDRigDataAnchor[] anchors = new LDRigDataAnchor[0];
+        [LDLabel("指(手の絵だけ)")] public LDRigDataFinger[] fingers = new LDRigDataFinger[0];
         [LDLabel("差し替えの名前")] public string swapName = "";
         [LDLabel("差し替える場面")] public string swapWhen = "";
         [LDLabel("この値を越えたら切り替える")] public bool hasFrom;
@@ -158,6 +167,7 @@ namespace Openeko
             foreach (var k in an) { var p = (List<object>)k.Value; ln.Add(new LDRigDataAnchor { bone = k.Key, point = new Vector2(N(p[0]), N(p[1])) }); }
             v.anchors = ln.ToArray();
             var s = Obj(o, "swap"); v.swapName = Str(s, "name"); v.swapWhen = Str(s, "when"); v.hasFrom = s.ContainsKey("from"); v.from = Num(s, "from"); v.fade = Num(s, "fade");
+            if (o.ContainsKey("fingers")) v.fingers = Map(o, "fingers", q => { var l = List(q, "points"); var p = new Vector2[l.Count / 2]; for (int i = 0; i < p.Length; i++) p[i] = new Vector2(N(l[2 * i]), N(l[2 * i + 1])); return new LDRigDataFinger { id = (int)Num(q, "id"), points = p, radius = Num(q, "radius") }; });
             object f; v.fit = o.TryGetValue("fit", out f) && f is double ? (float)(double)f : -1f;
             var so = Obj(o, "source"); v.source = Str(so, "kind") + (Str(so, "file") == "" ? "" : " " + Str(so, "file")) + (Str(so, "request") == "" ? "" : " " + Str(so, "request"));
             return v;

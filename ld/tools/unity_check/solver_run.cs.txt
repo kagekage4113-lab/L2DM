@@ -76,7 +76,7 @@ class P {
     var pf=JsonUtility.FromJson<LDPoseFile>(File.ReadAllText(poses)); var o=new StreamWriter(dir+"/cs.txt"); var l=new List<LDRigSolverPose>();
     LDRigSolverCore c=null; LDRigSolverGoal g=null; LDPoseBlend b=null; const double DT=1/60.0; int n=0; var sw=new System.Diagnostics.Stopwatch();
     foreach(var line in File.ReadAllLines(dir+"/in.txt")){ var t=line.Split(' ');
-      if(t[0]=="rig"||t[0]=="pose"){ c=Load(dir+"/rig_"+t[1]+".json"); g=new LDRigSolverGoal(); b=new LDPoseBlend(c,g); continue; }
+      if(t[0]=="rig"||t[0]=="pose"){ c=Load(dir+"/rig_"+t[1]+".json"); g=new LDRigSolverGoal(); b=new LDPoseBlend(c,g){ gestures=pf.gestures }; continue; }
       if(t[0]=="play"){ LDPoseData p=null; foreach(var x in pf.poses) if(x.Matches(t[1])) p=x; if(p==null&&t[1]!="-") throw new Exception("姿勢が無い "+t[1]); b.Play(p,t[2]=="1",float.Parse(t[3],ci)); continue; }
       if(t[0]=="step"){ int k=1; Func<double> N=()=>D(t[k++]);
         g.headX=N(); g.headY=N(); g.headPosW=N(); g.headRoll=N(); g.headRollW=N(); g.yaw=N(); g.pitch=N(); g.hipsDx=N(); g.hipsDy=N(); g.hipsW=N(); g.hipsRoll=N(); g.hipsRollW=N(); g.lean=N(); g.leanW=N();

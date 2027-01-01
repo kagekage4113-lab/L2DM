@@ -23,7 +23,7 @@ public class LDRigSolverParams
     public double aimStep = .15, aimTurn = 10;   // 1コマに胴の目標を近づける長さ(胴の長さが 1)と角度(度)
     public double reachPull = .28, reachStart = 1, reachCap = .3, balance = .3;
     public double stiffHips = .15, stiffHipsY = .3, stiffHipsRoll = 1, stiffSpine = .15, stiffNeck = .1, stiffHead = .1, stiffClav = .08;
-    public double armFollow = .06, armSpeed = 600, elbowUp = 110, directFollow = .02, restSnap = .03, armMinScale = .5, elbowExt = 5, handFollow = .08;
+    public double armFollow = .06, armSpeed = 600, elbowUp = 145, directFollow = .02, restSnap = .03, armMinScale = .5, elbowExt = 5, handFollow = .08;
     public double bodyFollow = .12, bodySpeed = 240, hipsSpeed = 4;
     public double legSoft = .05, kneeSide = 0, kneeForward = 1, footTilt = 10, footFollow = .08, footSpeed = 6, legSpeed = 600, kneeExt = 5;
     public double limNeck = 22, headUp = LDRigNeck.HeadUp, neckShare = .5, limSpine = 12, limHipsRoll = 12, limClavUp = 15, limClavDown = 5, limFace = 15;
@@ -34,7 +34,7 @@ public class LDRigSolverParams
 public class LDRigSolverHand
 {
     public int kind; public double x, y; public string anchor = ""; public double along, outward, contact, turn;
-    public double fromX, fromY, blend = 1, upper, flex;
+    public double fromX, fromY, blend = 1, upper, flex; public bool palm;   // palm: 手のひらが見える絵(手首を曲げてよい向きが左右逆になる)
     public bool mix; public double fromU, fromF;   // mix: 角度で動かしていた腕から移る時。手の位置ではなく、角度のままでつなぐ(ひじの曲がる側が急に入れ替わらないように)
 }
 
@@ -156,13 +156,13 @@ public class LDRigSolverArm
     /// <summary>手首の目標ではなく、角度で動かしているか。</summary>
     public bool direct;
     /// <summary>腕の角度を直に決めて1コマ進める。前腕は、体の前へも、外から上へも曲がる。</summary>
-    public void StepAngles(double upper, double flex, double turnGoal, double blend, double fromU, double fromF, double dt)
+    public void StepAngles(double upper, double flex, double turnGoal, double blend, double fromU, double fromF, double dt, bool palm = false)
     {
         const double D = LDRigSolverMath.DEG; direct = true; if (locked) return;
         double u = LDRigSolverMath.Clamp((90 + upper) * D - au0, lo, hi), f = f0w - LDRigSolverMath.Clamp(flex * D, Math.Min(flo, -P.elbowUp * D), fhi);
         double w = LDRigSolverMath.Smooth01(blend), k = LDRigSolverMath.Ease(dt, P.directFollow), lim = P.armSpeed > 0 ? P.armSpeed * D * dt : 1e9;
         if (w < 1) { u = fromU + (u - fromU) * w; f = fromF + (f - fromF) * w; }   // 前の姿勢の角度から移る
-        tu += LDRigSolverMath.Clamp(k * (u - tu), -lim, lim); tf += LDRigSolverMath.Clamp(k * (f - tf), -lim, lim); tk += k * (1 - tk); turn += k * (LDRigSolverMath.Clamp(turnGoal, hlo, hhi) - turn);
+        tu += LDRigSolverMath.Clamp(k * (u - tu), -lim, lim); tf += LDRigSolverMath.Clamp(k * (f - tf), -lim, lim); tk += k * (1 - tk); turn += k * (LDRigSolverMath.Clamp(turnGoal, palm ? -hhi : hlo, palm ? -hlo : hhi) - turn);
     }
 
     public void Step(double tx, double ty, double turnGoal, double dt, double mix = 1, double fromU = 0, double fromF = 0)
@@ -605,7 +605,7 @@ public class LDRigSolverCore
             if (h.blend < 1 && !h.mix) { double t = LDRigSolverMath.Smooth01(h.blend); At(ns, h.fromX, h.fromY, out double fx, out double fy); px = fx + (px - fx) * t; py = fy + (py - fy) * t; }
             ToArm(i, px, py, out tgX[i], out tgY[i]);
         }
-        for (int i = 0; i < 2; i++) if (arms[i] != null) { var h = g.hands[i]; var a = arms[i]; a.bodyGoal = h.kind == 2; if (h.kind == 4) a.StepAngles(h.upper, h.flex, -h.turn * DEG, h.blend, h.fromU, h.fromF, dt); else a.Step(tgX[i], tgY[i], -h.turn * DEG, dt, h.mix && h.blend < 1 ? LDRigSolverMath.Smooth01(h.blend) : 1, h.fromU, h.fromF); }
+        for (int i = 0; i < 2; i++) if (arms[i] != null) { var h = g.hands[i]; var a = arms[i]; a.bodyGoal = h.kind == 2; if (h.kind == 4) a.StepAngles(h.upper, h.flex, -h.turn * DEG, h.blend, h.fromU, h.fromF, dt, h.palm); else a.Step(tgX[i], tgY[i], -h.turn * DEG, dt, h.mix && h.blend < 1 ? LDRigSolverMath.Smooth01(h.blend) : 1, h.fromU, h.fromF); }
         for (int i = 0; i < 2; i++)
         {
             var l = legs[i]; var f = g.feet[i]; if (l == null) continue;

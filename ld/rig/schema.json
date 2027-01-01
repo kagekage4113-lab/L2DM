@@ -41,9 +41,11 @@
      "type": "object", "additionalProperties": false, "required": ["key", "image", "at", "box", "anchors", "source", "fit"],
      "properties": {
       "key": {"type": "string"}, "image": {"type": "string"}, "at": {"type": "object", "additionalProperties": {"type": "number"}}, "box": {"$ref": "#/$defs/box"}, "flip": {"type": "boolean"},
+      "fingers": {"type": "array", "description": "手の絵の指の骨(hands.py が合わせる)。points は付け根から先へ x,y の並び、座標は box と同じ", "items": {"type": "object", "additionalProperties": false, "required": ["id", "points", "radius"], "properties": {"id": {"type": "integer", "minimum": 0, "maximum": 4, "description": "0 親指 〜 4 小指"}, "points": {"type": "array", "minItems": 4, "items": {"type": "number"}}, "radius": {"type": "number"}}}},
+      "handAngle": {"type": "number"}, "handScale": {"type": "number"},
       "anchors": {"$ref": "#/$defs/ranges"}, "fit": {"type": ["number", "null"], "description": "基準の絵との一致率。測っていなければ null"},
       "swap": {"type": "object", "properties": {"name": {"type": "string"}, "when": {"type": "string"}, "from": {"type": "number"}, "fade": {"type": "number"}, "auto": {"type": "boolean", "description": "from を機械が決めた(手で決めたら消す)"}}, "additionalProperties": false},
-      "source": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["build", "unity", "arm_layout", "added"]}, "file": {"type": "string"}, "request": {"type": "string"}, "date": {"type": "string"}}, "additionalProperties": false}}}}}}},
+      "source": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["build", "unity", "arm_layout", "added", "hands"]}, "file": {"type": "string"}, "request": {"type": "string"}, "date": {"type": "string"}}, "additionalProperties": false}}}}}}},
   "missing": {"type": "array", "items": {
    "type": "object", "additionalProperties": false, "required": ["id", "title", "why", "now", "share", "priority", "params"],
    "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "why": {"type": "string"}, "now": {"type": "string"}, "share": {"type": "string"}, "priority": {"enum": ["高", "中", "低"]}, "params": {"type": "array", "items": {"type": "string"}}}}}

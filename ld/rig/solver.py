@@ -68,7 +68,7 @@ DEFAULTS = dict(
     reach_pull=0.28, reach_start=1.0, reach_cap=0.3, balance=0.30,
     stiff_hips=0.15, stiff_hips_y=0.30, stiff_hips_roll=1.00, stiff_spine=0.15, stiff_neck=0.10, stiff_head=0.10, stiff_clav=0.08,
     # 腕(LDArmIK と同じ)
-    arm_follow=0.06, arm_speed=600.0, elbow_up=110.0, direct_follow=.02, rest_snap=0.03, arm_min_scale=0.5, elbow_ext=5.0, hand_follow=0.08,
+    arm_follow=0.06, arm_speed=600.0, elbow_up=145.0, direct_follow=.02, rest_snap=0.03, arm_min_scale=0.5, elbow_ext=5.0, hand_follow=0.08,
     # 胴
     body_follow=0.12, body_speed=240.0, hips_speed=4.0,
     # 脚
@@ -85,12 +85,13 @@ class HandGoal:
     """手の目標。kind: 0=ふだんの姿勢 1=画面の点(x,y) 2=体の場所(anchor の骨に沿って along、自分の側へ outward。骨の長さが 1) 4=腕の角度を直に(upper: 真下から外へ、flex: ひじの曲げ。マイナスで前腕を外から上へ。度)
     contact: 目標に当てる所(0=手首 1=指先)。turn: 手首の返し(度、親指側が正)。
     blend が 1 より小さい間は、from(胸に付いた点)から目標へ移る途中。"""
-    __slots__ = ('kind', 'x', 'y', 'anchor', 'along', 'outward', 'contact', 'turn', 'from_x', 'from_y', 'blend', 'upper', 'flex', 'mix', 'from_u', 'from_f')
+    __slots__ = ('kind', 'x', 'y', 'anchor', 'along', 'outward', 'contact', 'turn', 'from_x', 'from_y', 'blend', 'upper', 'flex', 'mix', 'from_u', 'from_f', 'palm')
 
     def __init__(s, kind=0, x=0.0, y=0.0, anchor='', along=0.0, outward=0.0, contact=0.0, turn=0.0, upper=0.0, flex=0.0):
         s.kind, s.x, s.y, s.anchor, s.along, s.outward, s.contact, s.turn = kind, x, y, anchor, along, outward, contact, turn
         s.from_x = s.from_y = 0.0
         s.blend, s.upper, s.flex = 1.0, upper, flex
+        s.palm = False                                  # 手のひらが見える絵(手首を曲げてよい向きが左右逆になる)
         s.mix, s.from_u, s.from_f = False, 0.0, 0.0      # mix: 角度で動かしていた腕から移る時は、角度のままでつなぐ
 
 
@@ -211,7 +212,7 @@ class Arm:
         """描かれた姿勢の、上腕の向き(真下から外へ、度)と、ひじの曲げ(度)"""
         return s.au0 / DEG - 90, s.f0w / DEG
 
-    def step_angles(s, upper, flex, turn_goal, blend, from_u, from_f, dt):
+    def step_angles(s, upper, flex, turn_goal, blend, from_u, from_f, dt, palm=False):
         """腕の角度を直に決めて1コマ進める。前腕は、体の前へも、外から上へも曲がる"""
         P, s.direct = s.P, True
         if s.lock:
@@ -226,7 +227,7 @@ class Arm:
         s.tu += clamp(k * (u - s.tu), -lim, lim)
         s.tf += clamp(k * (f - s.tf), -lim, lim)
         s.tk += k * (1 - s.tk)
-        s.turn += k * (clamp(turn_goal, s.hlo, s.hhi) - s.turn)
+        s.turn += k * (clamp(turn_goal, -s.hhi if palm else s.hlo, -s.hlo if palm else s.hhi) - s.turn)
 
     def step(s, tx, ty, turn_goal, dt, mix=1.0, from_u=0.0, from_f=0.0):
         P, s.direct = s.P, mix < 1
@@ -766,7 +767,7 @@ class Solver:
                 s.arms[i].body_goal = g.hands[i].kind == 2
                 h = g.hands[i]
                 if h.kind == 4:
-                    s.arms[i].step_angles(h.upper, h.flex, -h.turn * DEG, h.blend, h.from_u, h.from_f, dt)
+                    s.arms[i].step_angles(h.upper, h.flex, -h.turn * DEG, h.blend, h.from_u, h.from_f, dt, h.palm)
                 else:
                     s.arms[i].step(tg[i][0], tg[i][1], -h.turn * DEG, dt, smooth01(h.blend) if h.mix and h.blend < 1 else 1.0, h.from_u, h.from_f)
         for i in range(2):

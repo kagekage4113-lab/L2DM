@@ -368,6 +368,22 @@ def _old_variants(rig):
     return [(q, v) for q in jload(p).get('parts', []) for v in q['variants'] if v['source'].get('kind') == 'added' and os.path.exists(P(rig, v['image']))]
 
 
+HAND = ('fingers', 'handAngle', 'handScale')           # hands.py が合わせた、手の絵の指の骨
+def _old_hands(rig):
+    """前の rig.json から、手の絵の指の骨を取り出す"""
+    p = P(rig, 'rig.json')
+    if not os.path.exists(p): return {}
+    return {(q['id'], v['key']): (v['box'], {k: v[k] for k in HAND if k in v}) for q in jload(p).get('parts', []) for v in q['variants'] if 'fingers' in v or 'handAngle' in v}
+
+
+def _keep_hands(rj, old):
+    """作り直しても、置き場所と大きさが前と同じ手の絵には、指の骨を残す(違えば hands.py fit をもう一度)"""
+    for p in rj['parts']:
+        for v in p['variants']:
+            box, h = old.get((p['id'], v['key']), (None, {}))
+            if box is not None and max(abs(a - b) for a, b in zip(box, v['box'])) < .2: v.update(h)
+
+
 def _merge_added(rj, added):
     ids = {p['id']: p for p in rj['parts']}
     for q, v in added:
@@ -435,7 +451,7 @@ def build(src, out=None, log=print):
     """rig/ を作る。src の種類は中身で見分ける。戻り値: (rig フォルダ, rig.json の中身)"""
     from rig import measure as MM
     src = os.path.abspath(src); rig = P(os.path.abspath(out) if out else src, 'rig'); os.makedirs(P(rig, 'parts'), exist_ok=True)
-    added = _old_variants(rig); info = {}; notes = []; pic = None; name = os.path.basename(src)
+    added = _old_variants(rig); hands = _old_hands(rig); info = {}; notes = []; pic = None; name = os.path.basename(src)
     fixp = P(rig, 'fix.json'); fix = (jload(fixp).get('joints') or {}) if os.path.exists(fixp) else {}
     mver = sha(P(HERE, 'measure.py'))
     layout = parts_dir = None; arm = {}
@@ -502,7 +518,7 @@ def build(src, out=None, log=print):
         p = next(x for x in jload(P(src, 'arm_layout.json'))['parts'] if x['name'] == 'body')
         bn = ['Hips', 'Spine', 'Chest'] + [n for n in limbs_in(png(P(src, 'body.png')), np.array([p['x'], p['y']]), bones) if n.endswith(('Leg', 'Foot'))]
         rj['parts'].insert(0, dict(id='body', bone='Chest', bones=bn, order=100, active=True, method='hinge', variants=[dict(key='front', image=put_image(rig, 'body', 'front', P(src, 'body.png')), at={}, box=[p['x'], p['y'], p['w'], p['h']], anchors=anchors(bn, bones), source=dict(kind='arm_layout', file='body.png'), fit=None)]))
-    _merge_added(rj, added)
+    _keep_hands(rj, hands); _merge_added(rj, added)
     _drop_stale(rig, rj)
     legs = [M['legs'][s] for s in 'LR']; info['legs'] = 'hidden' if any('脚' in l['notes'] for l in legs) else 'seen'; info['leg_top_cut'] = M['leg_info']['crotch'] is None
     apply_limits(rj); rj['missing'] = missing_of(rj, info)
