@@ -36,7 +36,7 @@ namespace Openeko
             [LDLabel("文の中の言葉(空ならいつも)")] public string words = "";
             [LDLabel("表情")] public LDFace.Expression face = LDFace.Expression.Normal;
             [LDLabel("表情の強さ", 0f, 1f)] public float power = 1f;
-            [Tooltip("全身リグのあるキャラだけ。姿勢・ダンス・録画した演技の名前。空なら、姿勢は変えません。")]
+            [Tooltip("姿勢・ダンス(全身リグのあるキャラだけ)、録画した演技、言葉で足した動きの名前。空なら、変えません。")]
             [LDLabel("姿勢の名前(空なら変えない)")] public string pose = "";
             [LDLabel("息と揺れの大きさ(1 でふだん)", 0f, 2f)] public float size = 1f;
             [LDLabel("息と揺れの速さ(1 でふだん)", .3f, 2f)] public float speed = 1f;
@@ -317,7 +317,12 @@ namespace Openeko
             tag = first; return s.Trim();
         }
         bool Known(string name) { foreach (var f in feelings) if (f != null && Has(f.names, name)) return true; return PoseNamed(name); }
-        bool PoseNamed(string name) { return rig != null && rig.poses != null && rig.poses.Find(name) != null || actor != null && actor.Find(name) != null; }
+        bool PoseNamed(string name) { return HasPose(name) || Word(name) != null; }
+        bool HasPose(string name) { return rig != null && rig.poses != null && rig.poses.Find(name) != null || actor != null && actor.Find(name) != null; }
+        // 言葉で足した動き(LDMotions のファイル)。同じ名前の姿勢があれば、姿勢が先
+        LDWordMotion Word(string name) { if (actor == null || !actor.useMotions || HasPose(name)) return null; foreach (var m in actor.Motions) if (m.Matches(name)) return m; return null; }
+        string loopWord = "";      // くり返す動きは、ふだんへ戻る時に止める。1回だけの動きは、終わりまでさせる
+        void PlayWord(LDWordMotion m) { actor.Play(m.name); loopWord = m.loop ? m.name : ""; }
         static readonly char[] Cuts = { '、', ',', '，' };
         static bool Has(string list, string name) { foreach (var s in (list ?? "").Split(Cuts)) if (string.Equals(s.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)) return true; return false; }
         static bool Says(string list, string text) { foreach (var s in list.Split(Cuts)) { var w = s.Trim(); if (w != "" && text.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0) return true; } return false; }
@@ -346,7 +351,7 @@ namespace Openeko
         bool kept, before; LDFace.Expression faceWas; float powerWas; string pickedWas = "", pose = "";
         void Keep()
         {
-            if (kept) return; kept = true; if (face != null) { faceWas = face.expression; powerWas = face.expressionStrength; } pickedWas = actor != null ? actor.ExpressionName : ""; before = rig != null && rig.keepExpression;
+            if (kept) return; kept = true; if (actor != null) actor.ReturnFace(); if (face != null) { faceWas = face.expression; powerWas = face.expressionStrength; } pickedWas = actor != null ? actor.ExpressionName : ""; before = rig != null && rig.keepExpression;
         }
         void Face(LDFace.Expression e, float power)
         {
@@ -357,11 +362,12 @@ namespace Openeko
         string Playing { get { return rig != null && rig.Running && rig.poses != null && rig.poses.Current != null ? rig.poses.Current.name : ""; } }
         void Pose(string name, bool always)
         {
+            var word = Word(name); if (word != null) { if (!always && !Free(name)) { Rested = true; Release(); return; } Release(); used[name] = turn; PlayWord(word); return; }
             if (rig == null || !rig.Running || rig.poses == null) { if (actor != null && actor.Find(name) != null) actor.Play(name); return; }
             string on = Playing; if (on != "" && on != pose) return; if (!always && !Free(name)) { Rested = true; Release(); return; }
             used[name] = turn; bool keep = rig.keepExpression; if (always && row == null) rig.keepExpression = false; rig.SetEmotion(name); rig.keepExpression = keep; pose = Playing;
         }
-        void Release() { if (pose == "") return; if (Playing == pose) { bool keep = rig.keepExpression; rig.keepExpression = true; rig.SetEmotion(""); rig.keepExpression = keep; } pose = ""; }
+        void Release() { if (loopWord != "") { if (actor != null && actor.PlayingMotion == loopWord) actor.StopMotion(); loopWord = ""; } if (pose == "") return; if (Playing == pose) { bool keep = rig.keepExpression; rig.keepExpression = true; rig.SetEmotion(""); rig.keepExpression = keep; } pose = ""; }
 
         // ふだんへ戻す
         void Calm()
@@ -413,6 +419,7 @@ namespace Openeko
             name = (name ?? "").Trim(); if (name == "") return; string k = name.ToLowerInvariant();
             if (motion != null) { if (k == "nod") { motion.Nod(1f, 1); return; } if (k == "nod2" || k == "nodnod") { motion.Nod(1f, 2); return; } if (k == "tilt" || k == "tilt_l") { motion.Tilt(8f); return; } if (k == "tilt_r") { motion.Tilt(-8f); return; } }
             if (k == "shake") { shake = 1f; return; } if (k == "hop" || k == "cheer" && (rig == null || !rig.Running)) { if (lively != null) lively.Hop(2, 1f); return; }
+            var m = Word(name); if (m != null && !m.loop) { PlayWord(m); return; }
             if (PoseNamed(name)) { Keep(); felt = true; quiet = 0f; Pose(name, true); } else Tell("「" + name + "」という身ぶりはありません。");
         }
         void Subtitle(string s)
@@ -423,12 +430,14 @@ namespace Openeko
         }
 
         // ---------------------------------------------------------------- 様子を返す
-        float reportAt;
+        float reportAt, listAt; string motions = "";
         void Report()
         {
             if (server == null || (reportAt -= Time.deltaTime) > 0f) return; reportAt = .05f; var b = new StringBuilder("{\"v\":1,\"state\":\"").Append(now != null ? "speaking" : thinking ? "thinking" : "idle").Append("\",\"waiting\":").Append(Waiting).Append(",\"emotion\":\"").Append(Safe(Mood)).Append("\",\"pose\":\"").Append(Safe(Playing)).Append("\",\"message\":\"").Append(Safe(Message)).Append("\",\"emotions\":[");
             int n = 0; if (feelings != null) foreach (var f in feelings) if (f != null && string.IsNullOrEmpty((f.words ?? "").Trim())) b.Append(n++ > 0 ? "," : "").Append('"').Append(Safe((f.names ?? "").Split(Cuts)[0].Trim())).Append('"');
-            b.Append("],\"poses\":["); n = 0; if (rig != null && rig.Running && rig.poses != null && rig.poses.poses != null) foreach (var p in rig.poses.poses) if (p != null) b.Append(n++ > 0 ? "," : "").Append('"').Append(Safe(p.name)).Append('"'); shown = b.Append("]}").ToString();
+            b.Append("],\"poses\":["); n = 0; if (rig != null && rig.Running && rig.poses != null && rig.poses.poses != null) foreach (var p in rig.poses.poses) if (p != null) b.Append(n++ > 0 ? "," : "").Append('"').Append(Safe(p.name)).Append('"'); 
+            if (Time.time >= listAt) { listAt = Time.time + 5f; var q = new StringBuilder(); if (actor != null && actor.useMotions) foreach (var m in actor.Motions) q.Append(q.Length > 0 ? "," : "").Append('"').Append(Safe(m.name)).Append('"'); motions = q.ToString(); }
+            shown = b.Append("],\"motions\":[").Append(motions).Append("]}").ToString();
         }
         static string N(float x) { return x.ToString("0.###", CultureInfo.InvariantCulture); }
         static string Safe(string s) { var b = new StringBuilder(); foreach (char c in s ?? "") if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < ' ') b.Append("\\u").Append(((int)c).ToString("x4")); else b.Append(c); return b.ToString(); }

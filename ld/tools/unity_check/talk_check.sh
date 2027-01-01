@@ -7,7 +7,7 @@
 #   5) メニュー(LD > 23)の部品の組み立て
 #   6) 本物の通信で、Python の見本と ld_talk.js。ほかのサイト・ほかのパソコンは断る
 #   使い方: sh talk_check.sh [<作業フォルダ>]    キャラを選ぶ: SCENES="名前 ..."
-HERE=$(cd "$(dirname "$0")" && pwd); R="$HERE/../../.."; S="$R/ld/unity/Scripts"; A="$R/unity_test/Assets"; W=${1:-$(mktemp -d)}; mkdir -p "$W"; export LANG=C.UTF-8; N="-nowarn:0169,0649,0414,0219,0109,0108,0660,0661,0067,1717"; bad=0
+HERE=$(cd "$(dirname "$0")" && pwd); R="$HERE/../../.."; S="$R/ld/unity/Scripts"; A="$R/unity_test/Assets"; W=${1:-$(mktemp -d)}; mkdir -p "$W"; export LANG=C.UTF-8; N="-nowarn:0169,0649,0414,0219,0109,0108,0660,0661,0067,1717"; bad=0; export LD_ASSETS="$A/StreamingAssets"
 SCENES=${SCENES-OpenekoFull Openeko Youmu04 Reimu Meiling Mokou Alice Sakuya Marisa Sanae Reisen}
 echo "== 1) 組み立て(仮の Unity の型)"
 python3 "$HERE/camera_prep.py" "$HERE/rig_player_unity.cs.txt" "$W/u.cs" || exit 1; cp "$HERE/camera_unity.cs.txt" "$W/more.cs"; cp "$HERE/talk_run.cs.txt" "$W/talk.cs"

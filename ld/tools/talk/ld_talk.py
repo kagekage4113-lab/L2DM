@@ -56,7 +56,7 @@ class LDTalk:
         return self.send("gaze", gaze=where, seconds=seconds)
 
     def gesture(self, name):
-        """nod・nod2・tilt・hop、または姿勢の名前(「手を振る」など。名前は state()["poses"])"""
+        """nod・nod2・tilt・hop、または姿勢・動きの名前(「手を振る」「くしゃみ」など。名前は state() の "poses" と "motions")"""
         return self.send("gesture", gesture=name)
 
     def stop(self):
