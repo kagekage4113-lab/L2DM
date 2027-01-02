@@ -64,6 +64,8 @@ public sealed class LDArm3D : MonoBehaviour
     [LDLabel("肩の布が形を守る強さ", 0f, 1f)] public float yokeStiff = 1f;
     [Tooltip("腕を上げた時に、胸の横から上腕までの、わきの線をなめらかに張る強さ。0 で、わきの下に角(くびれ)が残ります。")]
     [LDLabel("腕を上げた時の、わきの張り", 0f, 1.5f)] public float web = 1f;
+    [Tooltip("腕を横や上へ上げた時に、肩から上腕の上側までを丸くふくらませる強さ。0 で、肩の角のすぐ外がくぼみます。")]
+    [LDLabel("腕を上げた時の、肩のふくらみ", 0f, 1.5f)] public float deltoid = 1f;
 
     [Header("指の関節(ゴム手袋に見えないように)")]
     [Tooltip("指が曲がる所の長さ。指の太さが1。小さいほど関節でかくっと折れ、大きいほど管のようにしなります。0 で元の網目のまま(線も付きません)。")]
@@ -299,7 +301,7 @@ public sealed class LDArm3D : MonoBehaviour
         for (int i = 0; i < 2; i++)
         {
             var s = sides[i]; if (s.ik == null || s.node == null) { on = false; failed = true; return; }
-            Clavicle(s); Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.yokeStiff = yokeStiff; s.limb.web = web; s.limb.eye = perspective <= 0f ? 1e9 : file.distance / perspective; s.limb.eyeX = file.center[0]; s.limb.eyeY = file.center[1]; s.limb.lineInset = 2 + lineWidth * 1.5; s.limb.Pose(s.spring.Now); HandArt(s, dt); Draw(s); Spots(s); DrawCrease(s); DrawSeam(s); if (s.artOn > 0f) DrawHand(s); Orders(s); Hide(s); if (looks) Look(s);
+            Clavicle(s); Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.yokeStiff = yokeStiff; s.limb.web = web; s.limb.deltoid = deltoid; s.limb.eye = perspective <= 0f ? 1e9 : file.distance / perspective; s.limb.eyeX = file.center[0]; s.limb.eyeY = file.center[1]; s.limb.lineInset = 2 + lineWidth * 1.5; s.limb.Pose(s.spring.Now); HandArt(s, dt); Draw(s); Spots(s); DrawCrease(s); DrawSeam(s); if (s.artOn > 0f) DrawHand(s); Orders(s); Hide(s); if (looks) Look(s);
         }
         if (player != null) Flank();
     }
