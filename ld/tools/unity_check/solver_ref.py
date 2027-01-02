@@ -169,7 +169,7 @@ class Rules:
     def __init__(s):
         s.over = s.jump = s.slip = s.slide = 0.0
         s.n = 0
-        s.slips, s.up = [], set()
+        s.slips, s.up, s.palm = [], set(), set()
 
     def look(s, v, g, before):
         s.n += 1
@@ -186,7 +186,14 @@ class Rules:
                     s.up.add(i)
                 elif fl >= min(a.flo, a.f0w):
                     s.up.discard(i)
-                e = max(e, a.lo - a.tu, a.tu - a.hi, (min(a.flo, a.f0w, -a.P['elbow_up'] * D) if i in s.up else min(a.flo, a.f0w)) - fl, fl - a.fhi, a.hlo - a.turn, a.turn - a.hhi)
+                lo, hi = a.hlo, a.hhi
+                if g.hands[i].kind == 4 and g.hands[i].palm:       # 手のひらが見える絵では、手首を曲げてよい向きが左右逆になる。手の甲の絵に戻る途中もそのまま数える
+                    s.palm.add(i)
+                elif lo <= a.turn <= hi:
+                    s.palm.discard(i)
+                if i in s.palm:
+                    lo, hi = min(lo, -hi), max(hi, -lo)
+                e = max(e, a.lo - a.tu, a.tu - a.hi, (min(a.flo, a.f0w, -a.P['elbow_up'] * D) if i in s.up else min(a.flo, a.f0w)) - fl, fl - a.fhi, lo - a.turn, a.turn - hi)
                 s.jump = max(s.jump, abs(a.tu - before[1][i][0]) / D / DT / v.P['arm_speed'], abs(a.tf - before[1][i][1]) / D / DT / v.P['arm_speed'])
             if l:
                 fl = l.f0 - l.rk
@@ -218,14 +225,14 @@ def _walk(job):
             ans.append(answer(s))
     else:                                       # 途中で別の姿勢へ・左右の入れ替え・ふだんへ戻す
         ps, g = Q.load(POSES), V.Goal()
-        pl = Q.Player(s, g)
+        pl = Q.Player(s, g, Q.load_gestures(POSES))
         lines.append('pose %d' % i)
         for _ in range(12):
             p = R.choice(ps + [None])
             mi, sec = R.random() < .4, R.choice([None, .2])
             pl.play(p, mi, sec)
             lines.append('play %s %d %s' % (p['name'] if p else '-', mi, -1 if sec is None else sec))
-            for _ in range(R.choice([10, 40, 300]) if p and p.get('beats') else R.choice([10, 40])):   # くり返す動きは1回り(4秒)より長くも見る
+            for _ in range(R.choice([10, 40, 300]) if p and (p.get('beats') or p.get('gesture')) else R.choice([10, 40])):   # くり返す動きは1回り(4秒)より長くも見る
                 b = rule.keep(s)
                 pl.update(DT)
                 s.step(g, DT)

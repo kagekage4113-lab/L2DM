@@ -41,6 +41,8 @@ public class LDPoseData
     [LDLabel("名前")] public string name = "";
     [Tooltip("別の呼び名。感情の名前(joy など)やジェスチャーの名前(think など)を入れると、それで呼べます。")]
     [LDLabel("別の呼び名")] public string[] keys = new string[0];
+    [Tooltip("LDFace の表情の名前(Smile・Joy など)。全身リグの「感情ごとの表情」にこの姿勢の名前がある時は、そちらを使います。")]
+    [LDLabel("表情")] public string face = "";
     [LDLabel("移るのにかける時間(秒)", 0f, 3f)] public float blend = .45f;
     [Tooltip("この秒数たったらふだんの姿勢へ戻る。0 で次に呼ばれるまでそのまま。")]
     [LDLabel("続ける時間(秒)", 0f, 20f)] public float hold;
@@ -61,6 +63,13 @@ public class LDPoseData
     [LDLabel("考えている目(斜め上を見る)")] public bool avert;
     [Tooltip("この姿勢の間に、下まぶたのふちにたまる涙の量です。厚さや速さは LDReact で変えられます。")]
     [LDLabel("涙のたまり方(0 でたまらない・1 でいっぱい)", 0f, 1f)] public float tears;
+
+    [Header("身ぶり(腕・手の形・指・頭・体・目を、1つの時計で一緒に動かす)")]
+    [Tooltip("poses.json の gestures の名前(wave・point・peace など)。入れると、上の手の目標と頭・体の値は使いません。「続ける時間」が 0 なら、身ぶりが終わった後も表情は残り、腕はふだんの形へ戻ります(待つ所のある身ぶりは、次に呼ばれるまで待ちます)。")]
+    [LDLabel("身ぶりの名前")] public string gesture = "";
+    [Tooltip("オン: 右手(骨の名前が Right の側)でします。")]
+    [LDLabel("右手でする")] public bool gestureRight = true;
+    [LDLabel("身ぶりの速さ(1 が標準)", .3f, 2f)] public float gestureSpeed = 1f;
 
     [Header("くり返す動き(ダンスなど。拍が空なら、止まった姿勢)")]
     [Tooltip("1拍ごとの体の形。拍の頭でその形を通るように、止まらない1本のなめらかな線でつなぎ、最後の拍の次は最初の拍へ戻ります(足だけは、拍ごとに置いて止めます)。入れると、上の頭・背骨・腰・手の値は使いません。")]
@@ -93,6 +102,7 @@ public class LDPoseFile
 {
     public int schema = 1;
     public LDPoseData[] poses = new LDPoseData[0];
+    public LDGesture[] gestures = new LDGesture[0];
 }
 
 /// <summary>姿勢から姿勢へ、なめらかに移す。goal の中身を書き換える(計算だけ。Unity の部品は LDPosePlayer)。</summary>
@@ -102,6 +112,17 @@ public class LDPoseBlend
     const int N = 9;   // 頭の傾き・顔の左右・上下・背骨・腰の横・腰の下・腰の傾き・左足の横・右足の横
     double[] a = new double[N], b = new double[N], v = new double[N];
     double beat; bool mir; readonly double[] lift = new double[2];
+    /// <summary>身ぶりの一覧(poses.json の gestures)。姿勢の gesture の名前で使う。</summary>
+    public LDGesture[] gestures = new LDGesture[0];
+    LDGestureRun act; int actSide;
+    /// <summary>今の身ぶり(していなければ null)と、する側の腕(0 左・1 右。骨の名前)。</summary>
+    public LDGestureRun Act { get { return act; } }
+    readonly bool[] raised = new bool[2];
+    /// <summary>ダンスなどで、前腕を上げているか(手のひらを見せる手の絵にする)。side: 0 左・1 右。</summary>
+    public bool Raised(int side) { return Going && raised[side]; }
+    public int ActSide { get { return actSide; } }
+    /// <summary>体を小さく弾ませる時の、浮く・沈む量(胴の長さが1)。</summary>
+    const double LiftSize = .11;
     double wa, wb, t = 1, dur, hold; readonly double[] ca = new double[2], ta = new double[2];
     readonly LDRigSolverHand[] h = { new LDRigSolverHand(), new LDRigSolverHand() };
     public LDPoseData Current { get; private set; }
@@ -121,11 +142,11 @@ public class LDPoseBlend
             double d = b[7 + i] - a[7 + i], o = b[8 - i] - a[8 - i], q = t; bool first = i == 0 ? d > 0 : d < 0;
             if (t < 1 && Math.Abs(d) > 1e-6 && Math.Abs(o) > 1e-6) q = LDRigSolverMath.Clamp(first ? 2 * t : 2 * t - 1, 0, 1);
             v[7 + i] = a[7 + i] + d * LDRigSolverMath.Smooth01(q);
-            if (t < 1 && !Going) lift[i] = up * Math.Sin(Math.PI * q) * Math.Min(1, Math.Abs(d) / .1);
+            if (t < 1 && !Going && act == null) lift[i] = up * Math.Sin(Math.PI * q) * Math.Min(1, Math.Abs(d) / .1);
         }
         return wa + (wb - wa) * k;
     }
-    bool Going { get { return Current != null && Current.Moves; } }
+    bool Going { get { return act == null && Current != null && Current.Moves; } }
 
     // 足: 拍の 8 割で次の所に着いて、残りは置いておく
     static double Between(double p, double q, double f) { return p + (q - p) * LDRigSolverMath.Smooth01(f * 1.25); }
@@ -173,13 +194,32 @@ public class LDPoseBlend
             o.upper = m.RestUpper + (At(Arm + q, beat) - m.RestUpper) * size; o.flex = m.RestFlex + (At(Elbow + q, beat - p.elbowLag) - m.RestFlex) * size;
             // 手先は、前腕の画面での向きを少し遅れて追う
             double drag = (At(Arm + q, beat - p.wristLag) - At(Elbow + q, beat - p.wristLag - p.elbowLag)) - (At(Arm + q, beat) - At(Elbow + q, beat - p.elbowLag));
+            // 前腕が上を向いている間は、手のひらを見せる手にする(手の甲の絵のまま逆さにしない)。境目で行ったり来たりしないように、上げる時と下ろす時で角度を変える
+            double way = o.upper - o.flex; raised[i] = way > (raised[i] ? 85 : 110); o.palm = raised[i];
             o.turn = At(Wrist + q, beat - p.wristLag) * size - 18 * Math.Tanh(p.wristDrag * size * drag / 18);
         }
     }
 
+    /// <summary>身ぶりの、今の時刻の形を b と手の目標に書く。</summary>
+    void Gesture()
+    {
+        var q = act.v; double s = actSide == 0 ? 1 : -1;   // 割り付けは左手(画面の右)で書いてある
+        b[0] = s * q[LDGestureRun.Roll]; b[1] = s * q[LDGestureRun.Yaw]; b[2] = q[LDGestureRun.Pitch]; b[3] = s * q[LDGestureRun.Lean]; b[4] = s * q[LDGestureRun.HipsX];
+        b[5] = Math.Max(0, -q[LDGestureRun.Lift]) * LiftSize; b[6] = b[7] = b[8] = 0;
+        if (act.HasArms) for (int i = 0; i < 2; i++)
+        {
+            var m = core.arms[i]; var o = h[i]; o.kind = 0; if (m == null) continue; bool own = i == actSide;
+            o.kind = 4; o.anchor = ""; o.along = o.outward = o.contact = 0;
+            o.upper = m.RestUpper + q[own ? LDGestureRun.Arm : LDGestureRun.Arm2]; o.flex = m.RestFlex + q[own ? LDGestureRun.Elbow : LDGestureRun.Elbow2]; o.turn = q[own ? LDGestureRun.Wrist : LDGestureRun.Wrist2]; o.palm = own && LDGestureRun.Palm(act.Hand);
+        }
+    }
+    void EndGesture() { bool left = act.leaving; act = null; Play(hold > 0 || left ? null : Rest(Current), false, .25f); }
+    // 身ぶりが終わった後の、表情だけが残る形(腕も体もふだんのまま)
+    static LDPoseData Rest(LDPoseData p) { return p == null ? null : new LDPoseData { name = p.name, keys = p.keys, blend = .25f, avert = p.avert }; }
+
     static void Fill(LDPoseHand s, LDRigSolverHand o)
     {
-        o.kind = 0; o.anchor = ""; o.along = o.outward = o.contact = o.turn = o.upper = o.flex = 0;
+        o.kind = 0; o.anchor = ""; o.along = o.outward = o.contact = o.turn = o.upper = o.flex = 0; o.palm = false;
         if (s == null || string.IsNullOrEmpty(s.anchor)) return;
         o.kind = 2; o.anchor = s.anchor; o.along = s.along; o.outward = s.outward; o.contact = s.contact; o.turn = s.turn;
     }
@@ -187,26 +227,35 @@ public class LDPoseBlend
     /// <summary>姿勢へ移り始める。p が null ならふだんの姿勢へ戻す。mirror で左右を入れ替える。seconds が 0 以上なら、かける時間を決め直す。</summary>
     public void Play(LDPoseData p, bool mirror = false, float seconds = -1f)
     {
+        if (p == null && act != null && act.HasArms && act.G.Stays && !act.leaving) { act.Leave(); return; }   // 待っている身ぶりをやめる時は、割り付けの残りで腕を下ろす
         wa = Now(); Array.Copy(v, a, N); double k = LDRigSolverMath.Smooth01(t);
         for (int i = 0; i < 2; i++)
         {
             ca[i] += (h[i].contact - ca[i]) * k; ta[i] += (h[i].turn - ta[i]) * k;
             if (core.arms[i] != null) { var m = core.arms[i]; goal.hands[i].mix = m.direct; goal.hands[i].fromU = m.tu; goal.hands[i].fromF = m.tf; core.ContactPoint(i, out double px, out double py); core.ChestLocal(px, py, out goal.hands[i].fromX, out goal.hands[i].fromY); }
         }
-        Current = p; beat = 0; mir = mirror; if (Going) Lay(p); for (int i = 0; i < N; i++) b[i] = 0; Fill(null, h[0]); Fill(null, h[1]);
+        Current = p; beat = 0; mir = mirror; act = null; raised[0] = raised[1] = false; if (p != null && !string.IsNullOrEmpty(p.gesture) && gestures != null) foreach (var g in gestures) if (g != null && g.name == p.gesture && g.seconds > 0f) { Begin(g, p.gestureRight != mirror ? 1 : 0); break; }
+        if (Going) Lay(p); for (int i = 0; i < N; i++) b[i] = 0; Fill(null, h[0]); Fill(null, h[1]);
         if (p != null)
         {
             double s = mirror ? -1 : 1;
             b[0] = s * p.headRoll; b[1] = s * p.yaw; b[2] = p.pitch; b[3] = s * p.lean; b[4] = s * p.hipsX; b[5] = p.hipsY; b[6] = s * p.hipsRoll;
-            Fill(p.left, h[mirror ? 1 : 0]); Fill(p.right, h[mirror ? 0 : 1]);
+            Fill(p.left, h[mirror ? 1 : 0]); Fill(p.right, h[mirror ? 0 : 1]); if (act != null) Gesture();
         }
         wb = p != null ? 1 : 0; dur = seconds >= 0 ? seconds : (p != null ? p.blend : .45f); t = dur > 0 ? 0 : 1; hold = p != null ? p.hold : 0;
     }
 
+    void Begin(LDGesture g, int side)
+    {
+        actSide = side; var m = core.arms[side]; var o = core.arms[1 - side];
+        act = new LDGestureRun(g, m != null ? m.RestUpper : 0, m != null ? m.RestFlex : 0, o != null ? o.RestUpper : 0, o != null ? o.RestFlex : 0);
+    }
+
     public void Update(double dt)
     {
+        if (act != null) { if (act.Step(dt * Current.gestureSpeed, hold <= 0)) Gesture(); else EndGesture(); }
         if (t < 1) t = Math.Min(1, t + dt / dur);
-        else if (hold > 0 && Current != null) { hold -= dt; if (hold <= 0) Play(null); }
+        else if (act == null && hold > 0 && Current != null) { hold -= dt; if (hold <= 0) Play(null); }
         lift[0] = lift[1] = 0;
         if (Going)
         {
@@ -221,7 +270,7 @@ public class LDPoseBlend
             var o = goal.hands[i]; var s = h[i];
             o.kind = s.kind; o.x = s.x; o.y = s.y; o.anchor = s.anchor; o.along = s.along; o.outward = s.outward;
             var q = goal.feet[i]; q.dx = v[7 + i] * U; q.dy = -lift[i] * U; q.tilt = 0; q.planted = 1 - (lift[i] > 0 ? Math.Min(1, lift[i] / .05) : 0);
-            o.upper = s.upper; o.flex = s.flex;
+            o.upper = s.upper; o.flex = s.flex; o.palm = s.palm;
             o.contact = ca[i] + (s.contact - ca[i]) * k; o.turn = ta[i] + (s.turn - ta[i]) * k; o.blend = t;
         }
     }

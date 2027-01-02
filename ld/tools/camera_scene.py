@@ -5,6 +5,7 @@
   - 全身リグ(chars/<キャラ>/rig/rig.json がある時)と、分けた脚の絵
   - 顔の向き(Layout/ld_faceturn.json がある時。python -m rig.onepic で、絵1枚から作れる)
   - LDCameraLink・LDActor・LDFaceDrive・LDLively(生きて見える動き)・LDEyes(目の動き)・LDReact(光と気持ちの目の反応)・LDMouth(口の形)・LDStream(配信用の背景)・LDIdle(ふだんのしぐさ)・LDSpeak(喋る時の口と頭)
+  - 立体の腕(Rig/arm3d/arm3d.json がある時。python ld/rig/arm3d.py build で作る)
   - 口の差分(LDFace の「口の差分」が空の時)
 どのキャラも同じ決まり。無い物は付けないで、できる所だけにする。"""
 import hashlib, json, os, re, shutil, sys
@@ -61,6 +62,11 @@ def build(c):
         if os.path.exists(r + '/legs/legs.json') and os.path.exists(r + '/legs/Parts/body_rest.png'):
             f = f'  useLegArt: 1\n  legsJson: {T(r + "/legs/legs.json")}\n' + ''.join(f'  {k}: {T(f"{r}/legs/Parts/{p}.png", 2800000) if os.path.exists(f"{r}/legs/Parts/{p}.png") else "{fileID: 0}"}\n' for k, p in (('legL', 'leg_L'), ('legR', 'leg_R'), ('bodyRest', 'body_rest')))
         add('LDRigPlayer', f'  useRig: 1\n  rig: {{fileID: 0}}\n  rigJson: {T(r + "/rig.json")}\n  solver: {{fileID: {s}}}\n  poses: {{fileID: {q}}}\n{f}  showButtons: 0\n'); say.append('全身リグ')
+    a3 = d + '/Rig/arm3d'
+    if os.path.exists(a3 + '/arm3d.json.meta') and find(S + 'LDArm3D.cs') is None:
+        P = lambda k, f, t: f'  {k}: {T(f, t)}\n' if os.path.exists(f + '.meta') else ''; L = A + '/OpenekoLD/'
+        add('LDArm3D', '  use3D: 1\n' + P('armJson', a3 + '/arm3d.json', 4900000) + P('meshJson', L + 'Arm3D/ld_arm3d.json', 4900000) + P('posesJson', L + 'Arm3D/ld_arm3d_poses.json', 4900000) + P('rigJson', a3 + '/rig.json', 4900000) + P('shader', L + 'Shaders/LDArm3D.shader', 4800000) + P('lineShader', L + 'Shaders/LDArm3DLine.shader', 4800000) + P('shoulderShader', L + 'Shaders/LDArm3DShoulder.shader', 4800000) + P('handShader', L + 'Shaders/LDArm3DHand.shader', 4800000) + P('creaseShader', L + 'Shaders/LDArm3DCrease.shader', 4800000) + P('handsArt', L + 'Arm3D/ld_arm3d_hands.png', 2800000) + P('handsJson', L + 'Arm3D/ld_arm3d_hands.json', 4900000)
+            + ''.join(P(k, f'{a3}/{f}.png', 2800000) for k, f in (('sleeveL', 'arm_L'), ('sleeveR', 'arm_R'), ('shoulderL', 'shoulder_L'), ('shoulderR', 'shoulder_R'), ('depth', 'depth'), ('body', 'body_rest'), ('bodyLegs', 'body_rest_legs')))); say.append('立体の腕')
     ft = d + '/Layout/ld_faceturn.json'
     if os.path.exists(ft) and find(S + 'LDFaceTurn.cs') is None:
         meta(ft, TEXT)

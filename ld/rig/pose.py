@@ -3,6 +3,7 @@
 import json
 import math
 from solver import DEG, HandGoal, smooth01
+import gesture as G
 
 NUM = ('headRoll', 'yaw', 'pitch', 'lean', 'hipsX', 'hipsY', 'hipsRoll')
 N = 9                                   # 上の7つと、左足の横・右足の横
@@ -15,6 +16,10 @@ def load(path):
     if d.get('schema') != 1:
         raise ValueError('poses.json: 知らない形です')
     return d['poses']
+
+
+def load_gestures(path):
+    return json.load(open(path, encoding='utf-8')).get('gestures', [])
 
 
 def find(poses, name):
@@ -32,11 +37,14 @@ def hand_goal(h):
     return HandGoal(2, 0, 0, h['anchor'], h.get('along', 0.0), h.get('outward', 0.0), h.get('contact', 0.0), h.get('turn', 0.0))
 
 
+LIFT = .11                              # 身ぶりで体を小さく弾ませる時の、沈む量(胴の長さが1)
+
+
 class Player:
     """姿勢から姿勢へ、なめらかに移す。goal(solver.Goal)の中身を書き換える"""
 
-    def __init__(s, solver, goal):
-        s.v, s.g = solver, goal
+    def __init__(s, solver, goal, gestures=()):
+        s.v, s.g, s.gestures, s.act, s.act_side = solver, goal, gestures, None, 0
         s.a = [0.0] * N
         s.b = [0.0] * N
         s.beat, s.mir, s.lift = 0.0, False, [0.0, 0.0]
@@ -44,6 +52,7 @@ class Player:
         s.wa = s.wb = 0.0               # 姿勢を指定している強さ(ふだんは 0)
         s.t, s.dur = 1.0, 0.0
         s.ca, s.ta = [0.0, 0.0], [0.0, 0.0]
+        s.raised = [False, False]
         s.h = [HandGoal(), HandGoal()]
         s.pose, s.hold = None, 0.0
 
@@ -56,12 +65,12 @@ class Player:
             if s.t < 1 and abs(d) > 1e-6 and abs(o) > 1e-6:
                 q = min(1.0, max(0.0, 2 * s.t if (d > 0 if i == 0 else d < 0) else 2 * s.t - 1))
             v[7 + i] = s.a[7 + i] + d * smooth01(q)
-            if s.t < 1 and not s.going():
+            if s.t < 1 and not s.going() and s.act is None:
                 s.lift[i] = up * math.sin(math.pi * q) * min(1.0, abs(d) / .1)
         return v, s.wa + (s.wb - s.wa) * k
 
     def going(s):
-        return bool(s.pose and s.pose.get('beats'))
+        return bool(s.act is None and s.pose and s.pose.get('beats'))
 
     def lay(s, p):
         """足以外: 拍ごとの値を全部通る、速さも速さの変わり方も切れない1本の線(くり返しの3次スプライン)"""
@@ -110,10 +119,37 @@ class Player:
             A, E, W = side + 'Arm', side + 'Elbow', side + 'Wrist'
             e, w_ = p['elbowLag'], p['wristLag']
             drag = (at(A, t - w_) - at(E, t - w_ - e)) - (at(A, t) - at(E, t - e))      # 手先は、前腕の画面での向きを少し遅れて追う
-            s.h[i] = HandGoal(4, upper=ru + (at(A, t) - ru) * s.size, flex=rf + (at(E, t - e) - rf) * s.size, turn=at(W, t - w_) * s.size - 18 * math.tanh(p['wristDrag'] * s.size * drag / 18))
+            up, fl = ru + (at(A, t) - ru) * s.size, rf + (at(E, t - e) - rf) * s.size
+            s.raised[i] = up - fl > (85 if s.raised[i] else 110)      # 前腕が上を向いている間は、手のひらを見せる手にする
+            s.h[i] = HandGoal(4, upper=up, flex=fl, turn=at(W, t - w_) * s.size - 18 * math.tanh(p['wristDrag'] * s.size * drag / 18))
+            s.h[i].palm = s.raised[i]
+
+    def gesture(s):
+        """身ぶりの、今の時刻の形を b と手の目標に書く"""
+        q, m = s.act.v, 1 if s.act_side == 0 else -1
+        s.b = [m * q['headRoll'], m * q['yaw'], q['pitch'], m * q['lean'], m * q['hipsX'], max(0.0, -q['lift']) * LIFT, 0.0, 0.0, 0.0]
+        if not s.act.has_arms:
+            return
+        for i in range(2):
+            a, own = s.v.arms[i], i == s.act_side
+            s.h[i] = HandGoal()
+            if a is None:
+                continue
+            k = '' if own else '2'
+            ru, rf = a.rest_angles()
+            s.h[i] = HandGoal(4, upper=ru + q['arm' + k], flex=rf + q['elbow' + k], turn=q['wrist' + k])
+            s.h[i].palm = own and G.palm(s.act.hand)
+
+    def begin(s, g, side):
+        a, b = s.v.arms[side], s.v.arms[1 - side]
+        s.act_side = side
+        s.act = G.Run(g, *(a.rest_angles() if a else (0.0, 0.0)), *(b.rest_angles() if b else (0.0, 0.0)))
 
     def play(s, pose, mirror=False, seconds=None):
         """pose=None でふだんの姿勢へ戻す"""
+        if pose is None and s.act is not None and s.act.has_arms and s.act.stays and not s.act.leaving:
+            s.act.leaving = True                         # 待っている身ぶりをやめる時は、割り付けの残りで腕を下ろす
+            return
         s.a, s.wa = s.now()
         k = smooth01(s.t)
         for i in range(2):
@@ -124,13 +160,19 @@ class Player:
                 f = s.v.chest_local(s.v.contact_point(i))
                 s.g.hands[i].from_x, s.g.hands[i].from_y = f
         p = pose or {}
-        s.pose, s.beat, s.mir = pose, 0.0, bool(mirror)
+        s.pose, s.beat, s.mir, s.act, s.raised = pose, 0.0, bool(mirror), None, [False, False]
+        for g in s.gestures if p.get('gesture') else ():
+            if g['name'] == p['gesture'] and g['seconds'] > 0:
+                s.begin(g, 1 if p.get('gestureRight', True) != bool(mirror) else 0)
+                break
         s.b = [float(p.get(n, 0.0)) for n in NUM] + [0.0, 0.0]
         hs = [hand_goal(p.get('left')), hand_goal(p.get('right'))]
         if mirror:
             hs.reverse()
             s.b = [-v if n in ('headRoll', 'yaw', 'lean', 'hipsX', 'hipsRoll') else v for n, v in zip(NUM, s.b)] + [0.0, 0.0]
         s.h = hs
+        if s.act is not None:
+            s.gesture()
         if s.going():
             s.lay(pose)
         s.wb = 1.0 if pose else 0.0
@@ -139,9 +181,15 @@ class Player:
         s.hold = float(p.get('hold', 0.0))
 
     def update(s, dt):
+        if s.act is not None:
+            if s.act.step(dt * s.pose.get('gestureSpeed', 1.0), s.hold <= 0):
+                s.gesture()
+            else:
+                left, s.act, p = s.act.leaving, None, s.pose
+                s.play(None if s.hold > 0 or left or p is None else dict(name=p['name'], keys=p.get('keys', []), blend=.25), False, .25)
         if s.t < 1:
             s.t = min(1.0, s.t + dt / s.dur)
-        elif s.hold > 0 and s.pose is not None:
+        elif s.act is None and s.hold > 0 and s.pose is not None:
             s.hold -= dt
             if s.hold <= 0:
                 s.play(None)
@@ -166,7 +214,7 @@ class Player:
             q = g.feet[i]
             q.dx, q.dy, q.tilt = v[7 + i] * U, -s.lift[i] * U, 0.0
             q.planted = 1 - (min(1.0, s.lift[i] / .05) if s.lift[i] > 0 else 0.0)
-            o.upper, o.flex = h.upper, h.flex
+            o.upper, o.flex, o.palm = h.upper, h.flex, h.palm
             o.contact = s.ca[i] + (h.contact - s.ca[i]) * k
             o.turn = s.ta[i] + (h.turn - s.ta[i]) * k
             o.blend = s.t

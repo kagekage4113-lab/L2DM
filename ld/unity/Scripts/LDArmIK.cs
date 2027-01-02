@@ -319,6 +319,9 @@ public sealed class LDArmIK : MonoBehaviour
         inFront = false;
     }
 
+    /// <summary>顔の前に出した腕と手が、この描く順より手前に来るようにする(頭に付いた髪飾り・帽子の描く順。全身リグが渡す)。</summary>
+    public void FrontOver(int order) { if (hairTop < order) { bool was = inFront; SetFront(false); hairTop = order; SetFront(was); } }
+
     void SetFront(bool on)
     {
         if (on == inFront || frontRenderers == null) return;

@@ -3,6 +3,7 @@
 #   使い方: sh ld/tools/review/review.sh <出力フォルダ> [キャラ ...]     名前を書かなければ、カメラで動かす場面があるキャラ全部
 #   出る物: <出力>/<キャラ>.jpg(絵の一覧)・<キャラ>.json(全部の数字)・まとめ.md(気になる所の多い順)
 #   要る物: mono(mcs)、python3(numpy・Pillow)
+#   立体の腕(LDArm3D)は切って見る。腕と手は ld/tools/unity_check/arm3d_check.sh で確かめる
 #   数字は「見る所」を教えるだけで、絵の良し悪しは決めない。最後は絵の一覧を目で見る。
 HERE=$(cd "$(dirname "$0")" && pwd); R=$(cd "$HERE/../../.." && pwd); A="$R/unity_test/Assets"; S="$R/ld/unity/Scripts"; O="$A/Openeko/Scripts"; K="$R/ld/tools/unity_check"; export LANG=C.UTF-8
 [ -n "$1" ] || { sed -n '2,7p' "$0"; exit 2; }; OUT=$1; shift; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d); trap 'rm -r "$W"' EXIT

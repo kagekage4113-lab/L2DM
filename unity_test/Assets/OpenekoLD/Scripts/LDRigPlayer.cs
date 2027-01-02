@@ -129,15 +129,19 @@ public sealed class LDRigPlayer : MonoBehaviour
         if (on && poses != null) { if (p != null) poses.Play(emotion); else poses.Release(); }
         EmotionFace f = null;
         if (emotions != null) foreach (var e in emotions) if (e != null && !string.IsNullOrEmpty(e.emotion) && (Same(e.emotion, emotion) || (p != null && p.Matches(e.emotion)))) { f = e; break; }
+        if (f == null && p != null && Enum.TryParse(p.face, true, out LDFace.Expression x)) f = new EmotionFace(emotion, x);
         Face(f, p); return p != null;
     }
     static bool Same(string a, string b) { return string.Equals((a ?? "").Trim(), (b ?? "").Trim(), StringComparison.OrdinalIgnoreCase); }
 
+    /// <summary>一度外して元の並びへ戻し、次のフレームで入り直す。部品の並びや絵を替える部品(LDArm3D)が、替える前に呼ぶ。</summary>
+    public void Restart() { if (on) Exit(); failed = false; }
+
     // ---------------------------------------------------------------- 中身
     sealed class Wrap { public Transform node, parent; public int bone, parentBone; public bool waist; public LDRigPlane T, inv; }   // waist: 腰に巻いた服(スカート)。背骨の曲がりにも少し付いて傾く
     sealed class Moved { public Transform t, parent; public int index; }
-    sealed class Layer { public LDRigBodyShape shape; public SpriteRenderer src; public GameObject go; public Mesh mesh; public Material mat; public Texture2D tex; public Vector3[] rest, verts; public float[] x, y, ox, oy, u, v; public float lxx, lxy, lyx, lyy; public float[][] shoulderW; public int when; public Renderer mr; }   // when: 0 = いつも、1 = 脚が止まっている時だけ、2 = 脚が動いている時だけ
-    sealed class Arm { public LDArmIK ik; public LDHandSwitch hand; public LDArmMesh mesh; public int side; public double ox, oy, xx, xy, yx, yy; public bool mouse; public float flex, ext, abd, add; public string fixedHand; public float lastTurn; }
+    sealed class Layer { public LDRigBodyShape shape; public SpriteRenderer src; public GameObject go; public Mesh mesh; public Material mat; public Texture2D tex; public Vector3[] rest, verts; public float[] x, y, ox, oy, u, v; public float lxx, lxy, lyx, lyy; public float[][] shoulderW; public int when; public Renderer mr; public int[][] near; public Vector3[] show; public bool hadPull; }   // when: 0 = いつも、1 = 脚が止まっている時だけ、2 = 脚が動いている時だけ
+    sealed class Arm { public LDArmIK ik; public LDHandSwitch hand; public LDArmMesh mesh; public int side; public double ox, oy, xx, xy, yx, yy; public bool mouse; public float flex, ext, abd, add; public string fixedHand, faceHand; public float lastTurn; public LDFingers fingers; }
     struct Shown { public Renderer r; public bool on; }
 
     bool on, captured, failed, fresh; int builtKey;
@@ -195,7 +199,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         if (!on) return;
         if (fresh) { fresh = false; if (!string.IsNullOrEmpty(startEmotion)) SetEmotion(startEmotion); return; }   // 解きは次のフレームから動く
         if (core != solver.Core) { if (solver.Core == null) return; core = solver.Core; HeadPoint(); lastNeck = null; Limits(); }
-        ReadPose(); MoveBones(); AimFore(Time.deltaTime);
+        ReadPose(); MoveBones(); AimFore(Time.deltaTime); Hands(); Eyes();
         for (int i = 0; i < 2; i++) if (arms[i] != null) Drive(arms[i], Time.deltaTime);
         if (face != null) face.SetFaceAngle(FaceAngle(true), FaceAngle(false));
         if (faceSet && poses != null) { if (poses.Current != null) poseWasOn = true; else if (poseWasOn) Face(null, null); }   // 姿勢が自分で終わったら、表情も戻す
@@ -263,7 +267,8 @@ public sealed class LDRigPlayer : MonoBehaviour
         boneOf.Clear(); for (int i = 0; i < n; i++) boneOf[sk.bones[i].name] = i;
 
         // ---- 腕の入れ物の座標(動かす前に測る)→ 体と首の網目 → 骨の入れ物をはさむ
-        for (int s = 0; s < 2; s++) if (arms[s] != null) Hold(arms[s]);
+        headTop = int.MinValue; foreach (var q in r.parts) if (q.bone == "Head") { var hs = FindSprite(q.id); if (hs != null) headTop = Math.Max(headTop, hs.sortingOrder); }
+        for (int s = 0; s < 2; s++) if (arms[s] != null) { Hold(arms[s]); Fingers(arms[s], r); }
         Limits(); builtKey = BuildKey; on = true; fresh = true;
         if (bendBody) BuildBody(r, body, bodySr);
         BuildNeck(r);
@@ -370,11 +375,12 @@ public sealed class LDRigPlayer : MonoBehaviour
         }
     }
 
+    int headTop = int.MinValue;   // 頭に付いた絵(髪飾り・帽子も)の、いちばん手前の描く順
     // 腕の IK の設定を預かり、元絵の画素 → そろえた座標(LDArmIK の計算の座標)の変換を測る
     void Hold(Arm a)
     {
         var ik = a.ik; a.mouse = ik.mouse; a.flex = ik.flexMaxDegrees; a.ext = ik.extensionMaxDegrees; a.abd = ik.abductionMaxDegrees; a.add = ik.adductionMaxDegrees; a.fixedHand = a.hand != null ? a.hand.fixedHand : ""; a.lastTurn = 0f;
-        ik.ResetPose(); ik.mouse = false;
+        ik.ResetPose(); ik.mouse = false; if (ik.frontOfHair && headTop != int.MinValue) ik.FrontOver(headTop);
         var root = ik.shoulder.parent; var inv = PxOf(root).Inverse; float sd = ik.side == 0f ? 1f : ik.side;
         inv.Map(0, 0, out double x0, out double y0); a.ox = sd * x0; a.oy = -y0; a.xx = sd * inv.a; a.xy = -inv.c; a.yx = sd * inv.b; a.yy = -inv.d;
     }
@@ -789,8 +795,15 @@ public sealed class LDRigPlayer : MonoBehaviour
     void ReadPose()
     {
         foreach (var p in solver.Pose()) if (boneOf.TryGetValue(p.name, out int i)) { rot[i] = (float)(p.turn * LDRigSolverMath.DEG); scale[i] = (float)p.scale; }
+        for (int i = 0; i < 2; i++) { int b = B(Side(i) + "Shoulder", -1), u = B(Side(i) + "UpperArm", -1); if (b < 0 || u < 0 || ArmLift[i] <= 0f) continue; float w = sk.bones[b].headX - sk.bones[u].headX > 0f ? 1f : -1f; rot[b] = w * Mathf.Max(w * rot[b], ArmLift[i] * Mathf.Deg2Rad); }
         core.HipsOffset(out hipX, out hipY);
     }
+    /// <summary>腕を上げた分だけ肩も上げる角度(度。0 = Left、1 = Right)。立体の腕(LDArm3D)が入れる。</summary>
+    [NonSerialized] public readonly float[] ArmLift = new float[2];
+    /// <summary>鎖骨の今の回転(度、画面の時計回りが正)と、鎖骨の付け根(元絵の画素)。骨が無ければ false。</summary>
+    public bool Clavicle(bool left, out float turn, out Vector2 root) { int b = on ? B((left ? "Left" : "Right") + "Shoulder", -1) : -1; turn = b < 0 ? 0f : rot[b] * Mathf.Rad2Deg; root = b < 0 ? Vector2.zero : new Vector2(sk.bones[b].headX, sk.bones[b].headY); return b >= 0; }
+    /// <summary>頭に付いた点(元絵の画素)が、今、胸から見てどこにあるか(元絵の画素)。</summary>
+    public Vector2 HeadPointFromChest(float x, float y) { int h = on ? B("Head", -1) : -1, c = B("UpperChest", B("Chest", -1)); if (h < 0 || c < 0) return new Vector2(x, y); LDRigPlane q = D[c].Inverse * D[h]; q.Map(x, y, out double a, out double b); return new Vector2((float)a, (float)b); }
 
     // 解きの答え → 骨ごとの動き(元絵の画素の平面)→ 骨の入れ物
     void MoveBones()
@@ -844,6 +857,25 @@ public sealed class LDRigPlayer : MonoBehaviour
         foreach (var l in layers) if (l.when != 0) l.mr.enabled = (l.when == 2) == legsOn;
     }
 
+    // ---------------------------------------------------------------- わきの張り(立体の腕 LDArm3D が、毎フレーム DrawBody の後に入れる)
+    readonly Func<float, float, Vector2>[] pull = new Func<float, float, Vector2>[2]; readonly Vector2[] pullAt = new Vector2[2]; readonly float[] pullR = new float[2]; bool pulled;
+    /// <summary>体の絵の点を、さらにずらす式(元絵の画素 → ずらす量。null で無し)。side: 0 = Left、1 = Right。at・r: 効く所の中心と半径。入れたら PutPull を呼ぶ。</summary>
+    public void Pull(int side, Func<float, float, Vector2> f, Vector2 at, float r) { pull[side] = f; if (f == null || pullAt[side].x == at.x && pullAt[side].y == at.y && pullR[side] == r) return; pullAt[side] = at; pullR[side] = r; foreach (var l in layers) if (l.near != null) l.near[side] = null; }
+    public void PutPull()
+    {
+        bool any = on && (pull[0] != null || pull[1] != null); if (!any && !pulled) return; pulled = any; int u = B("UpperChest", B("Chest", -1)); float a = u < 0 || !any ? 0f : world[u], c = Mathf.Cos(a), q = Mathf.Sin(a);
+        foreach (var l in layers)
+        {
+            if (!any) { l.mesh.vertices = l.verts; continue; } if (l.near == null) { l.near = new int[2][]; l.show = new Vector3[l.verts.Length]; } Array.Copy(l.verts, l.show, l.verts.Length); bool hit = false;
+            for (int s = 0; s < 2; s++)
+            {
+                if (pull[s] == null) continue; var n = l.near[s]; if (n == null) { var t = new List<int>(); for (int i = 0; i < l.x.Length; i++) if ((l.x[i] - pullAt[s].x) * (l.x[i] - pullAt[s].x) + (l.y[i] - pullAt[s].y) * (l.y[i] - pullAt[s].y) < pullR[s] * pullR[s]) t.Add(i); n = l.near[s] = t.ToArray(); }
+                foreach (int i in n) { var v = pull[s](l.x[i], l.y[i]); if (v.x == 0f && v.y == 0f) continue; hit = true; float dx = c * v.x - q * v.y, dy = q * v.x + c * v.y; l.show[i].x += l.lxx * dx + l.lyx * dy; l.show[i].y += l.lxy * dx + l.lyy * dy; }
+            }
+            if (hit || l.hadPull) l.mesh.vertices = l.show; l.hadPull = hit;
+        }
+    }
+
     void AddSoft(Layer l)
     {
         int g = softN - 1;
@@ -894,7 +926,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         for (int s = 0; s < 2; s++)
         {
             var a = arms[s]; if (a == null || a.ik == null) { arms[s] = null; continue; }
-            a.ik.ResetPose(); a.ik.mouse = a.mouse; a.ik.flexMaxDegrees = a.flex; a.ik.extensionMaxDegrees = a.ext; a.ik.abductionMaxDegrees = a.abd; a.ik.adductionMaxDegrees = a.add; if (a.hand != null) a.hand.fixedHand = a.fixedHand; arms[s] = null;
+            a.ik.ResetPose(); a.ik.mouse = a.mouse; a.ik.flexMaxDegrees = a.flex; a.ik.extensionMaxDegrees = a.ext; a.ik.abductionMaxDegrees = a.abd; a.ik.adductionMaxDegrees = a.add; if (a.hand != null) a.hand.fixedHand = a.fixedHand; if (a.fingers != null) { if (a.fingers.auto) { fingerSet[s] = a.fingers.Settings; DestroyImmediate(a.fingers); } else a.fingers.enabled = false; } arms[s] = null;
         }
         if (poke != null && pokeHeld) { poke.on = pokeOn; pokeHeld = false; }
         for (int i = 0; i < 6; i++) if (handles[i] != null) { handles[i].SetParent(null, false); Destroy(handles[i].gameObject); handles[i] = null; }
@@ -902,6 +934,62 @@ public sealed class LDRigPlayer : MonoBehaviour
     }
 
     // ---------------------------------------------------------------- 表情と手の形
+    // 身ぶりの間は、する側の手の形を身ぶりの割り付けで替える。その形の絵が無い手は、いちばん近い形の絵で代わりにする
+    static readonly string[] Instead = { "peace", "open", "good", "fist", "heart", "point", "ok", "open", "side", "open", "present", "open" };
+    void Hands()
+    {
+        var act = poses != null && poses.enabled ? poses.Act : null;
+        for (int s = 0; s < 2; s++)
+        {
+            var a = arms[s]; if (a == null || a.hand == null) continue; string w = a.faceHand ?? a.fixedHand;
+            if (act != null)
+            {
+                string h = s == poses.ActSide ? act.Hand : ""; w = a.fixedHand;
+                if (h != "") { if (!Knows(a.hand, h)) for (int i = 0; i < Instead.Length; i += 2) if (Instead[i] == h) { h = Instead[i + 1]; break; } if (Knows(a.hand, h)) w = h; }
+            }
+            else if (w == a.fixedHand && poses != null && poses.enabled && poses.Raised(s) && Knows(a.hand, "open")) w = "open";
+            a.hand.fixedHand = w;
+            if (a.fingers == null) continue; bool me = act != null && s == poses.ActSide; var v = me ? act.v : null;
+            // 握る途中の形は、ふだんの手だけに使う(握りこぶしなどの絵に替わった後は、その絵のまま開く)
+            a.fingers.Set(v, LDGestureRun.Curl, LDGestureRun.Fan, me ? v[LDGestureRun.Grip] : 0, me ? v[LDGestureRun.Side] : 0);
+        }
+    }
+    // 手の絵に指の骨がある時は、指を曲げる網目(LDFingers)を付ける
+    readonly float[][] fingerSet = new float[2][];   // 切って入れ直しても、再生中に変えた数字を残す
+    void Fingers(Arm a, LDRigAsset r)
+    {
+        if (a.hand == null || a.hand.hands == null) return; string bone = Side(a.side) + "Hand"; LDRigDataPart part = null; foreach (var q in r.parts) if (q.bone == bone && q.method == "swap") part = q; if (part == null) return;
+        var src = new List<SpriteRenderer>(); var P = new List<Vector2[][]>(); var I = new List<int[]>(); var R = new List<float[]>(); int bones = 0;
+        foreach (var h in a.hand.hands)
+        {
+            if (h == null || h.renderer == null || h.renderer.sprite == null) continue; LDRigDataVariant v = null; foreach (var q in part.variants) if (q.swapName == h.name) v = q; if (v == null) continue;
+            int n = v.fingers != null ? v.fingers.Length : 0; bones += n; var p = new Vector2[n][]; var id = new int[n]; var rr = new float[n]; var sp = h.renderer.sprite; float ppu = sp.pixelsPerUnit;
+            for (int i = 0; i < n; i++)
+            {
+                var f = v.fingers[i]; id[i] = f.id; rr[i] = f.radius / ppu; p[i] = new Vector2[f.points.Length];
+                for (int j = 0; j < p[i].Length; j++) { float x = f.points[j].x - v.position.x, y = f.points[j].y - v.position.y; if (v.flip) x = v.size.x - x; p[i][j] = new Vector2((x - sp.pivot.x) / ppu, (sp.rect.height - y - sp.pivot.y) / ppu); }
+            }
+            src.Add(h.renderer); P.Add(p); I.Add(id); R.Add(rr);
+        }
+        if (bones == 0) return; a.fingers = a.hand.GetComponent<LDFingers>(); if (a.fingers == null) { a.fingers = a.hand.gameObject.AddComponent<LDFingers>(); a.fingers.auto = true; if (fingerSet[a.side] != null) a.fingers.Settings = fingerSet[a.side]; }
+        a.fingers.enabled = true; a.fingers.Build(a.ik.wrist, src.ToArray(), P.ToArray(), I.ToArray(), R.ToArray());
+    }
+    // 身ぶりの間の、目・眉の動き。Inspector の値は触らず、自分が足した分だけを入れ替える
+    readonly float[] eyeAdd = new float[7];
+    void Eyes()
+    {
+        if (ldFace == null) return; var act = poses != null && poses.enabled ? poses.Act : null; float gx = 0, gy = 0, l = 0, r = 0, b = 0, bi = 0, sm = 0;
+        if (act != null)
+        {
+            bool right = poses.ActSide == 1; var v = act.v; float lim = ldFace.gazeLimit;   // 割り付けは左手(画面の右)で書いてあるので、右手の時は左右を入れ替える
+            gx = (right ? -1f : 1f) * lim * (float)v[LDGestureRun.GazeX]; gy = lim * (float)v[LDGestureRun.GazeY]; b = 3f * (float)v[LDGestureRun.Brow]; bi = 3f * (float)v[LDGestureRun.BrowIn];
+            l = 1f - (float)v[right ? LDGestureRun.LidL : LDGestureRun.LidR]; r = 1f - (float)v[right ? LDGestureRun.LidR : LDGestureRun.LidL]; sm = Mathf.Clamp01(Mathf.Max(l, r));   // 閉じる時は、笑った目の形で
+        }
+        ldFace.gaze += new Vector2(gx - eyeAdd[0], gy - eyeAdd[1]); ldFace.lidAddL += l - eyeAdd[2]; ldFace.lidAddR += r - eyeAdd[3]; ldFace.browHeightAdd += b - eyeAdd[4]; ldFace.browInnerAdd += bi - eyeAdd[5]; ldFace.smileAdd += sm - eyeAdd[6];
+        eyeAdd[0] = gx; eyeAdd[1] = gy; eyeAdd[2] = l; eyeAdd[3] = r; eyeAdd[4] = b; eyeAdd[5] = bi; eyeAdd[6] = sm;
+    }
+    static bool Knows(LDHandSwitch s, string n) { foreach (var q in s.hands) if (q != null && q.name == n) return true; return false; }
+
     void Face(EmotionFace f, LDPoseData p)
     {
         if (ldFace != null && !keepExpression && (f != null || faceSet)) ldFace.expression = f != null ? f.expression : LDFace.Expression.Normal;
@@ -909,7 +997,7 @@ public sealed class LDRigPlayer : MonoBehaviour
         {
             var a = arms[s]; if (a == null || a.hand == null) continue;
             string h = f == null || p == null ? "" : s == 0 ? f.leftHand : f.rightHand; bool known = false; if (!string.IsNullOrEmpty(h)) foreach (var q in a.hand.hands) if (q != null && q.name == h) known = true;
-            a.hand.fixedHand = known ? h : a.fixedHand;
+            a.hand.fixedHand = a.faceHand = known ? h : a.fixedHand;
         }
         faceSet = f != null; poseWasOn = false;
     }

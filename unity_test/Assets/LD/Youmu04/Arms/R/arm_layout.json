@@ -96,6 +96,51 @@
       "w": 97,
       "h": 155,
       "order": 0
+    },
+    {
+      "name": "peace",
+      "file": "peace.png",
+      "x": 458.54,
+      "y": 1144.56,
+      "w": 134,
+      "h": 180,
+      "order": 0
+    },
+    {
+      "name": "good",
+      "file": "good.png",
+      "x": 461.54,
+      "y": 1146.56,
+      "w": 129,
+      "h": 167,
+      "order": 0
+    },
+    {
+      "name": "heart",
+      "file": "heart.png",
+      "x": 449.54,
+      "y": 1146.56,
+      "w": 149,
+      "h": 185,
+      "order": 0
+    },
+    {
+      "name": "ok",
+      "file": "ok.png",
+      "x": 441.54,
+      "y": 1143.56,
+      "w": 152,
+      "h": 226,
+      "order": 0
+    },
+    {
+      "name": "side",
+      "file": "side.png",
+      "x": 471.54,
+      "y": 1145.56,
+      "w": 122,
+      "h": 189,
+      "order": 0
     }
   ],
   "handNormal": "original",

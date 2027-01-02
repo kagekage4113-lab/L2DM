@@ -14,6 +14,7 @@ public sealed class LDPosePlayer : MonoBehaviour
     [Tooltip("オン: 始まる時に poses.json を読み、下の一覧を置き換えます。Inspector で直した値を使う時はオフにします。")]
     [LDLabel("始まる時に JSON を読む")] public bool loadOnStart = true;
     [LDLabel("姿勢")] public LDPoseData[] poses = new LDPoseData[0];
+    [LDLabel("身ぶり")] public LDGesture[] gestures = new LDGesture[0];
 
     [Header("感情とのつなぎ")]
     [Tooltip("オン: 感情が変わったら、同じ名前の姿勢へ移ります。その名前の姿勢が無い感情では、ふだんの姿勢へ戻します。")]
@@ -30,6 +31,10 @@ public sealed class LDPosePlayer : MonoBehaviour
 
     /// <summary>姿勢を始めた・やめた回数(同じ姿勢をもう一度呼んだ時も増える)。</summary>
     public int Started { get; private set; }
+    /// <summary>今の身ぶり(していなければ null)と、する側の腕(0 左・1 右。骨の名前)。</summary>
+    public LDGestureRun Act { get { return blend != null ? blend.Act : null; } }
+    public bool Raised(int side) { return blend != null && blend.Raised(side); }
+    public int ActSide { get { return blend != null ? blend.ActSide : 0; } }
     public LDPoseData Current { get { return blend != null ? blend.Current : null; } }
 
     void OnEnable()
@@ -47,15 +52,15 @@ public sealed class LDPosePlayer : MonoBehaviour
     {
         var f = posesJson != null ? JsonUtility.FromJson<LDPoseFile>(posesJson.text) : null;
         if (f == null || f.schema != 1 || f.poses == null) { Debug.LogWarning("LD 姿勢: poses.json の形が違います。", this); return; }
-        poses = f.poses;
+        poses = f.poses; gestures = f.gestures ?? new LDGesture[0];
     }
     [ContextMenu("姿勢を JSON にして Console に出す")]
-    void Dump() { Debug.Log(JsonUtility.ToJson(new LDPoseFile { poses = poses }, true), this); }
+    void Dump() { Debug.Log(JsonUtility.ToJson(new LDPoseFile { poses = poses, gestures = gestures }, true), this); }
 
     public LDPoseData Find(string key) { if (poses != null) foreach (var p in poses) if (p != null && p.Matches(key)) return p; return null; }
 
     /// <summary>名前・別名で姿勢へ移る。見つからなければ何もせず false。</summary>
-    public bool Play(string key) { var p = Find(key); if (p == null || !Ready()) return false; blend.Play(p, mirror); Started++; return true; }
+    public bool Play(string key) { var p = Find(key); if (p == null || !Ready()) return false; blend.gestures = gestures; blend.Play(p, mirror); Started++; return true; }
     /// <summary>ふだんの姿勢へ戻す。</summary>
     public void Release() { if (Ready() && blend.Current != null) { blend.Play(null); Started++; } }
 
@@ -74,6 +79,6 @@ public sealed class LDPosePlayer : MonoBehaviour
             lastEmotion = emotion.current;
             if (!Play(lastEmotion)) Release();
         }
-        blend.tempo = danceTempo; blend.size = danceSize; blend.Update(Mathf.Min(Time.deltaTime, .1f));
+        blend.gestures = gestures; blend.tempo = danceTempo; blend.size = danceSize; blend.Update(Mathf.Min(Time.deltaTime, .1f));
     }
 }
