@@ -1,6 +1,6 @@
 #!/bin/sh
 # 立体の手を、お手本の手の絵に合わせる。どのキャラにも同じ値を使う(結果は ld/rig/arm3d/ld_arm3d_hands.json の shape・palmShape・palmAt・seam・spots)。
-#   sh ld/rig/arm3d_match/run.sh <作業フォルダ> <お手本の絵のフォルダ>     はじめから合わせ直す(4コアで10分ほど)
+#   sh ld/rig/arm3d_match/run.sh <作業フォルダ> <お手本の絵のフォルダ>     はじめから合わせ直す(4コアで5分ほど)
 #   sh ld/rig/arm3d_match/run.sh <作業フォルダ>                          今の形の一致率を測るだけ
 # 要る物: python3(numpy・scipy・opencv-python・pillow・pyyaml)、mono。お手本の絵の決まりは ld/rig/arm3d_hands.py の説明。
 set -e; H=$(cd "$(dirname "$0")" && pwd); R="$H/../../.."; export LD_MATCH=$(mkdir -p "$1" && cd "$1" && pwd) OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
