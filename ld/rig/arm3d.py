@@ -7,7 +7,7 @@
 絵から自動で測る物: 肩・ひじ・手首の場所、袖の輪郭(袖は絵を貼った筒にする)、袖の終わり、肌の色と影の色、体の丸み(腕が体の前か後ろかを画素ごとに決める)。
 腕と手の形は、どのキャラも ld/rig/arm3d/ld_arm3d.json(MakeHuman の CC0 の体から取り出した物)を、そのキャラの腕の長さに合わせて使う。
 
-出力 <Rig>/arm3d/: arm3d.json、arm_L.png・arm_R.png、depth.png。1枚のキャラは body_rest.png と rig.json も。
+出力 <Rig>/arm3d/: arm3d.json、arm_L.png・arm_R.png、shoulder_L.png・shoulder_R.png(肩の布の絵)、depth.png。1枚のキャラは body_rest.png と rig.json も。
 座標は「元絵の画素 × scale」、x は右、y は上(元絵の y の符号を逆にした物)、z は手前。L/R は画面の左右、right/left はキャラ本人の左右。"""
 import hashlib
 import json
@@ -135,6 +135,53 @@ def armhole(rest, arm, a, half, out):
             x = float(np.median(e)) - out * .15 * half; c = np.nonzero(R[:, int(x)])[0]; c = c[c > sy - 3 * half]; T = np.array([x, -float(c.min()) if len(c) else -ty]); B = np.array([bx - out * .1 * half, -by])
     return T, B, same, z
 
+YOKE = (18, 12)      # 肩の布の網目: 胸から腕へ・上のふちから下のふちへ
+
+
+def yoke(full, rest, arm, a, T, B, same, g, out, cut):
+    """肩の布: 胸(違う布の服では袖ぐり)から上腕までを、元の絵のまま1枚の網目にする。腕を動かすと、胸の側は体に、腕の側は袖の輪に留めたまま、間が引っぱられて曲がる(LDArm3DYoke)。
+    full・rest・arm: 絵の全体の大きさの RGBA(0〜1、scale 倍した後)。full は腕を切り離す前の絵。戻り値: 網目の点(y 上向き)、腕の側の2行が付く輪の番号、絵"""
+    NS, NA = YOKE; H, W = full.shape[:2]; h = g['half']; S, E = a['S'] * [1, -1], a['E'] * [1, -1]; T, B = T * [1, -1], B * [1, -1]; lu = np.linalg.norm(E - S); d = (E - S) / lu; n = np.array([-d[1], d[0]]); n = n if n[0] * out > 0 else -n      # 下向きの座標。n: 腕の外側
+    q = np.array(g['q']); near = int(np.nonzero(q <= min(.5 * lu, .72 * q[-1]))[0][-1]); far = min(len(q) - 2, int(np.searchsorted(q, q[near] + .2 * h))); t1, t2 = q[near], q[far]
+    aa = arm[..., 3] > .5; seen = aa & ~(cut & (rest[..., 3] > .5))      # seen: 元の絵で見えている腕
+    at = lambda m, p: m[np.clip(p[..., 1].round().astype(int), 0, H - 1), np.clip(p[..., 0].round().astype(int), 0, W - 1)]
+    # 上のふち: 絵の輪郭を、首の側の肩の線から、腕の外側のふちまでたどる。えり・飾りの段差の手前から始める
+    wide = (full if same else arm)[..., 3] > .15; x0 = S[0] - out * .95 * h if same else T[0] - out * .55 * h; start = None; last = None
+    for x in np.arange(S[0], x0, -out * 2.):
+        c = np.nonzero(wide[:, int(np.clip(x, 0, W - 1))])[0]; c = c[c > S[1] - 3 * h]
+        if not len(c) or (same and last is not None and abs(c.min() - last) > 5): break
+        last = float(c.min()); start = np.array([x, last])
+    if start is None: start = T.copy()
+    w = np.arange(-.3 * h, 2.4 * h, 1.); p = S + d * t2 + n * w[:, None]; end = p[np.nonzero(at(wide, p))[0].max()]
+    cs = [c[:, 0, :].astype(float) for c in cv2.findContours(wide.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]]; c = min(cs, key=lambda c: np.linalg.norm(c - start, axis=1).min() + np.linalg.norm(c - end, axis=1).min())
+    i, j = (int(np.argmin(np.linalg.norm(c - v, axis=1))) for v in (start, end)); ways = [np.roll(c, -i, 0)[:(j - i) % len(c) + 1], np.roll(c[::-1], -(len(c) - 1 - i), 0)[:(i - j) % len(c) + 1]]; up = min(ways, key=len)
+    # 下のふち: 同じ布なら、元の絵で腕と胴が重なる線。違う布なら、服の下に隠れた袖のふちまで
+    lo = [B] if same else []; w = np.arange(-2.4 * h, .6 * h, 1.)
+    for t in np.arange(max(0, (B - S) @ d) + 6, t2 + 1, 4):
+        p = S + d * t + n * w[:, None]; k = np.nonzero(at(seen if same else aa, p))[0]
+        if len(k): lo.append(p[k.min()])
+    lo = np.array(lo)
+    lo[1 if same else 0:] += n * (2 if same else 6)      # 胴の色や、袖の絵のふちの線を拾わないよう、少し腕の側へ
+
+    def ease(p, r):      # ふちのぎざぎざをならす(両端はそのまま)
+        m = len(p); return np.array([p[max(0, j - min(r, j, m - 1 - j)):j + min(r, j, m - 1 - j) + 1].mean(0) for j in range(m)])
+
+    def spread(p, cnt):      # 腕の側の2行(輪に留める行)は、輪の場所ちょうどに置く
+        t = (p - S) @ d; j = int(np.argmin(abs(t - t1) + 1e3 * (np.arange(len(p)) < 2))); m = p[:j + 1]; L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(m, axis=0), axis=1))]; u = np.linspace(0, L[-1], cnt - 1)
+        o = np.stack([np.interp(u, L, m[:, 0]), np.interp(u, L, m[:, 1])], -1); o[-1] += d * (t1 - (o[-1] - S) @ d); e = o[-1] + d * (t2 - t1) + n * ((p[-1] - o[-1]) @ n); return np.vstack([o, e])
+    up = spread(ease(up, 5), NS); lo = spread(ease(lo, 6), NS); z = np.linspace(0, 1, NA)[:, None]
+    out_ = np.r_[np.zeros((1, 2)), np.diff(up, axis=0)]; out_[0] = out_[1]; nn = np.stack([out_[:, 1], -out_[:, 0]], -1) * (-out); nn /= np.linalg.norm(nn, axis=1)[:, None] + 1e-9; up = up + nn * 2      # ふちの線が入るだけ外へ
+    N, C = up[0], np.array([up[0][0] + out * .25 * h, .6 * up[0][1] + .4 * lo[0][1]]) if same else (up[0] + lo[0]) / 2; inner = N * (1 - z) ** 2 + 2 * z * (1 - z) * C + lo[0] * z ** 2
+    s = np.linspace(0, 1, NS - 1); s = np.r_[s, 1][:, None, None]; zz = z[None]; P = np.zeros((NS, NA, 2)); m = NS - 1; o = up[m - 1] * (1 - z) + lo[m - 1] * z
+    P[:] = (1 - s) * inner[None] + s * o[None] + (1 - zz) * up[:, None] + zz * lo[:, None] - ((1 - s) * (1 - zz) * up[0] + (1 - s) * zz * lo[0] + s * (1 - zz) * up[m - 1] + s * zz * lo[m - 1]); P[m] = up[m] * (1 - z) + lo[m] * z
+    # 絵: 同じ布なら元の絵、違う布なら袖の絵。透明な所へ色を伸ばす
+    p = (full if same else arm).copy()
+    if not same: hid = (rest[..., 3] > .5) & ~seen; p[hid & (cv2.distanceTransform((full[..., 3] > .5).astype(np.uint8), cv2.DIST_L2, 5) < .07 * h), 3] = 0      # 服の下に隠れた袖が、服の外のふちからのぞかないように
+    v = P.reshape(-1, 2); x, y = np.maximum(np.floor(v.min(0)).astype(int) - 4, 0); x2, y2 = np.minimum(np.ceil(v.max(0)).astype(int) + 5, (W, H)); p = p[y:y2, x:x2]; ok = p[..., 3] > .9
+    _, lab = cv2.distanceTransformWithLabels((~ok).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); ys, xs = np.nonzero(ok); lut = np.zeros((lab.max() + 1, 3), np.float32); lut[lab[ys, xs]] = p[ys, xs, :3]; p[..., :3] = lut[lab]
+    return P * [1, -1], [near, far], p, [int(x), int(y), int(x2 - x), int(y2 - y)]
+
+
 
 def canvas(im, o, W, H):
     c = Image.new('RGBA', (W, H)); c.paste(im, (int(round(o[0])), int(round(o[1])))); return c
@@ -211,7 +258,7 @@ def build(folder, char=None):
     W, H, arms, body, box, src = read_split(folder) if split else read_cut(folder, char)
     k = max(1, round(WIDE / W)); out = folder + '/Rig/arm3d'; os.makedirs(out, exist_ok=True)
     J = dict(schema=1, name=name, width=W, height=H, scale=k, cut=not split, center=[W * k / 2, -.35 * H * k], distance=4100., bodyBox=[float(v) for v in box], arms=[])
-    body_ = canvas(body, box[:2], W, H); gone = np.zeros((H, W), bool); holes = {}
+    body_ = canvas(body, box[:2], W, H); whole = body_ if split else canvas(load_png(folder + '/Parts/body.png'), box[:2], W, H); gone = np.zeros((H, W), bool); holes = {}
     for s, a in sorted(arms.items()):
         # 袖ぐりを測り、体に残った袖の切れ端は、腕の絵の側へ移す
         q = dict(S=a['S'].copy(), E=a['E'].copy(), W=a['W'].copy(), o=a['o'], pic=np.asarray(a['img']))
@@ -226,12 +273,15 @@ def build(folder, char=None):
         b = dict(S=a['S'] * k, E=a['E'] * k, W=a['W'] * k, o=(a['o'][0] * k, a['o'][1] * k), pic=np.asarray(im, np.float32) / 255)
         if a['flip']: mirror(b, W * k / 2)
         t = sleeve(b); f = f'arm_{s}.png'
+        big = lambda i: np.asarray(i.resize((W * k, H * k), Image.LANCZOS) if k > 1 else i, np.float32) / 255; one = canvas(Image.fromarray((b['pic'] * 255).round().astype(np.uint8)), b['o'], W * k, H * k); rest_ = np.asarray(body_).copy(); rest_[gone, 3] = 0
+        full = Image.alpha_composite(whole.resize((W * k, H * k), Image.LANCZOS) if k > 1 else whole, one) if split else whole
+        Y, rings, yp, yb = yoke(np.asarray(full, np.float32) / 255 if split else big(full), big(Image.fromarray(rest_)), np.asarray(one, np.float32) / 255, b, *holes[s], t, -1 if s == 'L' else 1, not split); Image.fromarray((yp * 255).round().astype('uint8')).save(f'{out}/shoulder_{s}.png')
         # 筒に貼る絵は、ふちの外へ色を伸ばしておく(ふちに背景の色が混ざらないように)
         p = b['pic']; solid = p[..., 3] > .9; _, lab = cv2.distanceTransformWithLabels((~solid).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
         ys, xs = np.nonzero(solid); lut = np.zeros((lab.max() + 1, 3), np.float32); lut[lab[ys, xs]] = p[ys, xs, :3]
         Image.fromarray((np.dstack([lut[lab], np.ones_like(p[..., 3])]) * 255).round().astype('uint8')).convert('RGB').save(f'{out}/{f}')
         r4 = lambda v: [round(float(x), 4) for x in np.ravel(v)]
-        J['arms'].append(dict(id=s, side='right' if s == 'L' else 'left', shoulder=r4(b['S']), elbow=r4(b['E']), wrist=r4(b['W']), texture=f, skin=r4(t['skin']), shade=r4(t['shade']), inside=r4(t['inside']), ringSize=t['n'], ringAt=r4(t['q']), ring=r4(t['ring']), ringUv=r4(t['uv']), tri=t['tri'], sleeveEnd=round(t['end'], 3), sleeveHalf=round(t['half'], 3), holeTop=r4(holes[s][0]), holeBottom=r4(holes[s][1]), sameCloth=holes[s][2]))
+        J['arms'].append(dict(id=s, side='right' if s == 'L' else 'left', shoulder=r4(b['S']), elbow=r4(b['E']), wrist=r4(b['W']), texture=f, skin=r4(t['skin']), shade=r4(t['shade']), inside=r4(t['inside']), ringSize=t['n'], ringAt=r4(t['q']), ring=r4(t['ring']), ringUv=r4(t['uv']), tri=t['tri'], sleeveEnd=round(t['end'], 3), sleeveHalf=round(t['half'], 3), holeTop=r4(holes[s][0]), holeBottom=r4(holes[s][1]), sameCloth=holes[s][2], yokeRows=YOKE[0], yokeCols=YOKE[1], yoke=[round(float(v), 2) for v in Y.ravel()], yokeRings=rings, yokeBox=yb, inFront=split))
     # 手を顔へ当てる姿勢の目印: 口の真ん中と、目から口までの長さ
     rj = json.load(open((src or folder + '/Rig') + '/rig.json', encoding='utf-8')); at = {p['id']: p['variants'][0]['box'] for p in rj['parts'] if p.get('variants')}; mid = lambda b: np.array([b[0] + b[2] / 2, -(b[1] + b[3] / 2)]) * k
     if 'mouth' in at and 'eye_white_L' in at: m = mid(at['mouth']); J['mouth'] = [round(float(v), 2) for v in m]; J['face'] = round(float(mid(at['eye_white_L'])[1] - m[1]), 2)

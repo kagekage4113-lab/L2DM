@@ -5407,12 +5407,15 @@ MonoBehaviour:
   rigJson: {fileID: 4900000, guid: d925f13a6f07e89b65f68ef74998994d, type: 3}
   shader: {fileID: 4800000, guid: 9c997089926f9ab13ac7ad7d7657ae42, type: 3}
   lineShader: {fileID: 4800000, guid: 92771a9e91c93263970d5056678d4dde, type: 3}
+  shoulderShader: {fileID: 4800000, guid: 38b949f462ffbaa2bbe92ead593a2e3c, type: 3}
   handShader: {fileID: 4800000, guid: d7336bdb3683cd98c9afb885413371bf, type: 3}
   creaseShader: {fileID: 4800000, guid: 41bd7ff82949cf29a019249fef835609, type: 3}
   handsArt: {fileID: 2800000, guid: febd30ab7dbd9e656c4eec8b6ed9b5f9, type: 3}
   handsJson: {fileID: 4900000, guid: aef841f43e4683bfd5e20acfe242ae50, type: 3}
   sleeveL: {fileID: 2800000, guid: d7b1b79506b9ebf21fd1989c11883ffe, type: 3}
   sleeveR: {fileID: 2800000, guid: c10a605f3742a7f4db2da4bb4339b13f, type: 3}
+  shoulderL: {fileID: 2800000, guid: 6f4b5da0d5689b08a68ed110e725fbdf, type: 3}
+  shoulderR: {fileID: 2800000, guid: 4947e3f68d85fb10e6314b49b9f4567d, type: 3}
   depth: {fileID: 2800000, guid: 24e46be3d7c5f921a57b0072f9e01191, type: 3}
   body: {fileID: 2800000, guid: bd72b26e34f507ad08af94348d0861e6, type: 3}
   bodyLegs: {fileID: 2800000, guid: 85b218818bb18d6369a222d4c2adf3c8, type: 3}

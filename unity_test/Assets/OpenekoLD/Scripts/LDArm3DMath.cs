@@ -17,6 +17,7 @@ public class LDArm3DSleeve
 {
     public string id = "", side = "", texture = ""; public float[] shoulder = new float[0], elbow = new float[0], wrist = new float[0], skin = new float[0], shade = new float[0], inside = new float[0];
     public int ringSize; public float[] ringAt = new float[0], ring = new float[0], ringUv = new float[0]; public int[] tri = new int[0]; public float sleeveEnd, sleeveHalf; public float[] holeTop = new float[0], holeBottom = new float[0]; public bool sameCloth;
+    public int yokeRows, yokeCols; public float[] yoke = new float[0]; public int[] yokeRings = new int[0]; public float[] yokeBox = new float[0]; public bool inFront;   // 肩の布(LDArm3DYoke)。inFront: 元の絵で、腕が胴の手前に描いてある
 }
 
 [Serializable]
@@ -72,7 +73,8 @@ public class LDArm3DPoses { public int schema; public LDArm3DShape[] shapes = ne
 [Serializable]
 public class LDArm3DHandPic
 {
-    public string name = ""; public float[] rect = new float[0], wrist = new float[0], edges = new float[0], marks = new float[0], shape = new float[0], palmShape = new float[0]; public float width, line;   // marks: 指の関節20点(手首から見た右・上。親指から小指、付け根から先)、rect: 左下と大きさ、wrist: 左下から見た手首、edges: 下の端から手首までの左右のふち(8か所、手首の真ん中から)
+    public const int SeamAt = 16;      // seam: 指と指の間の線。1本を16点で持ち、点ごとに (x, y, z, 太さ)。手首から見た場所で、手首の太さが1(右手)。spots: お手本に無い線が出る所 (x, y, z, 半径)
+    public string name = ""; public float[] rect = new float[0], wrist = new float[0], edges = new float[0], marks = new float[0], shape = new float[0], palmShape = new float[0], seam = new float[0], spots = new float[0]; public float width, line;   // marks: 指の関節20点(手首から見た右・上。親指から小指、付け根から先)、rect: 左下と大きさ、wrist: 左下から見た手首、edges: 下の端から手首までの左右のふち(8か所、手首の真ん中から)
 }
 [Serializable]
 public class LDArm3DHands { public int schema, width, height; public LDArm3DHandPic[] hands = new LDArm3DHandPic[0]; public float[] palmAt = new float[0]; }   // shape・palmShape・palmAt: サインごとの形の直し(LDArm3DFingers)
@@ -149,6 +151,14 @@ public sealed partial class LDArm3DLimb
     public LDV3 shift;
     /// <summary>肩が上がった角度(ラジアン、反時計回り)。袖ぐりも一緒に回す。</summary>
     public double lift;
+    /// <summary>鎖骨の付け根(肩の布が体に付いて動くのに使う)。</summary>
+    public LDV3 clav;
+    /// <summary>肩の布。素材が無い時は null。useYoke で使うかを選ぶ。</summary>
+    public readonly LDArm3DYoke yoke; public bool useYoke = true; public double yokeStiff = 1, lineInset = 4;
+    /// <summary>付け根の輪の数(この輪までが、肩の布の裏にある筒)。</summary>
+    public int RootRing { get { return yoke == null ? 0 : src.yokeRings[0]; } }
+    /// <summary>袖の輪ごとの、描く時だけ後ろへ下げる奥行き。</summary>
+    public readonly double[] clothBack; double[] updown;
     /// <summary>今の関節の位置(肩・ひじ・手首)。</summary>
     public LDV3 Joint(int b) { return at[b]; }
     /// <summary>今の関節の、画面から見た回転。</summary>
@@ -196,7 +206,7 @@ public sealed partial class LDArm3DLimb
         for (int i = 0; i < m.tri.Length; i += 3) for (int a = 0; a < 3; a++) { int p = m.tri[i + a], q = m.tri[i + (a + 1) % 3]; if (idx[p] >= 0) ln_[idx[p]].Add(q); if (idx[q] >= 0) ln_[idx[q]].Add(p); }
         link = new int[near.Length][]; for (int i = 0; i < link.Length; i++) { link[i] = new int[ln_[i].Count]; ln_[i].CopyTo(link[i]); }
         // 袖
-        d1 = (E - S).Unit; d2 = (W - E).Unit; ln = lu; int rings = s.ringAt.Length; cloth = new LDV3[s.ring.Length / 2]; clothN = new LDV3[cloth.Length]; order = new int[rings]; var keys = new double[rings]; for (int i = 0; i < rings; i++) { order[i] = i; keys[i] = s.ringAt[i]; } Array.Sort(keys, order); lastRing = rings > 0 ? order[rings - 1] : 0;
+        d1 = (E - S).Unit; d2 = (W - E).Unit; ln = lu; int rings = s.ringAt.Length; cloth = new LDV3[s.ring.Length / 2]; clothN = new LDV3[cloth.Length]; order = new int[rings]; var keys = new double[rings]; for (int i = 0; i < rings; i++) { order[i] = i; keys[i] = s.ringAt[i]; } Array.Sort(keys, order); lastRing = rings > 0 ? order[rings - 1] : 0; clothBack = new double[rings]; updown = new double[Math.Max(1, s.ringSize)]; clav = S; if (LDArm3DYoke.Has(s)) yoke = new LDArm3DYoke(s, S, d1, sg);
         Rest(); Pose(restPose);
         // 筒の面の表が外を向く並びにする(一番手前の面が手前を向いているか)
         sleeveTri = (int[])s.tri.Clone(); int best = -1; double far = double.MinValue; for (int i = 0; i < sleeveTri.Length; i += 3) { double z = cloth[sleeveTri[i]].z + cloth[sleeveTri[i + 1]].z + cloth[sleeveTri[i + 2]].z; if (z > far) { far = z; best = i; } }
@@ -374,15 +384,23 @@ public sealed partial class LDArm3DLimb
             if (j == lastRing) tip = (R * d).Unit;
         }
         if (join > 0) Join(join);
-        if (join > 0 && !src.sameCloth)
+        bool yk = yoke != null && useYoke; Array.Clear(clothBack, 0, clothBack.Length); if (join > 0 && (!src.sameCloth || yk && !src.inFront))
         {
             // 服の下から出る袖: 腕を手前へ出していない時は、上腕を服(ベスト・フリルなど)の後ろへ置く。服のふちの線が袖で隠れないように
-            double back = 1 - Smooth(((at[Lower] - at[Upper]).Unit.z - .15) / .4), far = Math.Min(.95 * ln, src.sleeveEnd - .9 * src.sleeveHalf); for (int q = 0; q < m; q++) { double w = back * (1 - Smooth((src.ringAt[order[q]] - .4 * far) / (.6 * far))) * 1.7 * src.sleeveHalf; if (w > 0) for (int i = 0; i < n; i++) cloth[order[q] * n + i].z -= w; }
+            double back = 1 - Smooth(((at[Lower] - at[Upper]).Unit.z - .15) / .4), far = Math.Min(.95 * ln, src.sleeveEnd - .9 * src.sleeveHalf); for (int q = 0; q < m; q++) { double w = back * (1 - Smooth((src.ringAt[order[q]] - .4 * far) / (.6 * far))) * 1.7 * src.sleeveHalf; if (w > 0) clothBack[order[q]] = w; }
         }
+        if (yk) { yoke.Pose(cloth, clothBack, S, d1, R1, (at[Lower] - at[Upper]).Unit, lift, shift, clav, yokeStiff, Pointing); if (join > 0) Under(1 - Pointing); }
         moved = Math.Max(Smooth((lv.Length / DEG - 15) / 45), Smooth((dR.Length / DEG - 15) / 45));
         if (sleeveTri == null) return; for (int i = 0; i < clothN.Length; i++) clothN[i] = new LDV3();
         for (int i = 0; i < sleeveTri.Length; i += 3) { int a = sleeveTri[i], b = sleeveTri[i + 1], e = sleeveTri[i + 2]; var w = (cloth[e] - cloth[a]).Cross(cloth[b] - cloth[a]); clothN[a] += w; clothN[b] += w; clothN[e] += w; }
         for (int i = 0; i < clothN.Length; i++) clothN[i] = clothN[i].Unit;
+    }
+    // 肩の布の裏にある筒を、布の上のふちからはみ出さないように寄せる。見えるのは、わきの下の側だけになる
+    double Pointing { get { return Smooth(((at[Lower] - at[Upper]).Unit.z - .25) / .6); } }      // 腕が手前へ出ている度合い
+    void Under(double amount)
+    {
+        int n = src.ringSize, near = src.yokeRings[0]; double t0 = src.ringAt[0], t1 = src.ringAt[near]; int top = 0; for (int i = 1; i < n; i++) if (updown[i] > updown[top]) top = i;
+        for (int q = 0; q <= near; q++) { var U = yoke.Top((src.ringAt[q] - t0) / (t1 - t0), lineInset) - cloth[q * n + top]; U.z = 0; for (int i = 0; i < n; i++) cloth[q * n + i] += U * (amount * (updown[i] + 1) / 2); }
     }
     /// <summary>袖を、服の袖ぐり(肩の先とわきの下を通る輪)につなぐ。輪は服に付いたまま動かず、そこから上腕の途中まで、面をなめらかに張り渡す。だから腕を上げても、付け根の丸い端や、わきの切れ目が出ない。</summary>
     void Join(double g)
@@ -391,10 +409,10 @@ public sealed partial class LDArm3DLimb
         double h = src.sleeveHalf, t0 = src.ringAt[order[0]], t1 = src.ringAt[order[near]]; var roll = LDM3.Axis(new LDV3(0, 0, 1), lift); LDV3 T = roll * (P2(src.holeTop) - P2(src.shoulder)) + S, B = roll * (P2(src.holeBottom) - P2(src.shoulder)) + S, C = (T + B) * .5, up = (T - B) * .5; double H = up.Length; up = up.Unit; var z = new LDV3(0, 0, 1); var outw = new LDV3(-sg * up.y, sg * up.x, 0); if (outw.x * sg > 0 == false) outw = outw * -1;
         // 輪の中の点と、腕の輪の点の対応: 腕の向きを、服から外へ向く向きへ一番近い道で戻した時に、同じ向きにある点
         var dir = (at[Lower] - at[Upper]).Unit; var back = LDM3.Swing(dir, outw); int j1 = order[near]; LDV3 c1 = new LDV3(); for (int i = 0; i < n; i++) c1 += cloth[j1 * n + i] * (1.0 / n);
-        double rise = Smooth((dir.y + .2) / 1.0), deep = src.sameCloth ? .55 * h : -1.15 * h;      // 同じ布なら服の手前に重ね、違う布なら服の後ろから出す
+        double rise = Smooth((dir.y + .2) / 1.0), deep = !src.sameCloth ? -1.15 * h : yoke != null && useYoke ? (-1.15 + 1.7 * Pointing) * h : .55 * h;      // 同じ布なら服の手前に重ね、違う布なら服の後ろから出す
         for (int i = 0; i < n; i++)
         {
-            var e = back * (cloth[j1 * n + i] - c1).Unit; double a = e.Dot(up), b = e.z, l = Math.Sqrt(a * a + b * b); if (l < 1e-6) { a = 1; b = 0; l = 1; } a /= l; b /= l;
+            var e = back * (cloth[j1 * n + i] - c1).Unit; double a = e.Dot(up), b = e.z, l = Math.Sqrt(a * a + b * b); if (l < 1e-6) { a = 1; b = 0; l = 1; } a /= l; b /= l; updown[i] = a;
             var A = C + up * (a * H) - outw * (.12 * h) + z * (b * .85 * h + deep); var P1 = cloth[j1 * n + i]; double L = (P1 - A).Length; var go = (P1 - A).Unit;
             var ta = (go * (.55 + .45 * rise) + outw * (.45 * (1 - rise))) * L; var tb = (dir * .6 + go * .4) * L;
             for (int q = 0; q < near; q++)
@@ -407,13 +425,13 @@ public sealed partial class LDArm3DLimb
     /// <summary>袖に貼る絵の場所。立ち姿では元の絵と同じ。腕を動かした時は、筒の横や後ろが見えるので、絵を筒に沿って均等に回し、付け根は少し先の絵を使う(ふちの線や、引き伸ばした絵が出ないように)。</summary>
     public void SleeveUv(float[] o)
     {
-        int n = src.ringSize, m = src.ringAt.Length, b = 0; for (int q = 0; q < m; q++) if (src.ringAt[order[q]] <= .6 * src.sleeveHalf) b = q; double g = moved; bool hole = src.holeTop.Length == 2;
+        int n = src.ringSize, m = src.ringAt.Length, b = 0; for (int q = 0; q < m; q++) if (src.ringAt[order[q]] <= .6 * src.sleeveHalf) b = q; double g = moved; int near = yoke != null && useYoke ? src.yokeRings[0] : -1; bool hole = src.holeTop.Length == 2;
         for (int q = 0; q < m; q++)
         {
             int j = order[q], k = order[q < b ? b : q], j0 = hole ? k : j; for (int i = 0; i < n; i++)
             {
                 double t = 2.0 * i / n; t = t > 1 ? t - 1 : 1 - t; int v = j * n + i, p = k * n, r = k * n + n / 2;      // t: 絵の端(1)から反対の端(0)まで
-                for (int c = 0; c < 2; c++) { double a = src.ringUv[2 * (j0 * n + i) + c], e = src.ringUv[2 * r + c] + (src.ringUv[2 * p + c] - src.ringUv[2 * r + c]) * (.06 + .88 * t); o[2 * v + c] = (float)(a + (e - a) * g); }
+                double gq = near < 0 ? g : g * Smooth((src.ringAt[j] - src.ringAt[near]) / (.7 * ln)); for (int c = 0; c < 2; c++) { double a = src.ringUv[2 * (j0 * n + i) + c], e = src.ringUv[2 * r + c] + (src.ringUv[2 * p + c] - src.ringUv[2 * r + c]) * (.06 + .88 * t); o[2 * v + c] = (float)(a + (e - a) * gq); }
             }
         }
     }

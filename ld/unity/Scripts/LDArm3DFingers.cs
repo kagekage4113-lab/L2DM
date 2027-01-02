@@ -120,6 +120,8 @@ public sealed partial class LDArm3DLimb
         return o;
     }
     LDV3 FromHand(double x, double y, double z) { double w = palm * .481; return world[Hand] * new LDV3(x * sg * w, y * w, z * w); }
+    /// <summary>手の骨に付いた点(手首から、手首の太さが1。右手で書いた値)の、今の場所。</summary>
+    public LDV3 OnHand(double x, double y, double z) { return at[Hand] + FromHand(x, y, z); }
     void Shape(int f, Tube T)
     {
         bool any = false; for (int j = 0; j < ShapeAt * 4; j++) any |= shape[f * ShapeAt * 4 + j] != 0; for (int i = 0; i <= Steps; i++) T.g[i] = 1; if (!any) return; if (hill == null) hill = Hill();

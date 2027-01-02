@@ -1,7 +1,7 @@
 // LD/Arm3D と LD/Arm3DLine の共通部分。網目の xy は画面の中の場所、z は手前への奥行き(元絵の画素)。
 // 絵(スプライト)は奥行きを書かないので、腕どうしの前後だけを奥行きで決める。スプライトとの前後は今までどおり描く順(Sorting Order)で決まるように、腕の奥行きはスプライトのすぐ後ろの薄い層に収める。
 #include "UnityCG.cginc"
-sampler2D _MainTex, _Depth; float4 _CanvasST, _Tip; float _Range, _Band, _DepthMax, _Width, _Shift, _Px, _MinPx;
+sampler2D _MainTex, _Depth; float4 _CanvasST, _Tip; float _Range, _Band, _DepthMax, _Width, _Shift, _Px, _MinPx, _FoldStep;
 struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float2 canvas : TEXCOORD1; float2 more : TEXCOORD2; };
 struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 n : TEXCOORD1; float3 canvas : TEXCOORD2; float ink : TEXCOORD3; float hand : TEXCOORD4; };
 float4 LDClip(float2 xy, float z)
@@ -30,5 +30,5 @@ v2f LDVert(appdata v, float grow, float2 shift, float bias)
 // 体の丸みより後ろにある所は描かない
 void LDBehind(v2f i)
 {
-    if (_DepthMax > 0) { float b = tex2D(_Depth, i.canvas.xy).r; float inside = step(.002, b) * step(0, i.canvas.x) * step(i.canvas.x, 1) * step(0, i.canvas.y) * step(i.canvas.y, 1); clip(i.canvas.z - b * _DepthMax + (1 - inside) * 1e5); }
+    if (_DepthMax > 0) { float b = tex2D(_Depth, i.canvas.xy).r; float inside = step(.05, b) * step(0, i.canvas.x) * step(i.canvas.x, 1) * step(0, i.canvas.y) * step(i.canvas.y, 1); clip(i.canvas.z - b * _DepthMax + (1 - inside) * 1e5); }
 }

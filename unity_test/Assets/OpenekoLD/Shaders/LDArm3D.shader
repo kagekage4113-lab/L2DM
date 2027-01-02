@@ -16,6 +16,7 @@ Shader "LD/Arm3D"
         _HandShadeAt ("Hand shade start", Float) = .45
         _Cloth ("Cloth", Float) = 0
         _Width ("Line width", Float) = .017
+        _FoldStep ("Min depth step for inner lines (px)", Float) = 0
         _MinPx ("Min line width (screen px)", Float) = 1.1
         _Depth ("Body depth", 2D) = "black" {}
         _DepthMax ("Body depth max", Float) = 0
@@ -55,7 +56,7 @@ Shader "LD/Arm3D"
             #pragma fragment frag
             #include "LDArm3D.cginc"
             fixed4 _Line;
-            v2f vert (appdata v) { return LDVert(v, 1, 0, 0); }
+            v2f vert (appdata v) { return LDVert(v, 1, 0, -_FoldStep * v.uv.y); }
             fixed4 frag (v2f i) : SV_Target { LDBehind(i); return fixed4(_Line.rgb, i.ink); }
             ENDCG
         }

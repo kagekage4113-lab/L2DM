@@ -148,7 +148,11 @@ def main(src, out):
     H = (y + h + 3) // 4 * 4; A = np.zeros((H, W, 4), np.float32); J = []
     for c, (x, y) in zip(cells, at):
         q, p = c['pic'].shape[:2]; A[y:y + q, x:x + p] = c['pic']; J.append(dict(name=c['name'], rect=[x, H - y - q, p, q], **{k: np.round(c[k], 3 if k in ('finger', 'palm') else 2).tolist() for k in ('wrist', 'width', 'edges', 'line', 'marks', 'rot', 'finger', 'palm') if k in c}))
-    os.makedirs(out, exist_ok=True); u = (A.clip(0, 1) * 255).round().astype(np.uint8); cv2.imencode('.png', u[..., [2, 1, 0, 3]])[1].tofile(out + '/ld_arm3d_hands.png'); json.dump(dict(schema=1, width=W, height=H, hands=J), open(out + '/ld_arm3d_hands.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1); print(len(J), '枚 →', out, (W, H))
+    old = json.load(open(out + '/ld_arm3d_hands.json', encoding='utf-8')) if os.path.exists(out + '/ld_arm3d_hands.json') else {}; keep = {k: old[k] for k in ('palmAt',) if k in old}      # 形の直し(arm3d_match)で足した値は残す
+    for h in J:
+        for o in old.get('hands', []):
+            if o['name'] == h['name']: h.update({k: o[k] for k in ('shape', 'palmShape', 'seam', 'spots') if k in o})
+    os.makedirs(out, exist_ok=True); u = (A.clip(0, 1) * 255).round().astype(np.uint8); cv2.imencode('.png', u[..., [2, 1, 0, 3]])[1].tofile(out + '/ld_arm3d_hands.png'); json.dump(dict(schema=1, width=W, height=H, hands=J, **keep), open(out + '/ld_arm3d_hands.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1); print(len(J), '枚 →', out, (W, H))
 
 
 if __name__ == '__main__': main(*sys.argv[1:3])
