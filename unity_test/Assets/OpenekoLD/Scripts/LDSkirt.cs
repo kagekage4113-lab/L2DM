@@ -338,6 +338,12 @@ namespace Openeko
         // つまんだ時に、裾がどれだけ上がってよいか(長さに対する割合)。side: 0 = 脚の前、1 = 脚の外側(そこには切れ目が無いので、もう少し上がってよい)。front: 裾の弧の真ん中ほど 1(絵の中で下にある分、上がれる)
         float Room(float side, float front) { float room = Mathf.Max(lift, 1f - legTop - .07f + front * a1 / (y1 - y0)); return Mathf.Min(Mathf.Max(lift, liftPinched), room + .16f * side); }
 
+        // 計算の座標の x にある、横 s・縦 t の点が、どれだけ上がってよいか(m)
+        float Top(float x, float s, float t)
+        {
+            float at = x / metres, far = Mathf.Max(at - legOut, legIn - at) / Mathf.Max(1e-4f, .35f * half[down]), u = Mathf.Sin(Mathf.PI * s); return (y1 - y0) * metres / px * Mathf.Lerp(lift, Room(Mathf.SmoothStep(0f, 1f, far), u * u), t);
+        }
+
         void Show()
         {
             int C = across + 1; float k = 1f / metres, tall = (y1 - y0) * metres / px, cap = Mathf.Max(1e-4f, lift * tall);
@@ -352,7 +358,7 @@ namespace Openeko
                         float low = cap * (1f - Mathf.Exp(-m.y / cap)); if (open > 0f)
                         {
                             // つまんでいる間は、脚の絵がある所まで上げてよい。上限の近くでは、なめらかに止まる
-                            float at = (home[q].x + m.x) * k, far = Mathf.Max(at - legOut, legIn - at) / Mathf.Max(1e-4f, .35f * half[down]), room = tall * Mathf.Lerp(lift, Room(Mathf.SmoothStep(0f, 1f, far), Mathf.Sin(Mathf.PI * s) * Mathf.Sin(Mathf.PI * s)), j / (float)down), y = m.y, soft = .75f * room; if (y > soft) y = soft + (room - soft) * (1f - Mathf.Exp(-(y - soft) / (room - soft))); m.y = Mathf.Lerp(low, y, open);
+                            float room = Top(home[q].x + m.x, s, j / (float)down), y = m.y, soft = .75f * room; if (y > soft) y = soft + (room - soft) * (1f - Mathf.Exp(-(y - soft) / (room - soft))); m.y = Mathf.Lerp(low, y, open);
                         }
                         else m.y = low;
                     }
@@ -366,7 +372,7 @@ namespace Openeko
             var c = sr.color; float sx = sr.flipX ? -1f : 1f; bool bright = shade > 0f;
             for (int i = 0; i < verts.Length; i++)
             {
-                Vector2 m = Read(st[i], out float g); verts[i] = rest[i] + new Vector3(m.x, m.y, 0f); float l = bright ? 1f - shade * Mathf.Max(0f, g) : 1f; cols[i] = new Color(c.r * l, c.g * l, c.b * l, c.a);
+                Vector2 m = Read(st[i], out float g); verts[i] = rest[i] + new Vector3(m.x, m.y, 0f); float l = bright ? 1f - shade * (1f - .5f * open) * Mathf.Max(0f, g) : 1f; cols[i] = new Color(c.r * l, c.g * l, c.b * l, c.a);
             }
             if (back != null) back.Draw(sr, core, ring, across, down, open, Edge, metres, sin);
             Ease(); mesh.vertices = verts; mesh.colors32 = cols; mesh.RecalculateBounds(); Look();
@@ -465,7 +471,9 @@ namespace Openeko
         }
         public void MoveGrab(Vector3 p)
         {
-            if (!running || core.Held(0) < 0) return; Vector2 l = transform.InverseTransformPoint(p); l = (l - origin) * metres; var now = core.Local(core.Held(0)); var h = core.hip; h.turn = 0f; core.HoldAt(0, h.Out(new LDV3(l.x, l.y + now.z * sin, 0f)));
+            if (!running || core.Held(0) < 0) return; Vector2 l = transform.InverseTransformPoint(p); l = (l - origin) * metres; var now = core.Local(core.Held(0));
+            // 絵のある所より上へは、つまんだ点そのものを上げない(布だけを止めると、裾全体が平らに持ち上がって、ふくらんだズボンのように見える)
+            int at = core.Held(0), j = at / ring, i = at % ring; if (i <= across) { float top = home[j * (across + 1) + i].y + Top(l.x, i / (float)across, j / (float)down) * .97f; if (l.y > top) l.y = top; } var h = core.hip; h.turn = 0f; core.HoldAt(0, h.Out(new LDV3(l.x, l.y + now.z * sin, 0f)));
         }
         public void Release() { if (core != null) core.Release(0); }
         /// <summary>左右の裾を持ち上げる(0〜1)。お辞儀・裾を持って踊る動きから呼ぶ。手の場所(Transform)を渡すと、裾がそこへ付いて行く</summary>
