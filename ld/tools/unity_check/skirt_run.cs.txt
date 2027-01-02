@@ -1,0 +1,47 @@
+// skirt_check.sh 用: 立体のスカート(LDSkirt)を、仮の Unity の場面で動かして数字を見る。   run.exe <move|use> <場面>
+//   move … 横へ動いて急に止まる・跳ねる・ひねる・揺れるを続けて、絵の網が裏返らないか、つぶれ・伸び過ぎ、止まった後に描いた絵へ戻るか
+//   use  … 自動で付くか(スカートの無いキャラには付かないか)、立っている時は描いた絵のままか、つまめるか、影・裏地が付いて来るか、切ると今までの揺れに戻るか
+using System; using System.Collections.Generic; using System.Globalization; using System.Linq; using System.Threading; using UnityEngine; using Openeko; using OpenekoLD; using StageRun;
+static class Run
+{
+    const float dt = 1f / 60f; static bool bad; static void Say(bool ok, string s) { Console.WriteLine("   " + s + (ok ? "  合格" : "  不合格")); bad |= !ok; }
+    static Mesh Net(LDSkirt k) { foreach (var f in k.GetComponentsInChildren<MeshFilter>()) if (f.sharedMesh != null && f.sharedMesh.name.EndsWith("_Skirt")) return f.sharedMesh; return null; }
+    static void Go(int n) { for (int i = 0; i < n; i++) World.Step(dt); }
+    static float Far(Vector3[] a, Vector3[] b) { float m = 0; for (int i = 0; i < a.Length; i++) m = Math.Max(m, (a[i] - b[i]).magnitude); return m; }
+    // 体の動き(秒 → 横・縦。1 = 100px)。どのキャラも同じ
+    static Vector3 Body(float t)
+    {
+        Func<float, float, float, float> s = (a, b, x) => { x = Mathf.Clamp01((x - a) / (b - a)); return x * x * (3 - 2 * x); }; float px = 1.6f * (s(.3f, .65f, t) - 2f * s(1.3f, 1.75f, t) + s(2.3f, 2.7f, t)), py = 0f;
+        foreach (float h in new[] { 3.4f, 4.3f }) { float u = (t - h) / .5f; if (u > 0f && u < 1f) py += 4f * .9f * u * (1f - u); } if (t > 7f) px += .35f * Mathf.Sin(2f * Mathf.PI * 1.4f * (t - 7f)) * s(7f, 7.4f, t) * (1f - s(8.8f, 9.2f, t)); return new Vector3(px, py, 0f);
+    }
+    static int Main(string[] a)
+    {
+        Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture; Console.OutputEncoding = new System.Text.UTF8Encoding(false); var g = Stage.Load(a[1]); foreach (var q in g.GetComponentsInChildren<LDFaceTurn>(true)) q.shadowShader = Shader.Find("LD/ShadowTurn"); var r = g.GetComponent<LDRigPlayer>(); if (r != null) r.mouse = false; Camera.main = new GameObject("cam").AddComponent<Camera>();
+        bool has = g.GetComponentsInChildren<SpriteRenderer>().Any(q => q.name.StartsWith("sway_skirt"));
+        if (a[0] == "use") LDSkirt.AttachAll(); else foreach (var q in g.GetComponentsInChildren<SpriteRenderer>()) if (q.name.StartsWith("sway_skirt")) q.gameObject.AddComponent<LDSkirt>();
+        World.Begin(); var k = g.GetComponentInChildren<LDSkirt>(); if (!has) { Say(k == null, "スカートの部品が無いので、何も付かない"); return bad ? 1 : 0; }
+        if (k == null || !k.IsRunning) { Say(false, "スカートが動かない: " + (k == null ? "部品が付かない" : k.Status)); return 1; }
+        var net = Net(k); var rest = (Vector3[])typeof(LDSkirt).GetField("rest", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(k); var tri = net.triangles; var at = g.transform.position; float tall = rest.Max(v => v.y) - rest.Min(v => v.y);
+        if (a[0] == "move")
+        {
+            Func<Vector3[], int, float> area = (v, i) => (v[tri[i + 1]].x - v[tri[i]].x) * (v[tri[i + 2]].y - v[tri[i]].y) - (v[tri[i + 2]].x - v[tri[i]].x) * (v[tri[i + 1]].y - v[tri[i]].y);
+            Go(60); int over = 0; float lo = 9, hi = 0, big = 0, up = 0;
+            for (int f = 0; f < 600; f++)
+            {
+                if (f == 320) k.Spin(900f); if (f == 365) k.Spin(-900f); g.transform.position = at + Body(f * dt); World.Step(dt); var v = net.vertices; bool b = false;
+                for (int i = 0; i < tri.Length; i += 3) { float q = area(v, i) / area(rest, i); lo = Math.Min(lo, q); hi = Math.Max(hi, q); b |= q <= 0f; } if (b) over++; for (int i = 0; i < v.Length; i++) { big = Math.Max(big, (v[i] - rest[i]).magnitude); up = Math.Max(up, v[i].y - rest[i].y); }
+            }
+            Go(300); float end = Far(net.vertices, rest); Say(over == 0, $"絵の網の裏返り {over}/600コマ、面積 {lo:0.00}〜{hi:0.00}倍"); Say(big > .08f * tall && up < .16f * tall, $"動いた量 最大 {100 * big / tall:0}%、裾の上がり {100 * up / tall:0}%(スカートの高さに対して)"); Say(end < .06f * tall, $"止まって5秒後の、描いた絵との差 最大 {100 * end / tall:0.0}%(そよ風の分)"); return bad ? 1 : 0;
+        }
+        k.fabric.breeze = 0f; var lively = g.GetComponentsInChildren<MonoBehaviour>().Where(q => q != null && q.enabled && (q is OpenekoMotion || q.GetType().Name == "LDLively" || q.GetType().Name == "LDIdle")).ToList(); foreach (var q in lively) q.enabled = false; Go(480);
+        float calm = Far(net.vertices, rest); Say(calm < .01f * tall, $"風も体の動きも無い時の、描いた絵との差 最大 {100 * calm:0.0}px"); Say(k.GetComponent<SpriteRenderer>().forceRenderingOff && !g.GetComponentsInChildren<LDSwayBend>().Any(q => q.enabled && q.transform == k.transform), "元の絵は隠れ、今までの揺れは止まっている");
+        // つまむ: 裾の真ん中を、横へ 0.5 引く
+        var hem = k.transform.TransformPoint(new Vector3(.5f * (rest.Min(v => v.x) + rest.Max(v => v.x)), rest.Min(v => v.y) + .06f * tall, 0f)); bool got = k.Grab(hem, .3f); for (int i = 1; i <= 40; i++) { k.MoveGrab(hem + new Vector3(.5f * i / 40, 0f, 0f)); World.Step(dt); } Go(20);
+        float pull = k.DisplacementAt(k.transform.InverseTransformPoint(hem)).x * k.transform.lossyScale.x;
+        var tail = g.GetComponentsInChildren<LDSwayFollow>().Where(q => q.enabled && q.source != null && q.source.transform == k.transform).ToList(); var moved = tail.Select(q => { var m = q.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh).FirstOrDefault(f => f != null); return m; }).ToList(); k.Release(); var mid = moved.Select(m => m == null ? null : (Vector3[])m.vertices.Clone()).ToList();
+        Say(got && Math.Abs(pull) > .3f && Math.Abs(pull) < .6f, $"裾をつまんで 50px 引いた時の動き {100 * pull:0}px"); Go(480); float back = Far(net.vertices, rest); Say(back < .01f * tall, $"はなして8秒後の、描いた絵との差 最大 {100 * back:0.0}px");
+        for (int i = 0; i < tail.Count; i++) { float d = mid[i] == null ? 0f : Far(moved[i].vertices, mid[i]); Say(d > .15f, $"{tail[i].name} が付いて来た量 {100 * d:0}px"); }
+        k.use = false; Go(5); bool old = (k.GetComponent<LDSwayBend>()?.enabled ?? false) || (k.GetComponent<OpenekoCloth>()?.enabled ?? false); bool none = k.GetComponent<LDSwayBend>() == null && k.GetComponent<OpenekoCloth>() == null; Say(!k.IsRunning && Net(k) == null && !k.GetComponent<SpriteRenderer>().forceRenderingOff | (k.GetComponent<OpenekoCloth>()?.enabled ?? false) && (old || none), "切ると、今までの揺れに戻る" + (none ? "(もともと揺れの部品が無い)" : "")); k.use = true; Go(5); Say(k.IsRunning && Net(k) != null, "入れ直すと、また動く");
+        return bad ? 1 : 0;
+    }
+}

@@ -20,7 +20,7 @@ namespace Openeko
         Camera cam; Vector3 last; bool dragging;
         OpenekoHair[] hairs;
         OpenekoCloth[] clothes;
-        LDMeshCloth[] meshCloths; LDMeshCloth held;
+        LDMeshCloth[] meshCloths; LDMeshCloth held; LDSkirt heldSkirt;
         LDSwayBend[] sways; OpenekoMotion motion; OpenekoSoftBody soft; LineRenderer ring;
 
         void Start()
@@ -57,9 +57,10 @@ namespace Openeko
             if (cam == null) cam = Camera.main;
             if (!on || cam == null) { if (ring) ring.enabled = false; return; }
             var p = Mouse();
-            if (Input.GetMouseButtonDown(0)) { dragging = true; last = p; held = pinchCloth ? GrabCloth(p) : null; }
-            if (Input.GetMouseButtonUp(0)) { dragging = false; if (held) held.Release(); held = null; }
+            if (Input.GetMouseButtonDown(0)) { dragging = true; last = p; held = pinchCloth ? GrabCloth(p) : null; heldSkirt = pinchCloth && !held ? GrabSkirt(p) : null; }
+            if (Input.GetMouseButtonUp(0)) { dragging = false; if (held) held.Release(); held = null; if (heldSkirt) heldSkirt.Release(); heldSkirt = null; }
             if (held && dragging) held.MoveGrab(p);
+            if (heldSkirt && dragging) heldSkirt.MoveGrab(p);
             if (ring)
             {
                 ring.enabled = showPointer; ring.startColor = ring.endColor = dragging ? pointerColor : new Color(pointerColor.r, pointerColor.g, pointerColor.b, 0.35f);
@@ -99,9 +100,16 @@ namespace Openeko
             return null;
         }
 
+        // 立体のスカート(LDSkirt。再生が始まってから付くので、つまむ時に探す)
+        LDSkirt GrabSkirt(Vector3 p)
+        {
+            LDSkirt best = null; float bd = pinchReach; foreach (var s in GetComponentsInChildren<LDSkirt>()) { float d = s.DistanceTo(p); if (d <= bd) { best = s; bd = d; } }
+            return best && best.Grab(p, pinchReach) ? best : null;
+        }
+
         void Drag(Vector3 p, Vector3 d, float dt)
         {
-            if (held) return;    // 布をつまんでいる間は、ほかの揺れものを揺らさない
+            if (held || heldSkirt) return;    // 布をつまんでいる間は、ほかの揺れものを揺らさない
             foreach (var hair in hairs)
                 if (hair && hair.IsRunning)
                     hair.Poke(Impulse(hair, p, d, reach, hairGain / 12f, hair.LengthWorld));

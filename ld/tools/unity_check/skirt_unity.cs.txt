@@ -1,0 +1,10 @@
+// skirt_check.sh 用: 仮の Unity に、揺れの部品(ld/unity/Sway・LDSwayFollow・LDSkirt)が使う型を足す。本物の Unity ではない。
+using System; using System.Collections.Generic; using System.Linq;
+namespace UnityEngine {
+ [Serializable] public class KF { public float time,value,inSlope,outSlope; }
+ public struct Keyframe { public float time,value,inTangent,outTangent; public Keyframe(float t,float v,float i=0,float o=0){time=t;value=v;inTangent=i;outTangent=o;} }
+ [Serializable] public class AnimationCurve { public KF[] m_Curve=new KF[0]; public AnimationCurve(){} public AnimationCurve(params Keyframe[] k){ m_Curve=k.Select(q=>new KF{time=q.time,value=q.value,inSlope=q.inTangent,outSlope=q.outTangent}).ToArray(); }
+  public Keyframe[] keys=>m_Curve.Select(q=>new Keyframe(q.time,q.value,q.inSlope,q.outSlope)).ToArray(); public int length=>m_Curve.Length;
+  public float Evaluate(float t){ var k=m_Curve; if(k.Length==0) return 0; if(t<=k[0].time) return k[0].value; if(t>=k[k.Length-1].time) return k[k.Length-1].value; int i=0; while(t>k[i+1].time) i++; var a=k[i]; var b=k[i+1]; float d=b.time-a.time,u=(t-a.time)/d,u2=u*u,u3=u2*u; return (2*u3-3*u2+1)*a.value+(u3-2*u2+u)*d*a.outSlope+(-2*u3+3*u2)*b.value+(u3-u2)*d*b.inSlope; } }
+}
+namespace UnityEngine { public enum SpritePackingMode { Tight, Rectangle } public class AddComponentMenu : Attribute { public AddComponentMenu(string s){} } public static class Gizmos { public static Color color; public static Matrix4x4 matrix; public static void DrawLine(Vector3 a,Vector3 b){} public static void DrawSphere(Vector3 a,float r){} public static void DrawWireSphere(Vector3 a,float r){} public static void DrawCube(Vector3 a,Vector3 r){} } }

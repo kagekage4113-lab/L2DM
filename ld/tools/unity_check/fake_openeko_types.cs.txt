@@ -3,3 +3,5 @@ namespace Openeko { using UnityEngine;
   public class HairItem { public Transform pivot; public float angle; }
   public class OpenekoSoftBody : MonoBehaviour { public Transform chestL, chestR; public float radius; public void Bounce(float f){} }
 }
+// 立体のスカート(LDSkirt)は、スカート専用の skirt_check.sh で本物を組み立てて動かす。ここでは、つまむ道具と影が呼ぶ口だけ
+namespace Openeko { public class LDSkirt : UnityEngine.MonoBehaviour { public bool IsRunning { get { return false; } } public int Columns, Rows; public UnityEngine.Vector2 Where(UnityEngine.Vector3 p) { return default(UnityEngine.Vector2); } public UnityEngine.Vector3 MoveAt(UnityEngine.Vector2 p) { return default(UnityEngine.Vector3); } public float DistanceTo(UnityEngine.Vector3 p) { return 1f; } public bool Grab(UnityEngine.Vector3 p, float r) { return false; } public void MoveGrab(UnityEngine.Vector3 p) { } public void Release() { } } }
