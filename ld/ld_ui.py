@@ -41,8 +41,30 @@ def raw_files(name, rid):
     return [f for f in sorted(os.listdir(g)) if f.upper().startswith(rid.upper()) and f.lower().rsplit('.', 1)[-1] in EXT
             and not (len(f) > len(rid) and f[len(rid)].isdigit())]   # R1 と R10 を取り違えない
 
+CHECK_LOCK = threading.Lock()
+def checks_of(name):
+    """届いた画像の点検の記録 {ファイル名: 点検の結果}(gemini/_点検.json)。画像が替わった物は捨てる"""
+    g = os.path.join(cdir(name), 'gemini'); f = os.path.join(g, '_点検.json')
+    try: d = json.load(open(f, encoding='utf-8'))
+    except (OSError, ValueError): return {}
+    return {k: v for k, v in d.items() if os.path.exists(os.path.join(g, k)) and abs(os.path.getmtime(os.path.join(g, k)) - v.get('時刻', 0)) < 1}
+
+def check_images(name, want):
+    """登録した画像を点検して記録する。点検だけが失敗しても、登録はそのまま使える"""
+    import ldcheck
+    with CHECK_LOCK:
+        g = os.path.join(cdir(name), 'gemini')
+        try: R = ldcheck.run(cdir(name), want)
+        except (Exception, SystemExit) as e: return dict(判定='注意', 理由=[f'点検できませんでした({e})'])
+        d = checks_of(name); last = None
+        for r in R:
+            r['時刻'] = os.path.getmtime(os.path.join(g, r['画像'])); d[r['画像']] = r
+            if r['番号'] == want[0]: last = r
+        with open(os.path.join(g, '_点検.json'), 'w', encoding='utf-8') as fp: json.dump(d, fp, ensure_ascii=False, indent=1)
+        return last
+
 def requests_info(name):
-    spec = spec_of(name); out = []
+    spec = spec_of(name); out = []; seen = checks_of(name)
     for rid, title, purpose, body, check, *c in ld_requests.build(spec):
         common = c[0] if c else True
         text = (ld_requests.COMMON + "\n\n" if common else "") + body.strip()
@@ -65,7 +87,7 @@ def requests_info(name):
             if not files: purpose = '旧C1は衣装と一体のため保管中。新しいC1をここに貼ってください。' + purpose
         if rid=='C1' and len(files)>1 and spec.get('cloth_sheet'):
             purpose += ' 複数ある時は最新を使い、翼などが重複する時だけ前の画像も照合します。'
-        out.append(dict(rid=rid, legacy=legacy, title=title, purpose=purpose, text=text, check=check, optional=ld_requests.optional_request(spec, rid), files=files))
+        out.append(dict(rid=rid, legacy=legacy, title=title, purpose=purpose, text=text, check=check, optional=ld_requests.optional_request(spec, rid), files=files, checked=next((seen[f] for f in reversed(files) if f in seen), None)))
     return spec, out
 
 def run_py(args, script='ld.py'):
@@ -155,7 +177,7 @@ def preview_png(name, rid, fname):
         ref = _ref_cache[key]; H, W = ref.shape[:2]
     strong = not spec_of(name).get('green_in_character', False)
     f = os.path.join(d, 'gemini', fname)
-    if rid in ('R10', 'F01', 'H01', 'R00') or (rid=='C2' and spec_of(name).get('five_images')) or not os.path.exists(src):      # シート・立ち絵そのものは、元絵と重ねない
+    if rid in ('R10', 'F01', 'H01', 'R00', 'M01') or (rid=='C2' and spec_of(name).get('five_images')) or not os.path.exists(src):      # シート・立ち絵そのものは、元絵と重ねない
         im = Image.open(f).convert('RGB'); W, H = im.size
         k = L.key(f, W, H, strong_despill=strong)
         bg = np.full((H, W, 3), .55, np.float32)
@@ -343,8 +365,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200 if ok else 500, dict(ok=ok, log=log))
             if len(p) == 3 and p[:2] == ['api', 'spec']:   # spec を保存して依頼文を作り直す
                 d = cdir(p[2]); s = spec_of(p[2]); n = b['spec']
-                for k in ('display', 'green_in_character', 'side_hair', 'human_ears', 'mouth_scale', 'format', 'normalize', 'chest_mark', 'h01_back'):
-                    if k in n: s[k] = n[k]
+                for k in ('display', 'green_in_character', 'side_hair', 'human_ears', 'mouth_scale', 'format', 'normalize', 'chest_mark', 'h01_back', 'color_map'):
+                    if k in n and (k != 'color_map' or n[k] or k in s): s[k] = n[k]
                 # 既存の翼・帽子・スリット・振幅など、画面で編集しない設定も維持する。
                 for key,prefix in [('accessories','A'), ('sway','S')]:
                     if key not in n: continue
@@ -417,7 +439,22 @@ class H(BaseHTTPRequestHandler):
                     f = os.path.join(g, fn); W_, H_ = Image.open(f).size
                     k = L.key(f, W_, H_, strong_despill=not spec_of(p[2]).get('green_in_character', False))
                     L.save_rgba(k, src); run_py(['init', d])
-                return self.send(200, dict(ok=True, file=fn))
+                want = [rid] + (['C1'] if rid == 'M01' and raw_files(p[2], 'C1') else [])
+                return self.send(200, dict(ok=True, file=fn, check=check_images(p[2], want) if rid in ('C1', 'M01', 'R04', 'H01', 'F01') else None))
+            if len(p) == 3 and p[:2] == ['api', 'psd']:      # 組み立てた層を PSD に書き出す / {psd: dataURL} があれば、直した層を読み戻す
+                import ldpsd
+                d = cdir(p[2])
+                if jobs.get(p[2], {}).get('running'): raise ValueError('組み立ての途中です。終わってからにしてください。')
+                try:
+                    if b.get('clear'): return self.send(200, dict(ok=True, cleared=ldpsd.clear(d)))
+                    if not b.get('psd'):
+                        f, n = ldpsd.export(d); return self.send(200, dict(ok=True, file=os.path.relpath(f, d).replace(os.sep, '/'), layers=n))
+                    f = os.path.join(d, 'out', '_読み込み.psd')
+                    with open(f, 'wb') as fp: fp.write(base64.b64decode(b['psd'].split(',', 1)[1]))
+                    try: got, odd, lost = ldpsd.imp(d, f)
+                    finally: os.remove(f)
+                    return self.send(200, dict(ok=True, changed=got, unused=odd, missing=lost))
+                except SystemExit as e: raise ValueError(str(e))
             if len(p) == 4 and p[:2] == ['api', 'remove']:  # 消さずに gemini/_使わない/ へ移す
                 f = os.path.basename(p[3]); g = os.path.join(cdir(p[2]), 'gemini'); old = os.path.join(g, '_使わない'); os.makedirs(old, exist_ok=True)
                 dst = os.path.join(old, time.strftime('%m%d_%H%M%S_') + f)

@@ -67,6 +67,8 @@ namespace Openeko
         [NonSerialized] public float addYaw, addPitch, addRoll;
         /// <summary>まぶしい・眠いなどで頭が動く分(度。向きは上と同じ。LDReact が毎コマ入れる)。</summary>
         [NonSerialized] public float feelYaw, feelPitch, feelRoll;
+        /// <summary>喋る声に合わせて頭が動く分(度。向きは上と同じ。LDSpeak が毎コマ入れる)。</summary>
+        [NonSerialized] public float talkYaw, talkPitch, talkRoll;
         /// <summary>カメラと演技で動かしている強さ(0〜1)。</summary>
         public float Weight { get; private set; }
         /// <summary>カメラと演技を重ねた、今コマの値。</summary>
@@ -95,6 +97,7 @@ namespace Openeko
 
         void Update()
         {
+            if (!use) addYaw = addPitch = addRoll = feelYaw = feelPitch = feelRoll = talkYaw = talkPitch = talkRoll = 0f;      // 切った時に、頭が傾いたまま残らないように
             float dt = Time.deltaTime; bool live = use && cameraOn;
             // カメラ: 届いた値へ追いつく。閉じた目だけは、まばたきが浅くならないようにすぐ閉じる
             float k = follow > .001f ? 1f - Mathf.Exp(-dt / follow) : 1f, kb = bodyFollow > .001f ? 1f - Mathf.Exp(-dt / bodyFollow) : 1f;
@@ -103,18 +106,18 @@ namespace Openeko
             LDFaceValues.Reset(now); float a = use ? Mathf.Clamp01(actingWeight) : 0f, w = Ease(camW);
             LDFaceValues.Layer(now, Acting, a); LDFaceValues.Layer(now, cam, w);
             if (a > 0f || acted) given = true; acted = a > 0f; lookW = Over(a, w, LDWordMotion.Gaze); mouthW = Over(a, w, LDWordMotion.Mouth); blinkW = Over(a, w, LDWordMotion.Lids); if ((actingUses & LDWordMotion.Head) == 0) a = 0f;
-            float all = 1f - (1f - a) * (1f - w); Weight = all; bool extra = use && (addYaw != 0f || addPitch != 0f || addRoll != 0f || feelYaw != 0f || feelPitch != 0f || feelRoll != 0f); if (all <= 0f && !given && !extra) { Say(); return; }
+            float all = 1f - (1f - a) * (1f - w); Weight = all; bool extra = use && (addYaw != 0f || addPitch != 0f || addRoll != 0f || feelYaw != 0f || feelPitch != 0f || feelRoll != 0f || talkYaw != 0f || talkPitch != 0f || talkRoll != 0f); if (all <= 0f && !given && !extra) { Say(); return; }
             Give(now, all); given = all > 0f || extra; Say();
         }
         float Over(float a, float w, int kind) { return 1f - (1f - ((actingUses & kind) != 0 ? a : 0f)) * (1f - w); }
         static float Ease(float t) { return t * t * (3f - 2f * t); }
-        void OnDisable() { cameraOn = false; actingWeight = camW = addYaw = addPitch = addRoll = feelYaw = feelPitch = feelRoll = Weight = 0f; LDFaceValues.Reset(now); LDFaceValues.Reset(cam); lookW = mouthW = blinkW = 0f; acted = false; Give(now, 0f); given = false; }
+        void OnDisable() { cameraOn = false; actingWeight = camW = addYaw = addPitch = addRoll = feelYaw = feelPitch = feelRoll = talkYaw = talkPitch = talkRoll = Weight = 0f; LDFaceValues.Reset(now); LDFaceValues.Reset(cam); lookW = mouthW = blinkW = 0f; acted = false; Give(now, 0f); given = false; }
 
         // 1つにした値を、キャラの部品へ渡す。w: 自分で勝手にする動き(首かしげ・まばたき・マウスを追う目)を止める強さ
         void Give(float[] v, float w)
         {
-            float roll = v[LDFaceValues.AngleZ] * rollGain + addRoll + feelRoll, lean = v[LDFaceValues.BodyZ] * bodyGain, yaw = v[LDFaceValues.AngleX] * yawGain + addYaw + feelYaw, pitch = v[LDFaceValues.AngleY] * pitchGain + addPitch + feelPitch; bool r = Rig, art = Art;
-            if (rig != null && rig.solver != null) { rig.solver.driveHead = r ? -Soft(roll, rollMaxRig) : 0f; rig.solver.driveLean = r ? -Soft(lean, leanMaxRig) : 0f; rig.solver.driveWeight = r ? w : 0f; rig.solver.driveHeadWeight = r ? (addRoll + feelRoll != 0f ? 1f : w) : 0f; }   // 解きは右へ傾くのが正
+            float roll = v[LDFaceValues.AngleZ] * rollGain + addRoll + feelRoll + talkRoll, lean = v[LDFaceValues.BodyZ] * bodyGain, yaw = v[LDFaceValues.AngleX] * yawGain + addYaw + feelYaw + talkYaw, pitch = v[LDFaceValues.AngleY] * pitchGain + addPitch + feelPitch + talkPitch; bool r = Rig, art = Art;
+            if (rig != null && rig.solver != null) { rig.solver.driveHead = r ? -Soft(roll, rollMaxRig) : 0f; rig.solver.driveLean = r ? -Soft(lean, leanMaxRig) : 0f; rig.solver.driveWeight = r ? w : 0f; rig.solver.driveHeadWeight = r ? (addRoll + feelRoll + talkRoll != 0f ? 1f : w) : 0f; }   // 解きは右へ傾くのが正
             Vector2 up = art ? faceTurn.RangeY : Vector2.zero; bool artY = up.y - up.x > 0f;
             if (motion != null)
             {

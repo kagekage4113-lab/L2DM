@@ -57,6 +57,9 @@ namespace Openeko
         [LDLabel("次の回の高さの割合", .1f, 1f)] public float hopFade = .55f;
         [LDLabel("踏み切りと着地でためる時間(秒)", 0f, .4f)] public float hopReady = .14f;
 
+        /// <summary>気分で変わる揺れと息の大きさ・速さ(1 で、そのまま)と、ぶるっと震える頭の傾き(度)。LDTalk が入れる。</summary>
+        [NonSerialized] public float moodSize = 1f, moodSpeed = 1f, moodShake; float moodTime;
+
         OpenekoMotion motion; LDFace face; LDFaceDrive drive; OpenekoBlink old; LDPosePlayer poses; LDRigPlayer rig; Transform body;
         Vector2 look; float seed, px = 3f; int seen; bool joy, given;
         float breathAt, breathLong = 4f; bool found;
@@ -111,10 +114,11 @@ namespace Openeko
                 var goal = on && headFollow ? face.Look * busy : Vector2.zero; look += (goal - look) * (1f - Mathf.Exp(-dt / Mathf.Max(.01f, headDelay))); if (goal.sqrMagnitude == 0f && look.sqrMagnitude < 1e-7f) look = Vector2.zero;
                 add = new Vector3(look.x * headYaw, look.y * headPitch, -look.x * headRoll);
             }
+            if (on) { add.z += moodShake; if (moodSpeed != 1f) moodTime += dt * (moodSpeed - 1f); }   // 速さが変わっても、揺れが飛ばないように、ずれた時間をためる
             Give(on && blink, on && sway, add);
             if (motion != null && on && sway)
             {
-                motion.liveSway = Noise(t, motion.swaySeconds, seed) * motion.swayDeg * swaySize; motion.liveIdle = Noise(t, motion.headIdleSeconds, seed + 41.7f) * motion.headIdleDeg * swaySize;
+                float m = t + moodTime; motion.liveSway = Noise(m, motion.swaySeconds, seed) * motion.swayDeg * swaySize * moodSize; motion.liveIdle = Noise(m, motion.headIdleSeconds, seed + 41.7f) * motion.headIdleDeg * swaySize * moodSize;
             }
             if (motion != null) Feet(on && feet, dt);
             Watching(on); Jump(t, dt);
@@ -135,8 +139,8 @@ namespace Openeko
                 var top = motion.headPivot != null ? b.InverseTransformPoint(motion.headPivot.position).y : b.InverseTransformPoint(big.transform.TransformPoint(c.max)).y; motion.liveTall = Mathf.Max(.1f, top - low.y); found = true;
             }
             motion.liveFeet = on && found; if (!motion.liveFeet) return;
-            breathAt += dt / Mathf.Max(.5f, breathLong); if (breathAt >= 1f) { breathAt = Mathf.Repeat(breathAt, 1f); breathLong = Pick(breathRange) * motion.breathSeconds / 4f; }
-            motion.liveBreath = Breathe(breathAt); motion.liveRise = breathSize; motion.liveLean = feetLean;
+            breathAt += dt * moodSpeed / Mathf.Max(.5f, breathLong); if (breathAt >= 1f) { breathAt = Mathf.Repeat(breathAt, 1f); breathLong = Pick(breathRange) * motion.breathSeconds / 4f; }
+            motion.liveBreath = Breathe(breathAt); motion.liveRise = breathSize * moodSize; motion.liveLean = feetLean;
         }
         static float Pick(Vector2 v) { return UnityEngine.Random.Range(Mathf.Min(v.x, v.y), Mathf.Max(v.x, v.y)); }
 

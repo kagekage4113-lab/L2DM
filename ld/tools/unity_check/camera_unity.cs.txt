@@ -1,8 +1,11 @@
 // camera_check.sh 用: 仮の Unity に足す物(声の口パクの型・目の切り抜きの型・JSON の書き出し)と、目・眉のシェーダー(ld/unity/Shaders/LDFaceLayer.shader)を1画素ずつ写した計算。
 using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.Reflection; using System.Text; using UnityEngine;
-namespace uLipSync { public struct LipSyncInfo { public string phoneme; public float volume; } public class Ev { readonly List<Action<LipSyncInfo>> l=new List<Action<LipSyncInfo>>(); public void AddListener(Action<LipSyncInfo> a)=>l.Add(a); public void RemoveListener(Action<LipSyncInfo> a)=>l.Remove(a); public void Invoke(LipSyncInfo i){ foreach(var a in l.ToArray()) a(i); } } public class uLipSync : MonoBehaviour { public Ev onLipSyncUpdate=new Ev(); } }
+namespace uLipSync { public struct LipSyncInfo { public string phoneme; public float volume, rawVolume; } public class Ev { readonly List<Action<LipSyncInfo>> l=new List<Action<LipSyncInfo>>(); public void AddListener(Action<LipSyncInfo> a)=>l.Add(a); public void RemoveListener(Action<LipSyncInfo> a)=>l.Remove(a); public void Invoke(LipSyncInfo i){ foreach(var a in l.ToArray()) a(i); } } public class uLipSync : MonoBehaviour { public Ev onLipSyncUpdate=new Ev(); } }
 namespace UnityEngine {
-  public class SpriteMask : Renderer { public Sprite sprite; } public class AudioClip : Object {} public class AudioSource : Behaviour { public AudioClip clip; public bool isPlaying; public void Play(){} public void Stop(){} }
+  public class SpriteMask : Renderer { public Sprite sprite; } 
+  // 声: 時計(Time.time)に合わせて鳴っている事にする。音は出さない
+  public class AudioClip : Object { public float[] data; public int samples,channels,frequency; public float length=>frequency>0?samples/(float)frequency:0; public static AudioClip Create(string n,int len,int ch,int hz,bool stream)=>new AudioClip{name=n,samples=len,channels=ch,frequency=hz,data=new float[len*ch]}; public bool SetData(float[] d,int at){ Array.Copy(d,0,data,at,d.Length); return true; } }
+  public class AudioSource : Behaviour { public AudioClip clip; public bool loop,playOnAwake; float from=-1; public static Action<AudioSource> Played; public bool isPlaying=>from>=0&&clip!=null&&Time.time-from<clip.length; public float time=>isPlaying?Time.time-from:0; public void Play(){ from=Time.time; Played?.Invoke(this); } public void Stop(){ from=-1; } }
   public enum ColorSpace { Gamma, Linear } public static class QualitySettings { public static int antiAliasing; public static ColorSpace activeColorSpace=ColorSpace.Gamma; } public enum CameraClearFlags { Skybox=1, SolidColor, Depth, Nothing } public static class RenderSettings { public static Color ambientLight=new Color(.2f,.2f,.2f,1); }
   public enum FullScreenMode { ExclusiveFullScreen, FullScreenWindow, MaximizedWindow, Windowed } public class WaitForSeconds { public WaitForSeconds(float s){} }
   public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
@@ -14,7 +17,7 @@ namespace UnityEngine {
     public static string Write(object o){ if(o==null) return "\"\""; if(o is string){ var b=new StringBuilder("\""); foreach(char c in (string)o) b.Append(c=='"'||c=='\\'?"\\"+c:c<' '?"\\u"+((int)c).ToString("x4"):c.ToString()); return b.Append('"').ToString(); } if(o is bool) return (bool)o?"true":"false"; if(o is float) return ((float)o).ToString("R",ci); if(o is int) return ((int)o).ToString(ci);
       if(o is IList){ var l=new List<string>(); foreach(var x in (IList)o) l.Add(Write(x)); return "["+string.Join(",",l)+"]"; } var m=new List<string>(); foreach(var f in o.GetType().GetFields(BindingFlags.Public|BindingFlags.Instance)) if(!f.IsNotSerialized) m.Add("\""+f.Name+"\":"+Write(f.GetValue(o))); return "{"+string.Join(",",m)+"}"; } }
 }
-namespace Openeko { public class OpenekoSubtitle : MonoBehaviour { public void Play(){} } }
+namespace Openeko { public class OpenekoSubtitle : MonoBehaviour { public class Line {} public Line[] lines; public string now=""; public void Play(){} public void SetLine(string s){ now=s; } } public class OpenekoVoiceReceiver : MonoBehaviour {} }
 namespace StageRun { public static class FaceLayer {
   static float Sat(double x)=>x<0?0:x>1?1:(float)x; static float Lerp(float a,float b,float t)=>a+(b-a)*t; static float Step(float a,float b,float x){ float t=Sat((x-a)/(b-a)); return t*t*(3-2*t); }
   // tex2Dlod(_CurveTex, u): 1行の絵を、となりの点と混ぜて読む

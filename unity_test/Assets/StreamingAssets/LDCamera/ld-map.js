@@ -22,7 +22,7 @@ export function eyeOpen(blink, rest, shut) {
   return open < 0.2 ? 0 : open; // ほとんど閉じたら、閉じきる(薄目のまま止まって見えないように)
 }
 
-/** @typedef {{ mirror: boolean, shut: number, body: boolean }} MapOptions */
+/** arms: 手を上げた時に、体の傾きを止める部品(使わなければ null) @typedef {{ mirror: boolean, shut: number, body: boolean, arms?: import("./ld-arms.js").ArmGuard | null, now?: number }} MapOptions */
 
 export class LDMap {
   open = [1, 1]; // 画面の左・右
@@ -40,7 +40,8 @@ export class LDMap {
       const want = face ? eyeOpen(face.shapes[key] ?? 0, rest?.shapes[key] ?? 0.1, o.shut) : 1;
       this.open[i] = want < this.open[i] ? want : this.open[i] + (want - this.open[i]) * (1 - Math.exp(-dt / 0.03)); // 閉じるのはすぐ、開くのは少しだけなめらかに
     });
-    const lean = p.angleZ * 0.2 - (o.body && body ? body.params.bodyAngleZ * body.weight : 0);
+    let torso = o.body && body ? body.params.bodyAngleZ : 0; if (o.arms && body) torso = o.arms.hold(torso, o.now ?? 0);
+    const lean = p.angleZ * 0.2 - (o.body && body ? torso * body.weight : 0);
     return [p.angleX, -p.angleY, p.angleZ, 0, 0, clamp(lean, -30, 30), this.open[0], this.open[1], -p.gazeX, p.gazeY, p.mouthOpen, p.mouthForm, p.browY, p.eyeSmile]
       .map((v) => Math.round(v * 1000) / 1000);
   }
