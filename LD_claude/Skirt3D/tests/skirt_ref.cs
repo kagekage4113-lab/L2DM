@@ -1,10 +1,10 @@
 // LDSkirtCore だけを動かして、NeDO と同じ条件(チュール・空気・そよ風・こすれ無し、腰は決まった道すじ)の答えを書き出す
-//   mcs -out:ref.exe skirt_ref.cs ../../../ld/unity/Sway/Runtime/LDSkirtCore.cs <LDLabel の代わり>; mono ref.exe <out.json> [full]
+//   mcs -out:ref.exe skirt_ref.cs ../../../ld/unity/Sway/Runtime/LDSkirtCore.cs <LDLabel・InspectorName の代わり>; mono ref.exe <out.json> [full]
 using System; using System.IO; using System.Linq; using System.Globalization; using System.Text; using Openeko;
 namespace Openeko { public class LDLabelAttribute : Attribute { public LDLabelAttribute(string s){} public LDLabelAttribute(string s,float a,float b){} } }
 static class SkirtRef { static int Main(string[] a){ var ci=CultureInfo.InvariantCulture; bool full=a.Length>1&&a[1]=="full"; int A=18,B=12,R=12,ring=A+B; var rest=new LDV3[ring*(R+1)];
   for(int j=0;j<=R;j++) for(int i=0;i<ring;i++){ double g=i<=A?Math.PI*i/A:Math.PI+Math.PI*(i-A)/B,t=j/(double)R,half=.135+.155*t; rest[j*ring+i]=new LDV3((float)(-half*Math.Cos(g)),(float)(-.40*t),(float)(.78*half*Math.Sin(g))); }
-  var f=new LDSkirtFabric(); f.weight=.12f; if(!full){ f.stretch=75f; f.shear=18f; f.bend=.5f; f.air=0f; f.breeze=0f; f.tulle=0f; f.waistFollow=0f; f.rub=0f; f.bare=true; } f.steps=float.Parse(a.Length>2?a[2]:"10",ci)>0?int.Parse(a.Length>2?a[2]:"10"):10;
+  var f=new LDSkirtFabric(); f.weight=.12f; f.hemWeight=.02f; f.gravity=1f; f.light=1f; f.flare=0f; f.cup=0f; if(!full){ f.stretch=75f; f.shear=18f; f.bend=.5f; f.pleat=.5f; f.air=0f; f.breeze=0f; f.tulle=0f; f.waistFollow=0f; f.rub=0f; f.bare=true; } f.steps=float.Parse(a.Length>2?a[2]:"10",ci)>0?int.Parse(a.Length>2?a[2]:"10"):10;
   var c=new LDSkirtCore(rest,A,ring,R,f); c.Reset(new LDHip()); int N=150; var hip=new float[N+1][]; for(int i=0;i<=N;i++){ double t=i/60.0,u=Math.Min(1,Math.Max(0,(t-.3)/.45)),x=.2*u*u*(3-2*u),y=t>1.3&&t<1.75?.06*4*(t-1.3)/.45*(1-(t-1.3)/.45):0; hip[i]=new[]{(float)x,(float)y,0f,0f}; }
   var s=new StringBuilder("{\"ring\":"+ring+",\"weight\":0.12,\"rest\":["); Func<System.Collections.Generic.IEnumerable<LDV3>,string> J=q=>string.Join(",",q.Select(p=>p.x.ToString("R",ci)+","+p.y.ToString("R",ci)+","+p.z.ToString("R",ci)));
   s.Append(J(rest)+"],\"tris\":["+string.Join(",",c.Triangles)+"],\"hemMass\":["+string.Join(",",c.HemMass().Select(q=>q.ToString("R",ci)))+"],\"hip\":["+string.Join(",",hip.SelectMany(q=>q).Select(q=>q.ToString("R",ci)))+"],\"frames\":["); var sw=System.Diagnostics.Stopwatch.StartNew();

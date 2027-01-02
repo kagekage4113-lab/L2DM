@@ -26,13 +26,13 @@ namespace Openeko
 
         public void Draw(SpriteRenderer skirt, LDSkirtCore core, int ring, int across, int down, float open, Edges edge, float metres, float sin)
         {
-            bool show = open > .02f && skirt.enabled; if (mr.enabled != show) mr.enabled = show; if (!show) return; float k = 1f / metres; var col = skirt.color;
+            bool show = open > .02f && skirt.enabled; if (mr.enabled != show) mr.enabled = show; if (!show) return; float k = 1f / metres, tall = Mathf.Abs(core.rest[core.At(0, down)].y) * k; var col = skirt.color;
             for (int j = 0; j <= down; j++)
             {
                 float inset = Mathf.Lerp(.2f, .03f, Mathf.Clamp01((j / (float)down - .35f) / .5f));   /* 上の方は前の布に隠れるので、横からのぞかないように狭くする */ edge(j, out Vector2 l, out Vector2 r); int first = core.At(across, j); LDV3 a = core.Local(core.At(ring, j)), b = core.Local(first); float lo = Mathf.Min(a.x, b.x), hi = Mathf.Max(a.x, b.x), ya = a.y - a.z * sin, yb = b.y - b.z * sin; for (int i = 0; i < cols; i++) { float x = core.Local(core.At(across + i, j)).x; lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x); }
                 for (int i = 0; i < cols; i++)
                 {
-                    var p = core.Local(core.At(across + i, j)); float u = Mathf.Clamp01((p.x - lo) / Mathf.Max(1e-5f, hi - lo)), e = Mathf.Lerp(inset, 1f - inset, u), s = 1f - i / (float)(cols - 1); var at = Vector2.Lerp(l, r, e); at.y += (p.y - p.z * sin - Mathf.Lerp(ya, yb, s)) * k; int q = j * cols + i; v[q] = at;
+                    var p = core.Local(core.At(across + i, j)); float u = Mathf.Clamp01((p.x - lo) / Mathf.Max(1e-5f, hi - lo)), e = Mathf.Lerp(inset, 1f - inset, u), s = 1f - i / (float)(cols - 1); var at = Vector2.Lerp(l, r, e); at.y += Mathf.Clamp((p.y - p.z * sin - Mathf.Lerp(ya, yb, s)) * k, -.3f * tall, .03f * tall) * Mathf.Clamp01(8f * u * (1f - u));   /* 布が大きく開いても、前の布の輪郭の外へは出さない */ int q = j * cols + i; v[q] = at;
                     var side = core.Local(core.At(across + i + 1, j)) - core.Local(core.At(across + i - 1, j)); float len = side.Length, turn = len > 1e-6f ? side.z / len : 0f, f = Mathf.Clamp(.92f + .28f * turn - .12f * (1f - j / (float)down), .6f, 1.15f); c[q] = new Color(tint.r * f * col.r, tint.g * f * col.g, tint.b * f * col.b, col.a);
                 }
             }
