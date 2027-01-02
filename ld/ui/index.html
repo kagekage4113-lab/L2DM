@@ -87,6 +87,7 @@ pre{white-space:pre-wrap;background:#1f1d1b;color:#e9e4dc;border-radius:8px;padd
 <nav>
   <div id="chars"></div>
   <button style="width:100%;margin-top:10px" onclick="showNew()">＋ 新しいキャラ</button>
+  <button style="width:100%;margin-top:6px" onclick="showCarry()" title="動かす仕組みと、できあがったキャラを、別の Unity プロジェクトへ1回で入れる">ほかの Unity へ持っていく</button>
 </nav>
 <main id="main"><div class="empty">左からキャラを選ぶか、新しく作ってください。</div></main>
 </div>
@@ -173,6 +174,25 @@ async function loadChars(){
   const j=await api('/api/chars');
   $('#chars').innerHTML=j.chars.map(c=>`<div class="c ${c.name===CUR?'on':''}" onclick="openChar('${c.name}')">${esc(c.display)}<small>${c.name}・${c.have}/${c.need}${c.built?'・作成済み':''}${c.review?'・要確認 '+c.review+'件':''}</small></div>`).join('')||'<div class="muted">まだありません</div>';
   return j;
+}
+
+// ------------------------------------------------ ほかの Unity へ持っていく
+async function showCarry(){
+  CUR=null; loadChars(); $('#hdr').innerHTML='';
+  const j=await api('/api/carry').catch(e=>({chars:[],error:e.message}));
+  $('#main').innerHTML=`<h2><span class="n">→</span>ほかの Unity へ持っていく</h2>
+  <div class="panel" style="max-width:760px">
+    <p class="muted">動かす仕組み・シェーダー・姿勢と動き・立体の腕・口パク・カメラの画面・要る設定と、選んだキャラを、1回で全部入れます。持っていく先の Unity は閉じておいてください。書き替える前の物は「LD_前のファイル」に残ります。</p>
+    <div class="row"><label>持っていく先のフォルダ</label><input type="text" id="cProj" placeholder="例: C:\\Unity\\MyGame（Assets が入っている所）" style="flex:1;min-width:300px"></div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">${j.chars.map(c=>`<label><input type="checkbox" name="cChar" value="${esc(c)}"> ${esc(c)}</label>`).join(' ')||'まだ、Unity に入れたキャラがありません'}</div>
+    <div class="row" style="margin-top:12px"><button class="main" id="cGo" onclick="carry()">全部入れる</button><span class="muted">終わると、入った物と足りない物が下に出ます。</span></div>
+    <div id="cLog"></div>
+  </div>`;
+}
+async function carry(){
+  const chars=[...document.querySelectorAll('[name=cChar]:checked')].map(x=>x.value); $('#cGo').disabled=true; $('#cLog').innerHTML='<pre>入れています。</pre>';
+  try{ const j=await api('/api/carry',{project:$('#cProj').value,chars}); $('#cLog').innerHTML=`<pre>${esc(j.log)}</pre>`; toast(j.ok?'入れました':'足りない物があります。一覧を見てください'); }catch(e){ $('#cLog').innerHTML=`<pre>${esc(e.message)}</pre>` }
+  $('#cGo').disabled=false;
 }
 
 // ------------------------------------------------ 新しいキャラ

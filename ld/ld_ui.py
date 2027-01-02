@@ -224,6 +224,8 @@ class H(BaseHTTPRequestHandler):
                 import eyemaker
                 if jobs.get(p[2], {}).get('running'): raise ValueError('組み立ての途中です。終わってから開いてください。')
                 return self.send(200, eyemaker.data(cdir(p[2])))
+            if p == ['api', 'carry']:
+                import carry; return self.send(200, dict(chars=carry.chars(carry.SRC)))
             if p == ['api', 'chars']:
                 os.makedirs(CHARS, exist_ok=True); L_ = []
                 for n in sorted(os.listdir(CHARS)):
@@ -464,6 +466,11 @@ class H(BaseHTTPRequestHandler):
                 if not os.path.isfile(os.path.join(cdir(p[2]), 'source', '立ち絵.png')):
                     raise ValueError('先にR00に立ち絵を登録してください。')
                 return self.send(200, dict(started=start_job(p[2], 'build', ['build', cdir(p[2])])))
+            if p == ['api', 'carry']:      # できあがったキャラと、動かす仕組みの全部を、別の Unity プロジェクトへ
+                import carry; proj = (b.get('project') or '').strip().strip('"'); names = b.get('chars') or []
+                if not os.path.isdir(os.path.join(proj, 'Assets')): raise ValueError('別の Unity プロジェクトのフォルダ(Assets が入っている所)を入れてください')
+                if not names or any(n not in carry.chars(carry.SRC) for n in names): raise ValueError('持っていくキャラを選んでください')
+                ok, log = run_py([proj] + names, 'carry.py'); return self.send(200, dict(ok=ok, log=log))
             if len(p) == 3 and p[:2] == ['api', 'install']:
                 proj = b.get('project') or settings()['unity_project']
                 if not os.path.isdir(os.path.join(proj, 'Assets')): raise ValueError('Unity プロジェクトのフォルダ(Assets が入っている所)を指定してください')

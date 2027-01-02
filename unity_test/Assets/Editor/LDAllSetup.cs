@@ -57,7 +57,7 @@ public static class LDAllSetup
     }
 
     // 選んでいる物(フォルダか、その中のファイル)から、キャラのフォルダを探す
-    static string Folder()
+    internal static string Folder()
     {
         string p = Selection.activeObject != null ? AssetDatabase.GetAssetPath(Selection.activeObject) : ""; if (string.IsNullOrEmpty(p) || !p.StartsWith("Assets/LD/")) return "";
         string[] s = p.Split('/'); string dir = "Assets/LD/" + s[2]; return File.Exists(dir + "/Layout/rough_layout.json") ? dir : "";

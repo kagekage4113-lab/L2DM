@@ -5,7 +5,8 @@
   python ld.py init   <キャラのフォルダ> <立ち絵.png>   … フォルダを作り、依頼文と 立ち絵_緑背景.png を出す(spec.json を書き換えてから再度 init で依頼文を作り直せる)
   python ld.py status <キャラのフォルダ>                 … 届いた画像 / 足りない画像
   python ld.py build  <キャラのフォルダ>                 … 全部作る → out/unity/ と out/report.md
-  python ld.py install <キャラのフォルダ> <Unityプロジェクト>  … Assets/LD/<名前>/ に入れる(骨・脚・立体の腕・顔の向きのデータも作る)
+  python ld.py install <キャラのフォルダ> <Unityプロジェクト>  … Assets/LD/<名前>/ に入れる(骨・脚・立体の腕・顔の向きのデータも作る。別の Unity なら、動かす仕組みも入れる)
+  できあがったキャラを別の Unity へ持っていく: python carry.py <別の Unity プロジェクト> <キャラ>
   python ld.py rig    <キャラのフォルダ> [--unity <Unityプロジェクト>]  … 骨を測って rig/ (rig.json・素材・足りない素材の一覧)を作る。詳しくは rig/store.py
 フォルダ: <キャラ>/spec.json, source/立ち絵.png, gemini/(R01〜, A1〜 で始まる名前の画像), 依頼/, out/
 """
@@ -1415,6 +1416,7 @@ if __name__ == '__main__':
                 q = subprocess.run(args, cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, encoding='utf-8', errors='replace')
                 print('全身リグの素材:', (q.stdout + q.stderr).strip().splitlines()[-1] if (q.stdout + q.stderr).strip() else ('作り直した' if q.returncode == 0 else '作り直せなかった'))
     elif c == 'install':
+        import carry; carry.system(sys.argv[3])      # 入れる先が別の Unity プロジェクトなら、動かす仕組み・シェーダー・共通データ・設定も先に入れる
         cmd_install(sys.argv[2], sys.argv[3])
         from rig import everything      # 顔の向き・骨・脚・腕・立体の腕まで、1回で全部用意する。作れない物があっても、ほかはそのまま使える
         everything.run(sys.argv[2], sys.argv[3])

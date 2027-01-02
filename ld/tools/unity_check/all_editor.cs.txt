@@ -13,13 +13,16 @@ namespace UnityEditor {
   }
 }
 namespace UnityEditor.SceneManagement {
-  public enum NewSceneSetup { DefaultGameObjects } public enum NewSceneMode { Single }
+  public enum NewSceneSetup { DefaultGameObjects } public enum NewSceneMode { Single } public enum OpenSceneMode { Single, Additive }
   public static class EditorSceneManager { public static string path=""; public static bool ready; static Dictionary<string,GameObject> held=new Dictionary<string,GameObject>();
     static UnityEngine.SceneManagement.Scene Now=>new UnityEngine.SceneManagement.Scene{path=path}; public static UnityEngine.SceneManagement.Scene GetActiveScene()=>Now; public static bool SaveCurrentModifiedScenesIfUserWantsTo()=>true; public static bool MarkSceneDirty(UnityEngine.SceneManagement.Scene s)=>true;
     public static bool SaveScene(UnityEngine.SceneManagement.Scene s,string p=null){ if(p!=null) path=p; File.WriteAllText(path,GameObject.Find("Avatar_LD")!=null?"組み立て済み":""); return true; }
     public static UnityEngine.SceneManagement.Scene NewScene(NewSceneSetup a,NewSceneMode b){ Drop(); path=""; return Now; }
     // 場面を開く: 中身は「組み立て済みかどうか」だけを覚える。写しを開いた時は、同じアバターをそのまま使う
     public static UnityEngine.SceneManagement.Scene OpenScene(string p){ if(File.ReadAllText(p)!="組み立て済み") Drop(); path=p; return Now; }
+    // もう1つ開く: 中身だけを別に持つ場面。閉じると、移されなかった物は消える
+    public static UnityEngine.SceneManagement.Scene OpenScene(string p,OpenSceneMode m){ var before=World.roots.ToArray(); var g=Stage.Load(LDMotionSetup.stage); g.name="Avatar_LD"; if(GameObject.Find("Avatar_LD_keep")==null) g.AddComponent<LDCameraLink>(); var c=new GameObject("Main Camera"); c.AddComponent<Camera>(); UnityEngine.SceneManagement.Scene.extra=World.roots.Where(t=>!before.Contains(t)).Select(t=>t.gameObject).ToList(); return new UnityEngine.SceneManagement.Scene{path=p}; }
+    public static bool CloseScene(UnityEngine.SceneManagement.Scene s,bool remove){ foreach(var g in UnityEngine.SceneManagement.Scene.extra.ToArray()) World.Kill(g); UnityEngine.SceneManagement.Scene.extra=null; return true; }
     static void Drop(){ foreach(var t in World.roots.ToArray()) World.Kill(t.gameObject); } }
 }
 public static class LDMotionSetup { public static string stage; public static int made; public static bool SetupNew(){ foreach(var t in World.roots.ToArray()) World.Kill(t.gameObject); made++; var g=Stage.Load(stage); g.name="Avatar_LD"; g.comps.RemoveAll(c=>c is LDRigPlayer||c is LDRigSolver||c is LDPosePlayer||c is LDFaceTurn); return true; } }
@@ -34,5 +37,8 @@ static class AllRun {
     Ok("カメラ・目・口・しぐさ",g.GetComponent<LDCameraLink>()!=null&&g.GetComponent<LDEyes>()!=null&&g.GetComponent<LDMouth>()!=null&&g.GetComponent<LDIdle>()!=null&&g.GetComponent<LDSpeak>()!=null); string r=say.Last(); Ok("最後の一覧",r.Contains("○ 体の動き")&&(m!=null?r.Contains("○ 立体の腕"):r.Contains("× 立体の腕")&&r.Contains("切り離せない"))); Console.WriteLine("      "+r.Replace("\n","\n      "));
     int n=g.comps.Count; say.Clear(); UnityEditor.EditorUtility.pick=1; LDAllSetup.Build(); Ok("もうある時は聞く。やめると何も変えない",say.Count==1&&LDMotionSetup.made==1);
     UnityEditor.EditorUtility.pick=0; LDAllSetup.Build(); Ok("「足りない物を足す」は、二重に付けず、組み立て直さない",LDMotionSetup.made==1&&g.comps.Count==n); if(m!=null){ m.thickness=.7f; LDAllSetup.Build(); Ok("手で直した数値が残る",g.GetComponent<LDArm3D>().thickness==.7f); }
-    UnityEditor.EditorUtility.pick=2; LDAllSetup.Build(); Ok("「作り直す」は、組み立てからやり直す",LDMotionSetup.made==2&&GameObject.Find("Avatar_LD").comps.Count==n); return bad==0?0:1; }
+    say.Clear(); LDCarrySetup.Look(); Ok("「入っている物を調べる」",say.Last().Contains("全部ある")&&say.Last().Contains("○ 部品の絵・骨")&&say.Last().Split(new[]{"\n"+a[2]+"\n"},StringSplitOptions.None)[1].Split('\n')[0].Contains("立体の腕")==has("Rig/arm3d/arm3d.json")); File.Move("Assets/OpenekoLD/Poses/ld_poses.json","x.json"); LDCarrySetup.Look(); File.Move("x.json","Assets/OpenekoLD/Poses/ld_poses.json"); Ok("  1つ抜くと、何が無いかを言う",say.Last().Contains("1個 無い")&&say.Last().Contains("ld_poses.json")); Console.WriteLine("      "+say[0].Replace("\n","\n      "));
+    UnityEditor.EditorUtility.pick=2; LDAllSetup.Build(); Ok("「作り直す」は、組み立てからやり直す",LDMotionSetup.made==2&&GameObject.Find("Avatar_LD").comps.Count==n); 
+    say.Clear(); LDCarrySetup.Put(); Ok("キャラの元の場面では、置かない",say.Last().Contains("置きたい場面を開いて")); foreach(var t in World.roots.ToArray()) World.Kill(t.gameObject); File.WriteAllText("Assets/mine.unity",""); UnityEditor.SceneManagement.EditorSceneManager.path="Assets/mine.unity"; var mine=new GameObject("自分の物");
+    LDCarrySetup.Put(); var av=GameObject.Find("Avatar_LD_"+a[2]); Ok("自分の場面に置く",av!=null&&av.GetComponent<LDCameraLink>()!=null&&!av.GetComponent<LDCameraLink>().openBrowser&&GameObject.Find("自分の物")!=null&&GameObject.Find("Main Camera")!=null&&UnityEditor.SceneManagement.EditorSceneManager.path=="Assets/mine.unity"); File.Delete("Assets/mine.unity"); return bad==0?0:1; }
 }
