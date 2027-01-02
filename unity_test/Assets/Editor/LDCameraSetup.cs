@@ -14,26 +14,30 @@ public static class LDCameraSetup
     const string Title = "LD カメラ", SceneName = "scene_camera.unity";
 
     [MenuItem("LD/18 カメラで動かす (Camera)", false, 18)]
-    public static void Build()
+    public static void Build() { Make(true); }
+
+    /// <summary>今開いているキャラのシーンから scene_camera を作り、素材のある部品を全部付ける。ask: もうある写しを作り直す前に聞く</summary>
+    internal static bool Make(bool ask)
     {
         string scene = EditorSceneManager.GetActiveScene().path ?? "";
-        if (scene == "") { Say("キャラのシーン(例: Assets/LD/OpenekoFull/scene.unity)を開いてから押してください。"); return; }
-        if (Avatar() == null) { Say("シーンにアバターがありません。先に「LD > 1 組み立て」を押してください。"); return; }
-        if (!File.Exists(Path.Combine(Application.streamingAssetsPath, "LDCamera/index.html"))) { Say("カメラの画面がありません。リポジトリの unity_test/Assets/StreamingAssets/LDCamera を、このプロジェクトの同じ場所へ写してください。"); return; }
-        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        if (scene == "") { Say("キャラのシーン(例: Assets/LD/OpenekoFull/scene.unity)を開いてから押してください。"); return false; }
+        if (Avatar() == null) { Say("シーンにアバターがありません。先に「LD > 1 組み立て」を押してください。"); return false; }
+        if (!File.Exists(Path.Combine(Application.streamingAssetsPath, "LDCamera/index.html"))) { Say("カメラの画面がありません。リポジトリの unity_test/Assets/StreamingAssets/LDCamera を、このプロジェクトの同じ場所へ写してください。"); return false; }
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
         string dir = Path.GetDirectoryName(scene).Replace('\\', '/'), copy = dir + "/" + SceneName;
         if (scene != copy)
         {
-            if (File.Exists(copy) && !EditorUtility.DisplayDialog(Title, copy + " を、今のシーンから作り直します。\nこの写しで手で直した数値は消えます。", "作り直す", "やめる")) return;
-            if (!AssetDatabase.CopyAsset(scene, copy)) { AssetDatabase.DeleteAsset(copy); if (!AssetDatabase.CopyAsset(scene, copy)) { Say("シーンの写しを作れませんでした: " + copy); return; } }
+            if (ask && File.Exists(copy) && !EditorUtility.DisplayDialog(Title, copy + " を、今のシーンから作り直します。\nこの写しで手で直した数値は消えます。", "作り直す", "やめる")) return false;
+            if (!AssetDatabase.CopyAsset(scene, copy)) { AssetDatabase.DeleteAsset(copy); if (!AssetDatabase.CopyAsset(scene, copy)) { Say("シーンの写しを作れませんでした: " + copy); return false; } }
             EditorSceneManager.OpenScene(copy);
         }
-        var avatar = Avatar(); if (avatar == null) return;
+        var avatar = Avatar(); if (avatar == null) return false;
         if (avatar.GetComponent<LDRigPlayer>() == null && File.Exists(dir + "/Rig/rig.json")) LDRigSetup.AttachFrom(avatar, dir).showButtons = false;   // 動きは、ブラウザの画面から選ぶ
         if (avatar.GetComponent<LDArm3D>() == null && avatar.GetComponent<LDRigPlayer>() != null) LDArm3DSetup.Attach(avatar, dir);   // Rig/arm3d があれば立体の腕
         if (avatar.GetComponent<LDFaceTurn>() == null && File.Exists(dir + "/Layout/ld_faceturn.json")) LDFaceTurnSetup.Setup();
         var link = Attach(avatar); EditorSceneManager.MarkSceneDirty(avatar.scene); EditorSceneManager.SaveScene(avatar.scene); Selection.activeGameObject = avatar;
         Debug.Log("[LD カメラ] " + copy + " に付けました。再生すると、ブラウザにカメラの画面が開きます。", link);
+        return true;
     }
 
     /// <summary>アバターに部品を付ける(もうあれば、つなぎ先だけを入れ直す)</summary>

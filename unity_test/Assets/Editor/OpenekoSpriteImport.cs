@@ -10,7 +10,7 @@ public class OpenekoSpriteImport : AssetPostprocessor
 
     void OnPreprocessTexture()
     {
-        if (!assetPath.StartsWith("Assets/Openeko/Parts/") && !assetPath.StartsWith("Assets/Reimu/Parts/") && !assetPath.StartsWith("Assets/OpenekoLD/Parts/") && !(assetPath.StartsWith("Assets/LD/") && assetPath.Contains("/Parts/"))) return;
+        if (!assetPath.StartsWith("Assets/Openeko/Parts/") && !assetPath.StartsWith("Assets/Reimu/Parts/") && !assetPath.StartsWith("Assets/OpenekoLD/Parts/") && !(assetPath.StartsWith("Assets/LD/") && (assetPath.Contains("/Parts/") || assetPath.Contains("/Rig/arm3d/")))) return;
         var ti = (TextureImporter)assetImporter;
         ti.textureType = TextureImporterType.Sprite;
         ti.spriteImportMode = SpriteImportMode.Single;

@@ -55,7 +55,9 @@ def sleeve(a, n=20, step=6.):
     at = np.arange(t[A].min(), t[A].max(), step); end = None
     for q in at:
         m = A & (abs(t - q) < 4)
-        if q > .3 * ln and m.sum() > 20 and (skin & m).sum() / m.sum() > .5: end = q; break
+        if q > .3 * ln and m.sum() > 20 and (skin & m).sum() / m.sum() > .5:
+            k = A & (t > q - 4) & (t < q + .12 * ln)      # 袖口の金色の線なども肌の色に見える。その先まで肌が続く所だけを、袖の終わりにする
+            if (skin & k).sum() / k.sum() > .5: end = q; break
     if end is None: end = at[-1]
     rows = []
     for q in np.arange(at[0] + 2, end + 4, step):

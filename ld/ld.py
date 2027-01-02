@@ -5,7 +5,7 @@
   python ld.py init   <キャラのフォルダ> <立ち絵.png>   … フォルダを作り、依頼文と 立ち絵_緑背景.png を出す(spec.json を書き換えてから再度 init で依頼文を作り直せる)
   python ld.py status <キャラのフォルダ>                 … 届いた画像 / 足りない画像
   python ld.py build  <キャラのフォルダ>                 … 全部作る → out/unity/ と out/report.md
-  python ld.py install <キャラのフォルダ> <Unityプロジェクト>  … Assets/LD/<名前>/ にコピー(顔を左右・上下へ向けるデータも、絵から作って入れる)
+  python ld.py install <キャラのフォルダ> <Unityプロジェクト>  … Assets/LD/<名前>/ に入れる(骨・脚・立体の腕・顔の向きのデータも作る)
   python ld.py rig    <キャラのフォルダ> [--unity <Unityプロジェクト>]  … 骨を測って rig/ (rig.json・素材・足りない素材の一覧)を作る。詳しくは rig/store.py
 フォルダ: <キャラ>/spec.json, source/立ち絵.png, gemini/(R01〜, A1〜 で始まる名前の画像), 依頼/, out/
 """
@@ -1395,7 +1395,7 @@ def cmd_install(cdir, project):
     for sub in ('Parts', 'Layout'):
         os.makedirs(P(dst, sub), exist_ok=True)
         for f in os.listdir(P(cdir, 'out', 'unity', sub)): shutil.copy(P(cdir, 'out', 'unity', sub, f), P(dst, sub, f))
-    print('コピーしました:', dst, '\nUnity で新規は「LD > 0 シーンを作る」の後、対象のシーンで「LD > 1〜11 一括セットアップ」を押してください。')
+    print('コピーしました:', dst)
 
 if __name__ == '__main__':
     if len(sys.argv) < 3: raise SystemExit(__doc__)
@@ -1416,9 +1416,8 @@ if __name__ == '__main__':
                 print('全身リグの素材:', (q.stdout + q.stderr).strip().splitlines()[-1] if (q.stdout + q.stderr).strip() else ('作り直した' if q.returncode == 0 else '作り直せなかった'))
     elif c == 'install':
         cmd_install(sys.argv[2], sys.argv[3])
-        import subprocess      # 顔の向き(左右・上下)。絵1枚から作る。向きの違う絵があれば、その向きは絵の方を使う。作れなくても、ほかはそのまま使える
-        q = subprocess.run([sys.executable, '-m', 'rig.onepic', os.path.abspath(sys.argv[2]), '--install', os.path.abspath(sys.argv[3])], cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, encoding='utf-8', errors='replace')
-        print('顔の向き:', '入れました(Unity のメニュー LD > 17 か 18 で付きます)' if q.returncode == 0 else '作れませんでした(少し横を向く、今までの動きになります)。' + ((q.stdout + q.stderr).strip().splitlines() or [''])[-1])
+        from rig import everything      # 顔の向き・骨・脚・腕・立体の腕まで、1回で全部用意する。作れない物があっても、ほかはそのまま使える
+        everything.run(sys.argv[2], sys.argv[3])
     elif c == 'rig':
         from rig import store; store.main(sys.argv[2:])
     else: raise SystemExit(__doc__)

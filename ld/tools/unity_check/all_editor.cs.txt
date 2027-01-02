@@ -1,0 +1,38 @@
+// all_check.sh 用: メニュー「LD > 全部まとめて作る」を、仮の UnityEditor で最後まで動かす。組み立て(LD > 1〜11)だけは、できている場面を読む事で代わりにする(仮の Unity では動かせない)
+//   all_run <素材を入れたプロジェクト> <組み立てた場面を書き出したフォルダ> <キャラ>
+using System; using System.IO; using System.Linq; using System.Collections.Generic; using UnityEngine; using Openeko; using OpenekoLD; using StageRun;
+namespace UnityEditor {
+  public class MenuItem : Attribute { public MenuItem(string s,bool v=false,int p=0){} }
+  public static class EditorUtility { public static List<string> said=new List<string>(); public static int pick=0; public static void SetDirty(UnityEngine.Object o){} public static bool DisplayDialog(string a,string b,string c,string d=""){ said.Add(b); return true; } public static int DisplayDialogComplex(string a,string b,string c,string d,string e){ said.Add(b); return pick; } public static void RevealInFinder(string p){} }
+  public static class Undo { public static T AddComponent<T>(GameObject g) where T:Component,new()=>g.AddComponent<T>(); public static void RecordObject(UnityEngine.Object o,string s){} }
+  public static class Selection { public static UnityEngine.Object activeObject, activeGameObject; }
+  public static class AssetDatabase {
+    public static string GetAssetPath(UnityEngine.Object o)=>o.name; public static bool IsValidFolder(string s)=>Directory.Exists(s); public static void Refresh(){} public static void SaveAssets(){} public static UnityEngine.Object[] LoadAllAssetsAtPath(string a)=>null;
+    public static bool CopyAsset(string a,string b){ if(File.Exists(b)) return false; File.Copy(a,b); return true; } public static bool DeleteAsset(string a){ File.Delete(a); return true; }
+    public static T LoadAssetAtPath<T>(string p) where T:UnityEngine.Object { if(!File.Exists(p)) return null; object o=null; if(typeof(T)==typeof(TextAsset)) o=new TextAsset{name=p,text=File.ReadAllText(p)}; else if(typeof(T)==typeof(Texture2D)) o=new Texture2D(1,1){name=p}; else if(typeof(T)==typeof(Sprite)) o=new Sprite{name=p}; else if(typeof(T)==typeof(Shader)) o=new Shader{name=p}; return (T)o; }
+  }
+}
+namespace UnityEditor.SceneManagement {
+  public enum NewSceneSetup { DefaultGameObjects } public enum NewSceneMode { Single }
+  public static class EditorSceneManager { public static string path=""; public static bool ready; static Dictionary<string,GameObject> held=new Dictionary<string,GameObject>();
+    static UnityEngine.SceneManagement.Scene Now=>new UnityEngine.SceneManagement.Scene{path=path}; public static UnityEngine.SceneManagement.Scene GetActiveScene()=>Now; public static bool SaveCurrentModifiedScenesIfUserWantsTo()=>true; public static bool MarkSceneDirty(UnityEngine.SceneManagement.Scene s)=>true;
+    public static bool SaveScene(UnityEngine.SceneManagement.Scene s,string p=null){ if(p!=null) path=p; File.WriteAllText(path,GameObject.Find("Avatar_LD")!=null?"組み立て済み":""); return true; }
+    public static UnityEngine.SceneManagement.Scene NewScene(NewSceneSetup a,NewSceneMode b){ Drop(); path=""; return Now; }
+    // 場面を開く: 中身は「組み立て済みかどうか」だけを覚える。写しを開いた時は、同じアバターをそのまま使う
+    public static UnityEngine.SceneManagement.Scene OpenScene(string p){ if(File.ReadAllText(p)!="組み立て済み") Drop(); path=p; return Now; }
+    static void Drop(){ foreach(var t in World.roots.ToArray()) World.Kill(t.gameObject); } }
+}
+public static class LDMotionSetup { public static string stage; public static int made; public static bool SetupNew(){ foreach(var t in World.roots.ToArray()) World.Kill(t.gameObject); made++; var g=Stage.Load(stage); g.name="Avatar_LD"; g.comps.RemoveAll(c=>c is LDRigPlayer||c is LDRigSolver||c is LDPosePlayer||c is LDFaceTurn); return true; } }
+static class AllRun {
+  static int bad; static void Ok(string s,bool ok,string more=""){ Console.WriteLine("   "+s+(more!=""?": "+more:"")+(ok?"  合格":"  不合格")); if(!ok) bad++; }
+  static int Main(string[] a){ Console.OutputEncoding=new System.Text.UTF8Encoding(false); System.Threading.Thread.CurrentThread.CurrentCulture=System.Globalization.CultureInfo.InvariantCulture; string stage=Path.GetFullPath(a[1]); Directory.SetCurrentDirectory(a[0]); Application.streamingAssetsPath=Path.GetFullPath("Assets/StreamingAssets"); string d="Assets/LD/"+a[2]; var say=UnityEditor.EditorUtility.said; LDMotionSetup.stage=stage;
+    Func<string,bool> has=f=>File.Exists(d+"/"+f); foreach(var f in new[]{"scene.unity","scene_camera.unity"}) File.Delete(d+"/"+f);
+    UnityEditor.Selection.activeObject=new TextAsset{name="Assets/OpenekoLD"}; LDAllSetup.Build(); Ok("キャラのフォルダを選んでいない時は、何もしないで言う",say.Count==1&&!has("scene.unity"));
+    UnityEditor.Selection.activeObject=new TextAsset{name=d+"/Layout/ld_rig.json"}; say.Clear(); LDAllSetup.Build(); var g=GameObject.Find("Avatar_LD"); var p=g==null?null:g.GetComponent<LDRigPlayer>(); var m=g==null?null:g.GetComponent<LDArm3D>();
+    Ok("1回で、場面が2つできる",has("scene.unity")&&has("scene_camera.unity")&&g!=null); if(g==null) return 1;
+    Ok("体の動き",p!=null&&p.rigJson!=null&&p.poses.posesJson!=null); Ok("分けた脚",(p.legsJson!=null)==has("Rig/legs/legs.json")); Ok("立体の腕と手",(m!=null)==has("Rig/arm3d/arm3d.json")&&(m==null||m.armJson!=null&&m.meshJson!=null&&m.posesJson!=null&&m.rigJson!=null&&m.sleeveL!=null&&m.shoulderR!=null&&m.body!=null&&m.handsJson!=null),m!=null?"付いた":"素材が無いので付けない"); Ok("顔の向き",(g.GetComponent<LDFaceTurn>()!=null)==has("Layout/ld_faceturn.json"));
+    Ok("カメラ・目・口・しぐさ",g.GetComponent<LDCameraLink>()!=null&&g.GetComponent<LDEyes>()!=null&&g.GetComponent<LDMouth>()!=null&&g.GetComponent<LDIdle>()!=null&&g.GetComponent<LDSpeak>()!=null); string r=say.Last(); Ok("最後の一覧",r.Contains("○ 体の動き")&&(m!=null?r.Contains("○ 立体の腕"):r.Contains("× 立体の腕")&&r.Contains("切り離せない"))); Console.WriteLine("      "+r.Replace("\n","\n      "));
+    int n=g.comps.Count; say.Clear(); UnityEditor.EditorUtility.pick=1; LDAllSetup.Build(); Ok("もうある時は聞く。やめると何も変えない",say.Count==1&&LDMotionSetup.made==1);
+    UnityEditor.EditorUtility.pick=0; LDAllSetup.Build(); Ok("「足りない物を足す」は、二重に付けず、組み立て直さない",LDMotionSetup.made==1&&g.comps.Count==n); if(m!=null){ m.thickness=.7f; LDAllSetup.Build(); Ok("手で直した数値が残る",g.GetComponent<LDArm3D>().thickness==.7f); }
+    UnityEditor.EditorUtility.pick=2; LDAllSetup.Build(); Ok("「作り直す」は、組み立てからやり直す",LDMotionSetup.made==2&&GameObject.Find("Avatar_LD").comps.Count==n); return bad==0?0:1; }
+}

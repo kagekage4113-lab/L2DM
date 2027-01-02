@@ -289,7 +289,7 @@ function render(openSettings){
   <div class="panel">
     <div class="row"><label>Unity プロジェクトのフォルダ</label><input type="text" id="proj" style="flex:1;min-width:300px"></div>
     <div class="row" style="margin-top:8px"><button class="main" onclick="install()" ${DATA.report&&!DATA.needsBuild&&!(s.separate_sway&&have<R.length)?'':'disabled'}>Assets/LD/${esc(s.name)}/ にコピー</button>
-    <span class="muted">Unity の対象シーンで「LD &gt; 1〜11 一括セットアップ」。新規は先に「0 シーンを作る」。</span></div>
+    <span class="muted">絵のほかに、骨・脚・立体の腕・顔の向きも用意します（1〜3分）。次に Unity で Assets/LD/${esc(s.name)} を選んで「LD &gt; 全部まとめて作る」。</span></div>
   </div>`;
   api('/api/chars').then(j=>{ if($('#proj')) $('#proj').value=j.settings.unity_project||'' });
   bindCards();
@@ -392,6 +392,7 @@ async function psdIn(el){
        $('#psdMsg').textContent=(k.length?`直した層: ${k.join('、')}。「作る」を押すと反映します。`:'組み立てた層と同じでした。')+(j.unused.length?` 名前が合わず使わなかった層: ${j.unused.join('、')}。`:'')+(j.missing.length?` PSD に無かった層は今のまま使います: ${j.missing.join('、')}。`:''); }catch(e){ $('#psdMsg').textContent=e.message }
 }
 async function install(){
+  $('#joblog').innerHTML='<pre>入れています。絵のほかに、骨・脚・立体の腕・顔の向きも用意します（1〜3分）。</pre>';
   try{ const j=await api('/api/install/'+CUR,{project:$('#proj').value.trim()}); toast('Unity にコピーしました'); $('#joblog').innerHTML=`<pre>${esc(j.log)}</pre>`; }catch(e){toast(e.message)}
 }
 loadChars().then(j=>{ if(j.chars.length===1) openChar(j.chars[0].name) });

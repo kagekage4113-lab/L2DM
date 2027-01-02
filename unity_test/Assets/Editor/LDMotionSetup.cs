@@ -99,7 +99,19 @@ public static class LDMotionSetup
         RunSetup(rig, reuse);
     }
 
-    static void RunSetup(Rig rig, bool reuse)
+    /// <summary>今開いているシーンを、何も聞かずに 1〜11 まで組み立てる(「全部まとめて作る」が使う)。できたか</summary>
+    internal static bool SetupNew()
+    {
+        var rig = LoadRig();
+        if (rig == null || rig.canvas == null || rig.canvas.Length < 2 || rig.hair == null || !AssetDatabase.LoadAssetAtPath<TextAsset>(OpenekoRoot.Dir + "/Layout/ld_face.json") || !Shader.Find("LD/FaceLayer"))
+        {
+            Debug.LogError("LD: Layout の顔・動きのデータまたは FaceLayer が不足しています。");
+            return false;
+        }
+        return RunSetup(rig, false);
+    }
+
+    static bool RunSetup(Rig rig, bool reuse)
     {
         Undo.IncrementCurrentGroup();
         int group = Undo.GetCurrentGroup();
@@ -157,11 +169,13 @@ public static class LDMotionSetup
             Undo.CollapseUndoOperations(group);
             Debug.Log("LD: 一括セットアップ完了 " + OpenekoRoot.Dir +
                 (skipped.Count == 0 ? "" : "（対象なしで省略 " + string.Join("、", skipped) + "）"));
+            return true;
         }
         catch (System.Exception ex)
         {
             Undo.RevertAllDownToGroup(group);
             Debug.LogError("LD: " + step + " で一括セットアップを中止しました。\n" + ex);
+            return false;
         }
         finally { Application.logMessageReceived -= OnLog; }
     }
