@@ -135,6 +135,34 @@ def armhole(rest, arm, a, half, out):
             x = float(np.median(e)) - out * .15 * half; c = np.nonzero(R[:, int(x)])[0]; c = c[c > sy - 3 * half]; T = np.array([x, -float(c.min()) if len(c) else -ty]); B = np.array([bx - out * .1 * half, -by])
     return T, B, same, z
 
+FLANK = 12           # わきの下から、胸の横をたどる点の数
+
+
+def flank(rest, B, h, out):
+    """わきの下(袖ぐりの下の端)から、胴の横のふちを下へたどる。腕を上げた時に、ここが外と上へ引かれて、胸の横から上腕までがつながる(LDArm3DYoke)。
+    rest: 体の絵の形(0〜1、元絵の画素 × scale)、B: わきの下(y 下向き)。戻り値は y 上向き"""
+    H, W = rest.shape; x = float(B[0]); o = []; ys = np.arange(B[1], min(H - 1, B[1] + 2.1 * h), 2.)
+    for y in ys:
+        r = rest[int(y)] > .5; i = int(np.clip(x - out * .35 * h, 0, W - 1))
+        if not r[i]: break
+        while 0 < i < W - 1 and r[i + out] and abs(i - x) < .6 * h: i += out
+        if len(o) and abs(i - x) > .12 * h: i = int(round(x + np.sign(i - x) * .12 * h))      # 切れ端やリボンで、急に飛ばないように
+        x = float(i); o.append([x, y])
+    if len(o) < 4: return []
+    o = np.array(o); o[:, 0] = cv2.GaussianBlur(o[:, 0].astype(np.float32)[:, None], (1, 0), sigmaX=.1, sigmaY=.07 * h).ravel() if len(o) > 8 else o[:, 0]; o[0] = [B[0] * .5 + o[0, 0] * .5, B[1]]
+    t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(o, axis=0), axis=1))]; u = np.linspace(0, t[-1], FLANK); return np.stack([np.interp(u, t, o[:, 0]), -np.interp(u, t, o[:, 1])], -1)
+
+
+def flank_ink(rest, F, h, out):
+    """flank の点ごとに、体の絵のふちに、もう輪郭線が描いてあるか(0〜1)。腕の下に隠れていた所は、線が無いことがある"""
+    o = []; L = rest[..., :3].mean(-1)
+    for x, y in F:
+        y = int(round(-y)); x = int(round(x)); w = max(2, int(round(.03 * h))); xs = [int(np.clip(x - out * i, 0, rest.shape[1] - 1)) for i in range(-2 * w, 9 * w)]; xs = [i for i in xs if rest[y, i, 3] > .6]
+        if len(xs) < 5 * w: o.append(0.); continue
+        near, deep = L[y, xs[:3 * w]].min(), np.median(L[y, xs[4 * w:]]); o.append(float(np.clip((1 - near / max(deep, .02) - .2) / .3, 0, 1)))
+    return np.convolve(np.pad(o, 1, mode='edge'), [.25, .5, .25], 'valid') if o else []
+
+
 YOKE = (18, 12)      # 肩の布の網目: 胸から腕へ・上のふちから下のふちへ
 
 
@@ -280,8 +308,8 @@ def build(folder, char=None):
         p = b['pic']; solid = p[..., 3] > .9; _, lab = cv2.distanceTransformWithLabels((~solid).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
         ys, xs = np.nonzero(solid); lut = np.zeros((lab.max() + 1, 3), np.float32); lut[lab[ys, xs]] = p[ys, xs, :3]
         Image.fromarray((np.dstack([lut[lab], np.ones_like(p[..., 3])]) * 255).round().astype('uint8')).convert('RGB').save(f'{out}/{f}')
-        r4 = lambda v: [round(float(x), 4) for x in np.ravel(v)]
-        J['arms'].append(dict(id=s, side='right' if s == 'L' else 'left', shoulder=r4(b['S']), elbow=r4(b['E']), wrist=r4(b['W']), texture=f, skin=r4(t['skin']), shade=r4(t['shade']), inside=r4(t['inside']), ringSize=t['n'], ringAt=r4(t['q']), ring=r4(t['ring']), ringUv=r4(t['uv']), tri=t['tri'], sleeveEnd=round(t['end'], 3), sleeveHalf=round(t['half'], 3), holeTop=r4(holes[s][0]), holeBottom=r4(holes[s][1]), sameCloth=holes[s][2], yokeRows=YOKE[0], yokeCols=YOKE[1], yoke=[round(float(v), 2) for v in Y.ravel()], yokeRings=rings, yokeBox=yb, inFront=split))
+        rb = big(Image.fromarray(rest_)); fl = flank(rb[..., 3], np.array(holes[s][1]) * [1, -1], t['half'], -1 if s == 'L' else 1); r4 = lambda v: [round(float(x), 4) for x in np.ravel(v)]
+        J['arms'].append(dict(id=s, side='right' if s == 'L' else 'left', shoulder=r4(b['S']), elbow=r4(b['E']), wrist=r4(b['W']), texture=f, skin=r4(t['skin']), shade=r4(t['shade']), inside=r4(t['inside']), ringSize=t['n'], ringAt=r4(t['q']), ring=r4(t['ring']), ringUv=r4(t['uv']), tri=t['tri'], sleeveEnd=round(t['end'], 3), sleeveHalf=round(t['half'], 3), holeTop=r4(holes[s][0]), holeBottom=r4(holes[s][1]), sameCloth=holes[s][2], yokeRows=YOKE[0], yokeCols=YOKE[1], yoke=[round(float(v), 2) for v in Y.ravel()], yokeRings=rings, yokeBox=yb, inFront=split, flank=[round(float(v), 2) for v in np.ravel(fl)], flankInk=[round(float(v), 2) for v in flank_ink(rb, fl, t['half'], -1 if s == 'L' else 1)]))
     # 手を顔へ当てる姿勢の目印: 口の真ん中と、目から口までの長さ
     rj = json.load(open((src or folder + '/Rig') + '/rig.json', encoding='utf-8')); at = {p['id']: p['variants'][0]['box'] for p in rj['parts'] if p.get('variants')}; mid = lambda b: np.array([b[0] + b[2] / 2, -(b[1] + b[3] / 2)]) * k
     if 'mouth' in at and 'eye_white_L' in at: m = mid(at['mouth']); J['mouth'] = [round(float(v), 2) for v in m]; J['face'] = round(float(mid(at['eye_white_L'])[1] - m[1]), 2)

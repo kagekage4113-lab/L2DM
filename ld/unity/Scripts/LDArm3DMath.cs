@@ -16,7 +16,7 @@ public class LDArm3DMesh
 public class LDArm3DSleeve
 {
     public string id = "", side = "", texture = ""; public float[] shoulder = new float[0], elbow = new float[0], wrist = new float[0], skin = new float[0], shade = new float[0], inside = new float[0];
-    public int ringSize; public float[] ringAt = new float[0], ring = new float[0], ringUv = new float[0]; public int[] tri = new int[0]; public float sleeveEnd, sleeveHalf; public float[] holeTop = new float[0], holeBottom = new float[0]; public bool sameCloth;
+    public int ringSize; public float[] ringAt = new float[0], ring = new float[0], ringUv = new float[0]; public int[] tri = new int[0]; public float sleeveEnd, sleeveHalf; public float[] holeTop = new float[0], holeBottom = new float[0]; public bool sameCloth; public float[] flank = new float[0], flankInk = new float[0];   // flank: わきの下から、胴の横のふちを下へたどった点(LDArm3DWeb)。flankInk: その所に、もう輪郭線が描いてあるか(0〜1)
     public int yokeRows, yokeCols; public float[] yoke = new float[0]; public int[] yokeRings = new int[0]; public float[] yokeBox = new float[0]; public bool inFront;   // 肩の布(LDArm3DYoke)。inFront: 元の絵で、腕が胴の手前に描いてある
 }
 
@@ -389,7 +389,7 @@ public sealed partial class LDArm3DLimb
             // 服の下から出る袖: 腕を手前へ出していない時は、上腕を服(ベスト・フリルなど)の後ろへ置く。服のふちの線が袖で隠れないように
             double back = 1 - Smooth(((at[Lower] - at[Upper]).Unit.z - .15) / .4), far = Math.Min(.95 * ln, src.sleeveEnd - .9 * src.sleeveHalf); for (int q = 0; q < m; q++) { double w = back * (1 - Smooth((src.ringAt[order[q]] - .4 * far) / (.6 * far))) * 1.7 * src.sleeveHalf; if (w > 0) clothBack[order[q]] = w; }
         }
-        if (yk) { yoke.Pose(cloth, clothBack, S, d1, R1, (at[Lower] - at[Upper]).Unit, lift, shift, clav, yokeStiff, Pointing); if (join > 0) Under(1 - Pointing); }
+        if (yk) { yoke.Pose(cloth, clothBack, S, d1, R1, (at[Lower] - at[Upper]).Unit, lift, shift, clav, yokeStiff, Pointing); if (join > 0) Under(1 - Pointing); Web(1 - Pointing); }
         moved = Math.Max(Smooth((lv.Length / DEG - 15) / 45), Smooth((dR.Length / DEG - 15) / 45));
         if (sleeveTri == null) return; for (int i = 0; i < clothN.Length; i++) clothN[i] = new LDV3();
         for (int i = 0; i < sleeveTri.Length; i += 3) { int a = sleeveTri[i], b = sleeveTri[i + 1], e = sleeveTri[i + 2]; var w = (cloth[e] - cloth[a]).Cross(cloth[b] - cloth[a]); clothN[a] += w; clothN[b] += w; clothN[e] += w; }

@@ -140,7 +140,7 @@ public sealed class LDRigPlayer : MonoBehaviour
     // ---------------------------------------------------------------- 中身
     sealed class Wrap { public Transform node, parent; public int bone, parentBone; public bool waist; public LDRigPlane T, inv; }   // waist: 腰に巻いた服(スカート)。背骨の曲がりにも少し付いて傾く
     sealed class Moved { public Transform t, parent; public int index; }
-    sealed class Layer { public LDRigBodyShape shape; public SpriteRenderer src; public GameObject go; public Mesh mesh; public Material mat; public Texture2D tex; public Vector3[] rest, verts; public float[] x, y, ox, oy, u, v; public float lxx, lxy, lyx, lyy; public float[][] shoulderW; public int when; public Renderer mr; }   // when: 0 = いつも、1 = 脚が止まっている時だけ、2 = 脚が動いている時だけ
+    sealed class Layer { public LDRigBodyShape shape; public SpriteRenderer src; public GameObject go; public Mesh mesh; public Material mat; public Texture2D tex; public Vector3[] rest, verts; public float[] x, y, ox, oy, u, v; public float lxx, lxy, lyx, lyy; public float[][] shoulderW; public int when; public Renderer mr; public int[][] near; public Vector3[] show; public bool hadPull; }   // when: 0 = いつも、1 = 脚が止まっている時だけ、2 = 脚が動いている時だけ
     sealed class Arm { public LDArmIK ik; public LDHandSwitch hand; public LDArmMesh mesh; public int side; public double ox, oy, xx, xy, yx, yy; public bool mouse; public float flex, ext, abd, add; public string fixedHand, faceHand; public float lastTurn; public LDFingers fingers; }
     struct Shown { public Renderer r; public bool on; }
 
@@ -855,6 +855,25 @@ public sealed class LDRigPlayer : MonoBehaviour
     {
         legsOn = false; for (int s = 0; s < 2; s++) foreach (var n in new[] { "UpperLeg", "LowerLeg", "Foot" }) { int i = B(Side(s) + n, -1); if (i >= 0 && (Mathf.Abs(rot[i]) > 1e-4f || Mathf.Abs(scale[i] - 1f) > 1e-4f)) legsOn = true; }
         foreach (var l in layers) if (l.when != 0) l.mr.enabled = (l.when == 2) == legsOn;
+    }
+
+    // ---------------------------------------------------------------- わきの張り(立体の腕 LDArm3D が、毎フレーム DrawBody の後に入れる)
+    readonly Func<float, float, Vector2>[] pull = new Func<float, float, Vector2>[2]; readonly Vector2[] pullAt = new Vector2[2]; readonly float[] pullR = new float[2]; bool pulled;
+    /// <summary>体の絵の点を、さらにずらす式(元絵の画素 → ずらす量。null で無し)。side: 0 = Left、1 = Right。at・r: 効く所の中心と半径。入れたら PutPull を呼ぶ。</summary>
+    public void Pull(int side, Func<float, float, Vector2> f, Vector2 at, float r) { pull[side] = f; if (f == null || pullAt[side].x == at.x && pullAt[side].y == at.y && pullR[side] == r) return; pullAt[side] = at; pullR[side] = r; foreach (var l in layers) if (l.near != null) l.near[side] = null; }
+    public void PutPull()
+    {
+        bool any = on && (pull[0] != null || pull[1] != null); if (!any && !pulled) return; pulled = any; int u = B("UpperChest", B("Chest", -1)); float a = u < 0 || !any ? 0f : world[u], c = Mathf.Cos(a), q = Mathf.Sin(a);
+        foreach (var l in layers)
+        {
+            if (!any) { l.mesh.vertices = l.verts; continue; } if (l.near == null) { l.near = new int[2][]; l.show = new Vector3[l.verts.Length]; } Array.Copy(l.verts, l.show, l.verts.Length); bool hit = false;
+            for (int s = 0; s < 2; s++)
+            {
+                if (pull[s] == null) continue; var n = l.near[s]; if (n == null) { var t = new List<int>(); for (int i = 0; i < l.x.Length; i++) if ((l.x[i] - pullAt[s].x) * (l.x[i] - pullAt[s].x) + (l.y[i] - pullAt[s].y) * (l.y[i] - pullAt[s].y) < pullR[s] * pullR[s]) t.Add(i); n = l.near[s] = t.ToArray(); }
+                foreach (int i in n) { var v = pull[s](l.x[i], l.y[i]); if (v.x == 0f && v.y == 0f) continue; hit = true; float dx = c * v.x - q * v.y, dy = q * v.x + c * v.y; l.show[i].x += l.lxx * dx + l.lyx * dy; l.show[i].y += l.lxy * dx + l.lyy * dy; }
+            }
+            if (hit || l.hadPull) l.mesh.vertices = l.show; l.hadPull = hit;
+        }
     }
 
     void AddSoft(Layer l)

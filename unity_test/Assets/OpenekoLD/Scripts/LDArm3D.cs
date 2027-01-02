@@ -62,6 +62,8 @@ public sealed class LDArm3D : MonoBehaviour
     [LDLabel("肩を1枚の布でつなぐ")] public bool useYoke = true;
     [Tooltip("腕を上げた時に、布が元の形(ふくらみ・しわ)を守る強さ。0 で、なめらかに引き伸ばすだけになります。")]
     [LDLabel("肩の布が形を守る強さ", 0f, 1f)] public float yokeStiff = 1f;
+    [Tooltip("腕を上げた時に、胸の横から上腕までの、わきの線をなめらかに張る強さ。0 で、わきの下に角(くびれ)が残ります。")]
+    [LDLabel("腕を上げた時の、わきの張り", 0f, 1.5f)] public float web = 1f;
 
     [Header("指の関節(ゴム手袋に見えないように)")]
     [Tooltip("指が曲がる所の長さ。指の太さが1。小さいほど関節でかくっと折れ、大きいほど管のようにしなります。0 で元の網目のまま(線も付きません)。")]
@@ -146,7 +148,7 @@ public sealed class LDArm3D : MonoBehaviour
         public Mesh stub, yoke; public Material rootM, yokeM; public MeshRenderer rootR, yokeR; public Vector3[] rv, rn, yv; public Vector2[] r2, ru, y2; public int rootCount; public bool ahead;
         public LDArm3DLimb limb; public LDArm3DSpring spring; public LDM3[] goal = new LDM3[LDArm3DLimb.Bones], flat = new LDM3[LDArm3DLimb.Bones]; public LDArmIK ik; public Transform root, node; public int order; public float sx, unit, tilt; public Vector3 s0; public double wristRest; public Texture2D tex;
         public Mesh skin, cloth; public Vector3[] sv, sn, cv, cn; public Vector2[] s2, c2, cu; public float[] uvs; public Material skinM, clothM, skinL, clothL; public MeshRenderer skinR, clothR, skinLR, clothLR; public bool high, front; public double settle;
-        public LDArm3DHandPic art; public float artOn; public bool cut; public int[] triCut; public Mesh crease; public Material creaseM; public MeshRenderer creaseR; public Vector3[] lv, ln; public Vector2[] lu, l2; public Mesh hand; public Material handM; public MeshRenderer handR; public Vector3[] hv; public Vector2[] hu, h2; public double artWide, artFace; public readonly LDM3[] aim = new LDM3[LDArm3DLimb.Bones]; public readonly double[] now20 = new double[40], aim20 = new double[40], bend = new double[40], warp = new double[40]; public int seams; public float seamOn, spotOn; public LDArm3DHandPic spotArt; public Vector2[] su; public bool aimed, bent; public readonly List<Renderer> hidden = new List<Renderer>();
+        public LDArm3DHandPic art; public float artOn; public bool cut; public int[] triCut; public Mesh crease, seamMesh; public Material seamM; public MeshRenderer seamR; public Vector3[] wv, wn; public Vector2[] wu, w2; public Material creaseM; public MeshRenderer creaseR; public Vector3[] lv, ln; public Vector2[] lu, l2; public Mesh hand; public Material handM; public MeshRenderer handR; public Vector3[] hv; public Vector2[] hu, h2; public double artWide, artFace; public readonly LDM3[] aim = new LDM3[LDArm3DLimb.Bones]; public readonly double[] now20 = new double[40], aim20 = new double[40], bend = new double[40], warp = new double[40]; public int seams; public float seamOn, spotOn; public LDArm3DHandPic spotArt; public Vector2[] su; public bool aimed, bent; public readonly List<Renderer> hidden = new List<Renderer>();
     }
     readonly Side3[] sides = new Side3[2]; bool on, failed, madeArms; LDArm3DFile file; LDArm3DMesh mesh; LDArm3DPoses poses; LDArm3DHands hands; LDRigPlayer player; LDPosePlayer posePlayer; bool builtY; float builtT, builtH, builtF, builtN, builtB, builtS; int builtR = -1; LDArm3DMesh fine;
     LDArm3DPose pose; bool swap; double poseTime; double clock; int frontOrder; double chin; Vector4 canvas; LDArmOverlap overlap; bool overlapOn;
@@ -237,7 +239,7 @@ public sealed class LDArm3D : MonoBehaviour
         if (bodySr != null) bodySr.sprite = bodyBefore; Kill(bodyMade); if (player != null) { player.rig = rigBefore; player.rigJson = rigJsonBefore; player.bodyRest = restBefore; }
     }
     static void Kill(UnityEngine.Object o) { if (o != null) Destroy(o); }
-    void Clean() { foreach (var s in sides) if (s != null) { Kill(s.skin); Kill(s.cloth); Kill(s.skinM); Kill(s.clothM); Kill(s.skinL); Kill(s.clothL); Kill(s.hand); Kill(s.handM); Kill(s.stub); Kill(s.rootM); Kill(s.yoke); Kill(s.yokeM); Kill(s.crease); Kill(s.creaseM); if (s.node != null) { s.node.SetParent(null, false); Destroy(s.node.gameObject); } s.node = null; } }
+    void Clean() { foreach (var s in sides) if (s != null) { Kill(s.skin); Kill(s.cloth); Kill(s.skinM); Kill(s.clothM); Kill(s.skinL); Kill(s.clothL); Kill(s.hand); Kill(s.handM); Kill(s.stub); Kill(s.rootM); Kill(s.yoke); Kill(s.yokeM); Kill(s.crease); Kill(s.creaseM); Kill(s.seamMesh); Kill(s.seamM); if (s.node != null) { s.node.SetParent(null, false); Destroy(s.node.gameObject); } s.node = null; } }
 
     // ---------------------------------------------------------------- 網目と絵の具
     void Build()
@@ -253,7 +255,7 @@ public sealed class LDArm3D : MonoBehaviour
             var mo = new Vector2[n]; for (int j = 0; j < n; j++) mo[j] = new Vector2((float)m.hand[j], (float)m.fore[j]); var co = new Vector2[c]; for (int j = 0; j < c; j++) co[j] = new Vector2(m.Mouth(j) ? 1f : 0f, .4f);   // 線を袖口の外まで出す点・線を手前へ寄せる割合
             MakeYoke(s, uv, co); s.skin = NewMesh("立体の腕 肌", s.sv, h, mo, m.tri); s.cloth = NewMesh("立体の腕 袖", s.cv, uv, co, s.yoke == null ? m.sleeveTri : Rings(m, m.RootRing, int.MaxValue));
             s.skinM = new Material(shader) { hideFlags = HideFlags.DontSave }; s.clothM = new Material(shader) { hideFlags = HideFlags.DontSave }; s.skinL = new Material(lineShader) { hideFlags = HideFlags.DontSave }; s.clothL = new Material(lineShader) { hideFlags = HideFlags.DontSave };
-            s.clothM.mainTexture = s.tex; s.clothR = Put(s, "袖", s.cloth, s.clothM); s.skinR = Put(s, "肌", s.skin, s.skinM); s.clothLR = Put(s, "袖の線と影", s.cloth, s.clothL); s.skinLR = Put(s, "肌の線と影", s.skin, s.skinL); MakeHand(s); MakeCrease(s); Look(s);
+            s.clothM.mainTexture = s.tex; s.clothR = Put(s, "袖", s.cloth, s.clothM); s.skinR = Put(s, "肌", s.skin, s.skinM); s.clothLR = Put(s, "袖の線と影", s.cloth, s.clothL); s.skinLR = Put(s, "肌の線と影", s.skin, s.skinL); MakeHand(s); MakeCrease(s); MakeSeam(s); Look(s);
         }
     }
     // 肩の布と、その裏の筒(わきの下の側)。素材が無い時・オフの時は作らず、袖の筒だけでつなぐ
@@ -281,6 +283,7 @@ public sealed class LDArm3D : MonoBehaviour
             int id = (s == sides[0] ? 0 : 2) + (cloth ? 2 : 1), no = 7; m.SetFloat("_Id", id); m.SetFloat("_Own", id); m.SetFloat("_Other", cloth ? id - 1 : id + 1); m.SetFloat("_Other2", cloth ? no : id ^ 2); m.SetFloat("_Other3", cloth ? no : (id ^ 2) + 1); m.SetFloat("_Px", u); m.SetVector("_CanvasST", canvas); m.SetTexture("_Depth", depth); m.SetFloat("_DepthMax", behindBody && depth != null ? file.depthMax : 0f);
         }
         if (s.creaseM != null) { var m = s.creaseM; m.SetColor("_Line", skinLine); m.SetColor("_Soft", Rgb(new[] { a.shade[0] + (skinLine.r - a.shade[0]) * .22f, a.shade[1] + (skinLine.g - a.shade[1]) * .22f, a.shade[2] + (skinLine.b - a.shade[2]) * .22f })); m.SetColor("_Nail", new Color(a.skin[0], a.skin[1] * .84f, a.skin[2] * .84f)); m.SetFloat("_Width", lineWidth * u); m.SetFloat("_MinPx", lineMinPx); m.SetFloat("_Range", 1600f); m.SetFloat("_Px", u); m.SetVector("_CanvasST", canvas); m.SetTexture("_Depth", depth); m.SetFloat("_DepthMax", behindBody && depth != null ? file.depthMax : 0f); }
+        if (s.seamM != null) { var m = s.seamM; m.SetColor("_Line", clothLine); m.SetFloat("_Width", lineWidth * u); m.SetFloat("_MinPx", lineMinPx); m.SetFloat("_Range", 1600f); m.SetFloat("_Px", u); m.SetVector("_CanvasST", canvas); m.SetFloat("_DepthMax", 0f); }
         if (s.handM != null) { var m = s.handM; m.SetColor("_Base", Rgb(a.skin)); m.SetColor("_Shade", Rgb(a.shade)); m.SetColor("_Line", skinLine); m.SetFloat("_Range", 1600f); m.SetFloat("_Id", s == sides[0] ? 1 : 3); m.SetFloat("_Px", u); m.SetVector("_CanvasST", canvas); m.SetTexture("_Depth", depth); m.SetFloat("_DepthMax", behindBody && depth != null ? file.depthMax : 0f); }
         s.skinM.SetColor("_Base", Rgb(a.skin)); s.skinM.SetColor("_Shade", Rgb(a.shade)); s.skinM.SetFloat("_ShadeAt", shadeAt); s.skinM.SetFloat("_ShadeSoft", shadeSoft); s.skinM.SetFloat("_HandShadeAt", handShadeAt); var inside = a.inside != null && a.inside.Length == 3 ? Rgb(a.inside) : new Color(.62f, .62f, .74f); s.clothM.SetColor("_Base", Color.white); s.clothM.SetColor("_Shade", inside); if (s.rootM != null) { s.rootM.SetColor("_Base", Color.white); s.rootM.SetColor("_Shade", inside); }
         if (s.yokeM != null) { var m = s.yokeM; m.SetFloat("_Range", 1600f); m.SetFloat("_Id", s == sides[0] ? 2 : 4); m.SetFloat("_Px", u); m.SetFloat("_Width", 0f); m.SetVector("_CanvasST", canvas); m.SetTexture("_Depth", depth); m.SetFloat("_DepthMax", !a.sameCloth && behindBody && depth != null ? file.depthMax : 0f); }
@@ -296,9 +299,22 @@ public sealed class LDArm3D : MonoBehaviour
         for (int i = 0; i < 2; i++)
         {
             var s = sides[i]; if (s.ik == null || s.node == null) { on = false; failed = true; return; }
-            Clavicle(s); Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.yokeStiff = yokeStiff; s.limb.lineInset = 2 + lineWidth * 1.5; s.limb.Pose(s.spring.Now); HandArt(s, dt); Draw(s); Spots(s); DrawCrease(s); if (s.artOn > 0f) DrawHand(s); Orders(s); Hide(s); if (looks) Look(s);
+            Clavicle(s); Goal(s); s.limb.Front(s.spring.Now, s.goal, forward); s.spring.Step(s.goal, dt, speed, follow); s.limb.yokeStiff = yokeStiff; s.limb.web = web; s.limb.eye = perspective <= 0f ? 1e9 : file.distance / perspective; s.limb.eyeX = file.center[0]; s.limb.eyeY = file.center[1]; s.limb.lineInset = 2 + lineWidth * 1.5; s.limb.Pose(s.spring.Now); HandArt(s, dt); Draw(s); Spots(s); DrawCrease(s); DrawSeam(s); if (s.artOn > 0f) DrawHand(s); Orders(s); Hide(s); if (looks) Look(s);
         }
+        if (player != null) Flank();
     }
+
+    // わきの張りを、体の絵にも同じ式で掛ける(肩の布・袖と、ふちがずれないように)
+    void Flank()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            var m = sides[i].limb; int b = m.right ? 1 : 0; float k = file.scale; if (!useYoke || m.yoke == null || m.under.Most <= 0) { player.Pull(b, null, Vector2.zero, 0f); continue; }
+            var hb = m.src.holeBottom; player.Pull(b, pulls[i] ?? (pulls[i] = (x, y) => { var v = m.under.Pull(m.yoke.Body(new LDV3(x * k, -y * k, 0))); return new Vector2((float)(v.x / k), (float)(-v.y / k)); }), new Vector2(hb[0] / k, -hb[1] / k), 3.4f * m.src.sleeveHalf / k);
+        }
+        player.PutPull();
+    }
+    readonly Func<float, float, Vector2>[] pulls = new Func<float, float, Vector2>[2];
 
     // 肩: 腕を上げた分だけ鎖骨も上げる。腕の入れ物は鎖骨と一緒に回るので、その分を戻して、腕の向きは胸から見た向きのままにする
     void Clavicle(Side3 s)
@@ -414,6 +430,21 @@ public sealed class LDArm3D : MonoBehaviour
         s.skin.uv = s.su;
     }
     Vector2 Flat2(Side3 s, LDV3 p) { double D = perspective <= 0f ? 1e9 : file.distance / perspective, k = D / Math.Max(D * .2, D - p.z); return new Vector2((float)((file.center[0] + (p.x - file.center[0]) * k - s.limb.S.x) * s.unit), (float)((file.center[1] + (p.y - file.center[1]) * k - s.limb.S.y) * s.unit)); }
+    // わきの線: 肩の布の下のふちと、腕の下に隠れていて輪郭線の無い胴の横に、袖と同じ線を引く
+    void MakeSeam(Side3 s)
+    {
+        int n = s.limb.SeamCount; if (n == 0 || creaseShader == null || s.yokeR == null) return; s.wv = new Vector3[2 * n]; s.wn = new Vector3[2 * n]; s.wu = new Vector2[2 * n]; s.w2 = new Vector2[2 * n]; var t = new int[6 * (n - 1)];
+        for (int i = 0; i + 1 < n; i++) { int a = 2 * i; t[6 * i] = a; t[6 * i + 1] = a + 1; t[6 * i + 2] = a + 2; t[6 * i + 3] = a + 2; t[6 * i + 4] = a + 1; t[6 * i + 5] = a + 3; }
+        s.seamMesh = NewMesh("立体の腕 わきの線", s.wv, s.wu, new Vector2[2 * n], t); s.seamM = new Material(creaseShader) { hideFlags = HideFlags.DontSave, renderQueue = 3002 }; s.seamR = Put(s, "わきの線", s.seamMesh, s.seamM);
+    }
+    void DrawSeam(Side3 s)
+    {
+        if (s.seamR == null) return; int n = s.limb.SeamCount; double D = perspective <= 0f ? 1e9 : file.distance / perspective, most = 0;
+        for (int i = 0; i < n; i++) { double w, dz; var p = s.limb.Seam(i, out w, out dz); most = Math.Max(most, w); double k = D / Math.Max(D * .2, D - p.z), x = file.center[0] + (p.x - file.center[0]) * k, y = file.center[1] + (p.y - file.center[1]) * k; s.wv[2 * i] = s.wv[2 * i + 1] = new Vector3((float)((x - s.limb.S.x) * s.unit), (float)((y - s.limb.S.y) * s.unit), (float)dz); s.w2[2 * i] = s.w2[2 * i + 1] = new Vector2((float)x, (float)y); s.wu[2 * i] = s.wu[2 * i + 1] = new Vector2(Mathf.Clamp01((float)w * 3f), 1f); s.wn[2 * i].z = (float)w; }
+        bool show = most > .02 && lineWidth > 0f; if (s.seamR.enabled != show) s.seamR.enabled = show; if (!show) return;
+        for (int i = 0; i < n; i++) { Vector3 d = s.wv[2 * Mathf.Min(n - 1, i + 1)] - s.wv[2 * Mathf.Max(0, i - 1)]; float w = s.wn[2 * i].z * .7f / Mathf.Max(1e-7f, Mathf.Sqrt(d.x * d.x + d.y * d.y)); s.wn[2 * i] = new Vector3(-d.y * w, d.x * w, 0f); s.wn[2 * i + 1] = new Vector3(d.y * w, -d.x * w, 0f); }
+        s.seamMesh.vertices = s.wv; s.seamMesh.normals = s.wn; s.seamMesh.uv = s.wu; s.seamMesh.uv2 = s.w2; s.seamMesh.RecalculateBounds(); Flatten(s.seamMesh);
+    }
     void DrawCrease(Side3 s)
     {
         if (s.creaseR == null) return; bool show = jointInk + palmInk + palmSoftInk + nailInk + nailTint + s.seamOn > 0f && s.artOn <= 0f; if (s.creaseR.enabled != show) s.creaseR.enabled = show; if (!show) return; int v = 0;
@@ -507,7 +538,7 @@ public sealed class LDArm3D : MonoBehaviour
     {
         if (chin == double.MaxValue && player != null && player.Skeleton != null) { int h = player.Skeleton.Index("Head"); chin = h < 0 ? double.MaxValue : -player.Skeleton.bones[h].headY * file.scale; } var m = s.limb; double A = m.lu + m.ll; var w = m.Joint(LDArm3DLimb.Hand); var e = m.Joint(LDArm3DLimb.Lower); double c = chin == double.MaxValue ? m.S.y + .3 * A : chin, r = .03 * A;
         s.high = w.y + .12 * A > c - (s.high ? r : 0) || w.z > (s.high ? .22 : .25) * A; s.front = e.z > (s.front ? .25 : .28) * A || e.y > m.S.y - (s.front ? r : 0);
-        int a = s.front ? frontOrder : s.order, b = Math.Max(a, s.high ? frontOrder : s.order); if (s.rootR != null) { var d = (e - m.Joint(LDArm3DLimb.Upper)).Unit; bool ahead = d.z > (s.ahead ? .5 : .55); s.ahead = ahead; bool hide = !ahead && bodyOrder != int.MinValue && behindBody; s.rootR.sortingOrder = hide ? bodyOrder : a; s.rootM.renderQueue = hide ? 2998 : 3000; s.rootM.SetFloat("_DepthMax", hide || depth == null || !behindBody ? 0f : file.depthMax); bool under = hide && !m.src.sameCloth; s.yokeR.sortingOrder = under ? bodyOrder : a; s.yokeM.renderQueue = under ? 2999 : 3001; }
+        int a = s.front ? frontOrder : s.order, b = Math.Max(a, s.high ? frontOrder : s.order); if (s.rootR != null) { var d = (e - m.Joint(LDArm3DLimb.Upper)).Unit; bool ahead = d.z > (s.ahead ? .5 : .55); s.ahead = ahead; bool hide = !ahead && bodyOrder != int.MinValue && behindBody; s.rootR.sortingOrder = hide ? bodyOrder : a; s.rootM.renderQueue = hide ? 2997 : 3000; s.rootM.SetFloat("_DepthMax", hide || depth == null || !behindBody ? 0f : file.depthMax); bool under = hide && !m.src.sameCloth; s.yokeR.sortingOrder = under ? bodyOrder : a; s.yokeM.renderQueue = under ? 2998 : 3001; if (s.seamR != null) { s.seamR.sortingOrder = under ? bodyOrder : a; s.seamM.renderQueue = under ? 2999 : 3002; } }
         s.clothR.sortingOrder = a; s.skinR.sortingOrder = b + 1; if (s.handR != null) s.handR.sortingOrder = b + 2; if (s.creaseR != null) s.creaseR.sortingOrder = b + 2; s.clothLR.sortingOrder = b + 3; s.skinLR.sortingOrder = b + 3;
     }
 

@@ -12,7 +12,7 @@ public sealed class LDArm3DYoke
     /// <summary>今の点。z は手前への奥行き(遠近に使う)。</summary>
     public readonly LDV3[] at; /// <summary>描く時の奥行き。</summary>
     public readonly double[] depth;
-    readonly LDArm3DSleeve src; readonly LDV3[] rest, goal, turn; readonly int[] ring = new int[2], pinOf, freeOf; readonly double[] frac; readonly LDV3[] off; readonly int[][] link; readonly double[] inv, bx, by, s_; readonly int free; readonly int hole; readonly double h, sg; LDV3[] before;
+    readonly LDArm3DSleeve src; readonly LDV3[] rest, goal, turn; readonly int[] ring = new int[2], pinOf, freeOf; readonly double[] frac; readonly LDV3[] off; readonly int[][] link; readonly double[] inv, bx, by, s_; readonly int free; readonly int hole; readonly double h, sg; LDV3[] before; LDV3 bS, bRoot, bShift; double bCos, bSin, bReach;
 
     public static bool Has(LDArm3DSleeve s) { return s.yoke != null && s.yokeRows > 3 && s.yokeCols > 2 && s.yoke.Length == 2 * s.yokeRows * s.yokeCols && s.yokeRings != null && s.yokeRings.Length == 2 && s.yokeBox != null && s.yokeBox.Length == 4; }
 
@@ -40,6 +40,9 @@ public sealed class LDArm3DYoke
         inv = Invert(m, free);
     }
 
+    /// <summary>肩の先(袖ぐりの上の端)にあたる行。</summary>
+    public int Hole { get { return hole; } }
+
     static double[] Invert(double[] a, int n)
     {
         var o = new double[n * n]; for (int i = 0; i < n; i++) o[i * n + i] = 1;
@@ -59,7 +62,7 @@ public sealed class LDArm3DYoke
     {
         int n = src.ringSize; double cs = Math.Cos(lift) - 1, sn = Math.Sin(lift), reach = Math.Max(1, (S - root).Length);
         // 胸の側: 体の絵の網目(LDRigPlayer の「肩のまわりが腕に付いてくる」)と同じ式で、鎖骨に付いて動く
-        for (int i = 0; i < count; i++) { var p = rest[i]; double w = lift == 0 ? 0 : Smooth(1.25 - (p - S).Length / reach), x = p.x - root.x, y = p.y - root.y; goal[i] = new LDV3(p.x + w * (cs * x - sn * y) - shift.x, p.y + w * (sn * x + cs * y) - shift.y, 0); }
+        bS = S; bRoot = root; bShift = shift; bCos = cs; bSin = sn; bReach = reach; for (int i = 0; i < count; i++) goal[i] = Body(rest[i]);
         for (int q = 0; q < 2; q++) for (int c = 0; c < cols; c++) { double f = frac[q * cols + c]; int i = (int)f, j = ring[q] * n + i; f -= i; at[(rows - 2 + q) * cols + c] = cloth[j] * (1 - f) + cloth[j + 1] * f + R * off[q * cols + c]; }
         // はじめの形: 胸の側の動きと腕の側の動きを、なめらかに混ぜる
         int e = (rows - 2) * cols; for (int c = 0; c < cols; c++)
@@ -75,6 +78,9 @@ public sealed class LDArm3DYoke
         }
         double front = 1.2 * h; for (int i = 0; i < count; i++) { int r = i / cols; double k = s_[r]; depth[i] = (src.sameCloth ? front : -1.15 * h * (1 - ahead) + .55 * h * ahead) * (1 - k) + (at[i].z + 5) * k - back[ring[0]] * k; if (r == rows - 1) depth[i] = at[i].z + 5 - back[ring[1]]; }
     }
+
+    /// <summary>体の絵の点(立ち姿の場所)が、鎖骨に付いて、今どこにあるか。</summary>
+    public LDV3 Body(LDV3 p) { double w = bSin == 0 ? 0 : Smooth(1.25 - (p - bS).Length / bReach), x = p.x - bRoot.x, y = p.y - bRoot.y; return new LDV3(p.x + w * (bCos * x - bSin * y) - bShift.x, p.y + w * (bSin * x + bCos * y) - bShift.y, 0); }
 
     // できるだけ形を変えない曲げ方: 点ごとの回転を決める → 全部の点を一度に解く、を繰り返す
     void Firm(double amount)
