@@ -52,8 +52,8 @@ namespace Openeko
         [Tooltip("つまむ手の場所です。入れると、裾がその場所へ付いて行きます。空なら、スカートの横の決まった場所へ上げます。")]
         [LDLabel("左の裾をつまむ手(無くてもよい)")] public Transform handLeft;
         [LDLabel("右の裾をつまむ手(無くてもよい)")] public Transform handRight;
-        [Tooltip("つまんだ時だけ、裾をここまで上げてよいことにします。脚の絵が途中で切れているキャラは、その手前で止まります。")]
-        [LDLabel("つまんだ時に裾が上がってよい高さ(スカートの長さに対する割合)", 0f, .7f)] public float liftPinched = .45f;
+        [Tooltip("つまんだ時に、裾をここまで上げてよいことにします。脚の絵がそれより下で切れている所では、その手前で止まります。しくみは LD_claude/Skirt3D/高さの上限のしくみ.md にあります。")]
+        [LDLabel("つまんだ時に裾が上がってよい高さ(スカートの長さに対する割合)", 0f, .45f)] public float liftPinched = .45f;
 
         [Header("形(再生の前に決める)")]
         [Tooltip("重さと速さの計算のための、腰の幅です。小さくすると、ゆったり大きな布のように動きます。")]
@@ -352,8 +352,9 @@ namespace Openeko
             var w = new float[core.rest.Length]; float wide = size * (y1 - y0) * metres / px + .02f; for (int q = ring; q < w.Length; q++) { float d = (core.rest[q] - core.rest[node]).Length / wide; w[q] = q == node ? 1f : .5f * Mathf.Exp(-d * d); } return w;
         }
         // つまんだ時に、裾がどれだけ上がってよいか(長さに対する割合)。side: 0 = 脚の前、1 = 脚の外側(そこには切れ目が無いので、もう少し上がってよい)。front: 裾の弧の真ん中ほど 1(絵の中で下にある分、上がれる)
+        const float Most = .45f;    // 裾が上がる高さの上限(腰から裾までの長さに対する割合)。どのキャラも、つまむ時も自然に揺れる時も、これより上へは行かない。理由としくみは LD_claude/Skirt3D/高さの上限のしくみ.md
         const float Least = .14f;   // 脚の絵の切れ目が測れない時でも、ここまでは上がってよい(描いた絵のすそ飾りで隠れる)
-        float Room(float side, float front) { float low = Mathf.Min(lift, Least), room = Mathf.Max(low, 1f - legTop - .07f + front * a1 / (y1 - y0)); return Mathf.Min(Mathf.Max(low, liftPinched), room + .16f * side); }
+        float Room(float side, float front) { float low = Mathf.Min(lift, Least), room = Mathf.Max(low, 1f - legTop - .07f + front * a1 / (y1 - y0)); return Mathf.Min(Mathf.Min(Most, Mathf.Max(low, liftPinched)), room + .16f * side); }
 
         // 計算の座標の x にある、横 s・縦 t の点が、どれだけ上がってよいか(m)
         float Top(float x, float s, float t)
@@ -372,10 +373,10 @@ namespace Openeko
                 {
                     int q = j * C + i; float s = i / (float)across; var f = Flat(core.Local(j * ring + i)); var m = f - home[q]; m.x += dl * (1f - s) * (1f - s) * (1f - s) + dr * s * s * s; m *= amount; if (m.y > 0f)
                     {
-                        // 動いて自然に上がる時も、脚の絵がある所より上へは行かない
+                        // 動いて自然に上がる時も、つまむ時の上限より上へは行かない
                         float room = Top(home[q].x + m.x, s, j / (float)down), cap = Mathf.Max(1e-4f, Mathf.Min(most, room)), low = cap * (1f - Mathf.Exp(-m.y / cap)); if (open > 0f)
                         {
-                            // つまんでいる間は、脚の絵がある所まで上げてよい。上限の近くでは、なめらかに止まる
+                            // つまんでいる間は、上限まで上げてよい。上限の近くでは、なめらかに止まる
                             float y = m.y, soft = .75f * room; if (y > soft) y = soft + (room - soft) * (1f - Mathf.Exp(-(y - soft) / (room - soft))); m.y = Mathf.Lerp(low, y, open);
                         }
                         else m.y = low;
@@ -508,7 +509,7 @@ namespace Openeko
         public void Release() { if (core != null) core.Release(0); }
         /// <summary>左右の裾を持ち上げる(0〜1)。お辞儀・裾を持って踊る動きから呼ぶ。手の場所(Transform)を渡すと、裾がそこへ付いて行く</summary>
         public void Lift(float left, float right, Transform leftHand = null, Transform rightHand = null) { liftLeft = Mathf.Clamp01(left); liftRight = Mathf.Clamp01(right); if (leftHand != null) handLeft = leftHand; if (rightHand != null) handRight = rightHand; }
-        /// <summary>裾をどこまで持ち上げられるか(スカートの長さに対する割合)。脚の絵がある所で決まる</summary>
+        /// <summary>裾をどこまで持ち上げられるか(スカートの長さに対する割合)。長さの45%か、脚の絵の切れ目の手前か、低い方</summary>
         public float LiftRoom { get { return Room(0f, 1f); } }
         /// <summary>腰を回す勢いを足す(度/秒)。「くるっと」などの動きから呼ぶ</summary>
         public void Spin(float degreesPerSecond) { turnV += degreesPerSecond * Mathf.Deg2Rad; }
