@@ -71,12 +71,16 @@ namespace Openeko
         public readonly LDV3[] rest;                    // 描いた形(腰から見た場所)
         public readonly LDV3[] x, v, liner;             // 表の布の場所と速さ、チュールの場所(どれも世界)
         public LDSkirtFabric f;
-        public LDHip hip; LDFrame now; public LDV3 wind; public float time;
+        public LDHip hip; LDFrame now; public LDV3 wind;
+        /// <summary>折れ重なった布を、チュールの形へ引き戻す強さ(0〜1)。つまんで持ち上げた布をはなした後だけ使う</summary>
+        public float recall; public float time;
 
         readonly LDV3[] was, linerV, normal, mean; readonly float[] area, hemLen, w, wl, follow, omega, span; readonly int[] tri;
         struct Link { public int a, b; public float len; public int kind; }
         readonly Link[] links; readonly int[] star; readonly LDV3[] gust, last; bool odd;
-        int hold = -1; LDV3 holdAt; float[] holdW;
+        // つまんでいる所: 0 = マウス、1・2 = 左右の手。布の点1つと、そのまわりの付いて行く割合
+        struct Pin { public int node; public LDV3 at; public float[] w; }
+        readonly Pin[] pins = { new Pin { node = -1 }, new Pin { node = -1 }, new Pin { node = -1 } };
 
         public int At(int c, int r) { return r * ring + ((c % ring) + ring) % ring; }
 
@@ -123,12 +127,13 @@ namespace Openeko
         }
 
         /// <summary>描いた形に戻して、止める</summary>
-        public void Reset(LDHip h) { hip = h; now = new LDFrame(h); for (int i = 0; i < x.Length; i++) { x[i] = liner[i] = h.Out(rest[i]); v[i] = linerV[i] = mean[i] = last[i] = new LDV3(); } hold = -1; }
+        public void Reset(LDHip h) { hip = h; now = new LDFrame(h); for (int i = 0; i < x.Length; i++) { x[i] = liner[i] = h.Out(rest[i]); v[i] = linerV[i] = mean[i] = last[i] = new LDV3(); } for (int i = 0; i < pins.Length; i++) pins[i].node = -1; }
 
-        public void Hold(int node, float[] weights) { hold = node; holdW = weights; }
-        public void HoldAt(LDV3 p) { holdAt = p; }
-        public void Release() { hold = -1; }
-        public int Held { get { return hold; } }
+        public void Hold(int slot, int node, float[] weights) { pins[slot].node = node; pins[slot].w = weights; pins[slot].at = x[node]; }
+        public void HoldAt(int slot, LDV3 p) { pins[slot].at = p; }
+        public void Release(int slot) { pins[slot].node = -1; }
+        public int Held(int slot) { return pins[slot].node; }
+        public bool AnyHeld { get { foreach (var q in pins) if (q.node >= 0) return true; return false; } }
 
         /// <summary>計算の網の三角・裾の重さ(検査用)</summary>
         public int[] Triangles { get { return tri; } }
@@ -155,13 +160,13 @@ namespace Openeko
                 // 2) 空気: 三角ごと。風から見た布の動きを、面に垂直な分と沿った分に分ける
                 if (rho > 0f) Air(h, rho);
                 // 3) 重さ、こすれ、進める
-                for (int i = ring; i < n; i++) { v[i].y += g * h; was[i] = x[i]; }
+                float back = recall * 300f * h, slow = recall * 12f * h; for (int i = ring; i < n; i++) { if (recall > 0f) v[i] = v[i] + (liner[i] - x[i]) * back - (v[i] - linerV[i]) * slow; v[i].y += g * h; was[i] = x[i]; }
                 if (rub > 0f) for (int i = ring; i < n; i++) { int q = 4 * i; var m = (v[star[q]] + v[star[q + 1]] + v[star[q + 2]] + v[star[q + 3]]) * .25f; if (star[q + 2] >= ring) v[i] = v[i] + (m - v[i]) * rub; }
                 for (int i = ring; i < n; i++) x[i] = x[i] + v[i] * h;
                 // 4) つなぎ・チュール・引きひも・つまみ
                 Solve(h); if (!f.bare) { Lean(B); Tether(); }
-                if (hold >= 0) Pinch();
-                float ih = 1f / h; for (int i = ring; i < n; i++) { var now = (x[i] - was[i]) * ih; mean[i] = (now + last[i]) * .5f; v[i] = last[i] = now; }   // 空気が見る速さは2回の平均。つなぎを直す順を毎回逆にするので、1回ごとの速さには行って戻る細かい震えが乗る
+                Pinch();
+                float ih = 1f / h; for (int i = ring; i < n; i++) { var now = (x[i] - was[i]) * ih; mean[i] = (now + last[i]) * .5f; last[i] = now; v[i] = now + (mean[i] - now) * .25f; }   // 空気が見る速さは2回の平均。つなぎを直す順を毎回逆にするので、1回ごとの速さには行って戻る細かい震えが乗る。その震えだけを弱める分も、ここで混ぜる
                 a = b;
             }
             hip = next; now = new LDFrame(hip);
@@ -207,7 +212,10 @@ namespace Openeko
 
         void Pinch()
         {
-            var d = holdAt - x[hold]; d.z = 0f; for (int i = ring; i < x.Length; i++) { float k = holdW[i]; if (k > 0f) { x[i].x += d.x * k; x[i].y += d.y * k; } }
+            foreach (var q in pins)
+            {
+                if (q.node < 0) continue; float dx = q.at.x - x[q.node].x, dy = q.at.y - x[q.node].y; var k = q.w; for (int i = ring; i < x.Length; i++) { float a = k[i]; if (a > 0f) { x[i].x += dx * a; x[i].y += dy * a; } }
+            }
         }
 
         /// <summary>腰から見た、表の布の場所</summary>

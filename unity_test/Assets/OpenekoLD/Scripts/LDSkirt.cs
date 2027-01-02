@@ -38,6 +38,16 @@ namespace Openeko
         [LDLabel("ひだで絵が細くなってよい割合(1 = 変えない)", .3f, 1f)] public float narrow = .62f;
         [LDLabel("ひだの明るさの変わり方(0 = 変えない)", 0f, 1f)] public float shade = .15f;
 
+        [Header("つまむ・持ち上げる")]
+        [Tooltip("画面の左側の裾を、つまんで持ち上げます。1 で、絵のある所まで上がります。お辞儀や、裾を持って踊る動きから動かせます。")]
+        [LDLabel("画面の左の裾を持ち上げる", 0f, 1f)] public float liftLeft;
+        [LDLabel("画面の右の裾を持ち上げる", 0f, 1f)] public float liftRight;
+        [Tooltip("つまむ手の場所です。入れると、裾がその場所へ付いて行きます。空なら、スカートの横の決まった場所へ上げます。")]
+        [LDLabel("左の裾をつまむ手(無くてもよい)")] public Transform handLeft;
+        [LDLabel("右の裾をつまむ手(無くてもよい)")] public Transform handRight;
+        [Tooltip("つまんだ時だけ、裾をここまで上げてよいことにします。脚の絵が途中で切れているキャラは、その手前で止まります。")]
+        [LDLabel("つまんだ時に裾が上がってよい高さ(スカートの長さに対する割合)", 0f, .7f)] public float liftPinched = .45f;
+
         [Header("形(再生の前に決める)")]
         [Tooltip("重さと速さの計算のための、腰の幅です。小さくすると、ゆったり大きな布のように動きます。")]
         [LDLabel("腰の幅(m)", .1f, .6f)] public float waistMetres = .27f;
@@ -50,7 +60,8 @@ namespace Openeko
         float metres, px; Vector2 origin; float sin; int ring;                                 // ローカル1あたりの m、腰の中心(ローカル)、見下ろす角度の sin
         float[] leftAt, rightAt; int texW, texH; float a0, a1, y0, y1;                         // 行ごとの左右の縁、腰と裾の弧の深さ・高さ(px、左上が原点)
         const int Wide = 28; Vector2[] home, node, move, rim; LDV3[] homeN; float[] nodeLight, light, half, line, inL, inR; Vector3[] rest, verts; Vector2[] uv, st; Color32[] cols; int[] tris, draw, order; float[] key;
-        float turn, turnV, slow; Vector3 last; bool has; int frame = -1; float[] pinchW;
+        float turn, turnV, slow; Vector3 last; bool has; int frame = -1; readonly float[][] pinchW = new float[3][]; readonly float[] held = new float[2], heldV = new float[2];
+        float open, legTop, legIn, legOut; LDSkirtBack back;                                   // open: つまんで持ち上げている度合い。legTop: 脚の絵がある一番上(腰からの割合)、legIn・legOut: その横の端(ローカル)
         readonly List<Behaviour> off = new List<Behaviour>(); readonly List<LDSwayFollow> made = new List<LDSwayFollow>(); bool on;
 
         public bool IsRunning { get { return running; } }
@@ -108,7 +119,7 @@ namespace Openeko
         // 今までの揺れに戻す
         void Give()
         {
-            running = false; if (go != null) Destroy(go); if (mesh != null) Destroy(mesh); go = null; mesh = null; if (!on) return; on = false;
+            running = false; foreach (var q in shades) if (q.mesh != null && q.plain != null) q.mesh.vertices = q.plain; shades.Clear(); look = 0; if (back != null) back.Kill(); back = null; open = 0f; held[0] = held[1] = heldV[0] = heldV[1] = 0f; if (go != null) Destroy(go); if (mesh != null) Destroy(mesh); go = null; mesh = null; if (!on) return; on = false;
             foreach (var f in made) if (f != null) Destroy(f); made.Clear(); if (sr != null) sr.forceRenderingOff = false; foreach (var b in off) Back(b); off.Clear();
         }
 
@@ -167,6 +178,7 @@ namespace Openeko
             if (a != null)
             {
                 Func<float, float, bool> solid = (x, y) => { Vector2 l = b.transform.InverseTransformPoint(transform.TransformPoint(Un(x, y))); var s = b.sprite; int i = Mathf.FloorToInt((b.flipX ? -l.x : l.x) * s.pixelsPerUnit + s.pivot.x), k = Mathf.FloorToInt(s.rect.height - ((b.flipY ? -l.y : l.y) * s.pixelsPerUnit + s.pivot.y)); return i >= 0 && k >= 0 && i < w && k < h && a[k * w + i] >= 64; };
+                Legs(solid);
                 for (int j = 0; j <= down; j++)
                 {
                     // 描いた絵で布の下に隠れている体は、動いても隠したままにする。布の縁をまたいで外へ続いている物(腕など)は、もともと見えているので数えない
@@ -178,6 +190,21 @@ namespace Openeko
                 }
             }
             foreach (var e in new[] { inL, inR }) { float last = float.NaN; for (int j = 0; j <= down; j++) if (float.IsNaN(e[j])) e[j] = last; else last = e[j]; last = float.NaN; for (int j = down; j >= 0; j--) if (float.IsNaN(e[j])) e[j] = last; else last = e[j]; var t = (float[])e.Clone(); for (int j = 0; j <= down; j++) e[j] = Mathf.Min(t[j], Mathf.Min(t[Math.Max(0, j - 1)], t[Math.Min(down, j + 1)])); for (int j = 0; j <= down; j++) e[j] = float.IsNaN(e[j]) ? 1e6f : Mathf.Max(0f, e[j] - 2f - .01f * texW) / px; }
+        }
+
+        // 脚の絵がどこまであるか: 裾から上へ見て、脚が左右に分かれて描いてある一番上の行。そこより上へ裾が上がると、絵の切れ目が見える
+        void Legs(Func<float, float, bool> solid)
+        {
+            legTop = 1f; float c, half; bool any = false; float from = Mathf.Min(texH - 1, y1 + a1);
+            for (float y = from; y > y0; y--)
+            {
+                c = Mid(Mathf.Min(y, y1), out half); int gap = 0; float l = float.NaN, r = float.NaN, mid = float.NaN; bool was = solid(c - .9f * half, y);
+                for (float x = -.9f * half; x <= .9f * half; x++) { bool on = solid(c + x, y); if (on && float.IsNaN(l)) l = x; if (on) r = x; }
+                if (!float.IsNaN(l)) for (float x = l; x <= r; x++) if (!solid(c + x, y)) { gap++; if (Mathf.Abs(x) < .4f * half) mid = x; }
+                bool legs = !float.IsNaN(mid) && mid - l > .08f * half && r - mid > .08f * half; if (!legs) { if (any || y < y1 - .1f * (y1 - y0)) break; continue; }
+                any = true; legTop = (y - y0) / (y1 - y0); legIn = l / px; legOut = r / px;
+            }
+            if (!any) legTop = 1f;
         }
 
         float Mid(float y, out float half) { float f = Mathf.Clamp(y - .5f, 0f, texH - 1.001f); int i = (int)f; f -= i; int j = Math.Min(texH - 1, i + 1); float l = leftAt[i] + (leftAt[j] - leftAt[i]) * f, r = rightAt[i] + (rightAt[j] - rightAt[i]) * f; half = Mathf.Max(1f, .5f * (r - l)); return .5f * (l + r); }
@@ -205,7 +232,7 @@ namespace Openeko
                 float y = y0 + (y1 - y0) * j / down, c = Mid(y, out float half);
                 for (int i = 0; i < ring; i++) { float g = i <= across ? Mathf.PI * i / across : Mathf.PI + Mathf.PI * (i - across) / back; r[j * ring + i] = new LDV3((c - c0 - half * Mathf.Cos(g)) * scale, -(y - y0) * scale, depth * half * Mathf.Sin(g) * scale); }
             }
-            core = new LDSkirtCore(r, across, ring, down, fabric); int n = (across + 1) * (down + 1); home = new Vector2[n]; node = new Vector2[n]; rim = new Vector2[down + 1]; homeN = new LDV3[n]; nodeLight = new float[n]; move = new Vector2[(Wide + 1) * (down + 1)]; light = new float[move.Length]; line = new float[Wide + 1]; half = new float[down + 1]; for (int j = 0; j <= down; j++) { Mid(y0 + (y1 - y0) * j / down, out half[j]); half[j] /= px; } Body();
+            core = new LDSkirtCore(r, across, ring, down, fabric); int n = (across + 1) * (down + 1); home = new Vector2[n]; node = new Vector2[n]; rim = new Vector2[down + 1]; homeN = new LDV3[n]; nodeLight = new float[n]; move = new Vector2[(Wide + 1) * (down + 1)]; light = new float[move.Length]; line = new float[Wide + 1]; half = new float[down + 1]; for (int j = 0; j <= down; j++) { Mid(y0 + (y1 - y0) * j / down, out half[j]); half[j] /= px; } legTop = 1f; Body();
             // 描いた形から始めて、重さで落ち着かせる。落ち着いた形を「描いた絵」として見せる
             core.Reset(new LDHip()); float br = fabric.breeze; fabric.breeze = 0f; for (int i = 0; i < 150; i++) core.Step(1f / 60f, new LDHip()); fabric.breeze = br;
             for (int j = 0; j <= down; j++) for (int i = 0; i <= across; i++) { home[j * (across + 1) + i] = Flat(core.Local(core.At(i, j))); homeN[j * (across + 1) + i] = Facing(i, j); } for (int j = 0; j <= down; j++) rim[j] = Rim(j);
@@ -239,6 +266,7 @@ namespace Openeko
         {
             go = new GameObject(name + " (立体のスカート)"); go.hideFlags = HideFlags.DontSave; go.layer = gameObject.layer; go.transform.SetParent(transform, false); mesh = new Mesh { name = name + "_Skirt", hideFlags = HideFlags.DontSave }; mesh.MarkDynamic(); mesh.vertices = verts; mesh.uv = uv; mesh.triangles = tris;
             go.AddComponent<MeshFilter>().sharedMesh = mesh; mr = go.AddComponent<MeshRenderer>(); block = new MaterialPropertyBlock(); Look(); sr.forceRenderingOff = true;
+            back = new LDSkirtBack(transform, sr, ring - across + 1, down);
         }
         void Look()
         {
@@ -258,19 +286,57 @@ namespace Openeko
             if ((p - last).magnitude > 1.5f) { core.Reset(h); last = p; turn = turnV = slow = 0f; }                             // 瞬間移動
             // 横へ動く速さに合わせて、腰を少し回す。ばねで追うので、なめらかに始まって戻る
             float vx = (p.x - last.x) / dt; last = p; slow += (vx - slow) * (1f - Mathf.Exp(-dt / .05f)); float want = Mathf.Clamp(slow * twist, -twistMax, twistMax) * Mathf.Deg2Rad, om = 14f; turnV += (om * om * (want - turn) - 1.6f * om * turnV) * dt; turn += turnV * dt; h.turn = turn;
-            core.Step(dt, h); Calm(dt, vx); Show();
+            Hands(dt, h); core.Step(dt, h); Calm(dt, vx); Show(); Shades();
         }
 
         // 布は、動いた後に前と少し違うひだで落ち着く。止まっている間だけ、その形をゆっくり「描いた絵」とみなして、絵のずれを残さない。傾いている時・つままれている時は、垂れた形をそのまま見せる
         void Calm(float dt, float vx)
         {
-            float still = Mathf.Clamp01(1.5f - Mathf.Abs(vx) / .1f) * Mathf.Clamp01(1.5f - Mathf.Abs(turnV) / .5f) * Mathf.Clamp01(1.5f - Mathf.Abs(core.hip.tilt) / .07f); if (core.Held >= 0 || still <= 0f) return; float k = still * (1f - Mathf.Exp(-dt / Mathf.Max(.1f, calm)));
+            float still = Mathf.Clamp01(1.5f - Mathf.Abs(vx) / .1f) * Mathf.Clamp01(1.5f - Mathf.Abs(turnV) / .5f) * Mathf.Clamp01(1.5f - Mathf.Abs(core.hip.tilt) / .07f); if (core.AnyHeld || open > .01f || still <= 0f) return; float k = still * (1f - Mathf.Exp(-dt / Mathf.Max(.1f, calm)));
             for (int j = 1; j <= down; j++) rim[j] += (Rim(j) - rim[j]) * k;
             for (int j = 1; j <= down; j++) for (int i = 0; i <= across; i++)
                 {
                     int q = j * (across + 1) + i, p = core.At(i, j); home[q] += (Flat(core.Local(p)) - home[q]) * k; homeN[q] = homeN[q] + (Facing(i, j) - homeN[q]) * k;
                 }
         }
+
+        // 全身リグは、スカートの落ち影を脚に貼り付けて描く(LDRigPlayer)。その影も裾と一緒に上下させる。横へは動かさない(脚の形で切ってあるので、はみ出す)
+        sealed class Shade { public Mesh mesh; public Transform at; public Vector2[] where; public Vector3[] plain, shown; }
+        readonly List<Shade> shades = new List<Shade>(); int look;
+        void Shades()
+        {
+            shades.RemoveAll(q => q.mesh == null || q.at == null); if (shades.Count == 0 && look++ % 30 == 0)
+                foreach (var sh in GetComponentsInChildren<LDShadow>(true)) foreach (var f in transform.root.GetComponentsInChildren<MeshFilter>()) if (f.name == "全身リグ " + sh.name && f.sharedMesh != null) { var v0 = f.sharedMesh.vertices; var w = new Vector2[v0.Length]; for (int i = 0; i < w.Length; i++) w[i] = Where(transform.InverseTransformPoint(f.transform.TransformPoint(v0[i]))); shades.Add(new Shade { mesh = f.sharedMesh, at = f.transform, where = w }); }
+            foreach (var q in shades)
+            {
+                // 全身リグが書き直していないコマでは、前に足した分を重ねない
+                var v = q.mesh.vertices; if (v.Length != q.where.Length) { q.mesh = null; continue; } bool same = q.shown != null; for (int i = 0; same && i < v.Length; i++) same = v[i] == q.shown[i]; if (!same) q.plain = (Vector3[])v.Clone();
+                for (int i = 0; i < v.Length; i++) { var m = MoveAt(q.where[i]); m.x = 0f; v[i] = q.plain[i] + q.at.InverseTransformVector(transform.TransformVector(m)); } q.mesh.vertices = v; q.shown = v;
+            }
+        }
+
+        // 左右の手で裾をつまむ。急に 0 から 1 にしても、なめらかに上がる
+        void Hands(float dt, LDHip h)
+        {
+            bool any = core.Held(0) >= 0; for (int k = 0; k < 2; k++)
+            {
+                float want = Mathf.Clamp01(k == 0 ? liftLeft : liftRight), o = 12f; heldV[k] += (o * o * (want - held[k]) - 2f * o * heldV[k]) * dt; held[k] += heldV[k] * dt; if (want <= 0f && held[k] < .02f) { held[k] = heldV[k] = 0f; core.Release(1 + k); continue; }
+                any = true; int side = k == 0 ? -1 : 1, i = Mathf.RoundToInt(across * (k == 0 ? .2f : .8f)), q = down * (across + 1) + i, node = core.At(i, down); if (core.Held(1 + k) < 0) core.Hold(1 + k, node, pinchW[1 + k] = Patch(node, .1f));
+                float tall = (y1 - y0) * metres / px, top = Room(1f, .36f); var a = home[q]; var to = a + new Vector2(side * .2f * half[down] * metres, top * tall); var hand = k == 0 ? handLeft : handRight; if (hand != null) { Vector2 l = transform.InverseTransformPoint(hand.position); to = (l - origin) * metres; }
+                // 手は体の横を通って上がる: 先に外へ、後から上へ
+                float e = held[k]; var p = new Vector2(Mathf.LerpUnclamped(a.x, to.x, Mathf.Sin(Mathf.Clamp01(e) * Mathf.PI * .5f)), Mathf.LerpUnclamped(a.y, to.y, e)); var z = core.Local(node).z; h.turn = 0f; core.HoldAt(1 + k, h.Out(new LDV3(p.x, p.y + z * sin, 0f)));
+            }
+// はなした布が折れ重なったまま残らないように、しばらく元の形へ引き戻す
+            core.recall = any ? 0f : open > 0f ? 1f : core.recall * Mathf.Exp(-dt / 1.2f); if (core.recall < .01f) core.recall = 0f;
+            open += ((any ? 1f : 0f) - open) * (1f - Mathf.Exp(-dt / (any ? .08f : .35f))); if (!any && open < .005f) open = 0f;
+        }
+        // つまむ点のまわりの付いて行く割合
+        float[] Patch(int node, float size)
+        {
+            var w = new float[core.rest.Length]; float wide = size * (y1 - y0) * metres / px + .02f; for (int q = ring; q < w.Length; q++) { float d = (core.rest[q] - core.rest[node]).Length / wide; w[q] = q == node ? 1f : .5f * Mathf.Exp(-d * d); } return w;
+        }
+        // つまんだ時に、裾がどれだけ上がってよいか(長さに対する割合)。side: 0 = 脚の前、1 = 脚の外側(そこには切れ目が無いので、もう少し上がってよい)。front: 裾の弧の真ん中ほど 1(絵の中で下にある分、上がれる)
+        float Room(float side, float front) { float room = Mathf.Max(lift, 1f - legTop - .07f + front * a1 / (y1 - y0)); return Mathf.Min(Mathf.Max(lift, liftPinched), room + .16f * side); }
 
         void Show()
         {
@@ -281,23 +347,41 @@ namespace Openeko
                 var e = Rim(j) - rim[j]; float dl = e.x, dr = e.y;
                 for (int i = 0; i < C; i++)
                 {
-                    int q = j * C + i; float s = i / (float)across; var f = Flat(core.Local(j * ring + i)); var m = f - home[q]; m.x += dl * (1f - s) * (1f - s) * (1f - s) + dr * s * s * s; m *= amount; if (m.y > 0f) m.y = cap * (1f - Mathf.Exp(-m.y / cap)); node[q] = m * k;
+                    int q = j * C + i; float s = i / (float)across; var f = Flat(core.Local(j * ring + i)); var m = f - home[q]; m.x += dl * (1f - s) * (1f - s) * (1f - s) + dr * s * s * s; m *= amount; if (m.y > 0f)
+                    {
+                        float low = cap * (1f - Mathf.Exp(-m.y / cap)); if (open > 0f)
+                        {
+                            // つまんでいる間は、脚の絵がある所まで上げてよい。上限の近くでは、なめらかに止まる
+                            float at = (home[q].x + m.x) * k, far = Mathf.Max(at - legOut, legIn - at) / Mathf.Max(1e-4f, .35f * half[down]), room = tall * Mathf.Lerp(lift, Room(Mathf.SmoothStep(0f, 1f, far), Mathf.Sin(Mathf.PI * s) * Mathf.Sin(Mathf.PI * s)), j / (float)down), y = m.y, soft = .75f * room; if (y > soft) y = soft + (room - soft) * (1f - Mathf.Exp(-(y - soft) / (room - soft))); m.y = Mathf.Lerp(low, y, open);
+                        }
+                        else m.y = low;
+                    }
+                    node[q] = m * k;
                     var nrm = Facing(i, j); float d = (homeN[q].x - nrm.x) * -.45f + (homeN[q].y - nrm.y) * .5f + (homeN[q].z - nrm.z) * .74f; nodeLight[q] = Mathf.Clamp(d, -1f, 1f);
                 }
             }
+            // つまみ上げた時は、縮む分を裾だけに集めず、腰までの布に分ける(柄がつぶれて見えない)
+            if (open > 0f) for (int i = 0; i < C; i++) { float up = node[down * C + i].y; if (up > 0f) for (int j = 1; j < down; j++) { int q = j * C + i; node[q].y = Mathf.Lerp(node[q].y, up * Mathf.Pow(j / (float)down, 1.25f), .8f * open); } }
             Even();
             var c = sr.color; float sx = sr.flipX ? -1f : 1f; bool bright = shade > 0f;
             for (int i = 0; i < verts.Length; i++)
             {
                 Vector2 m = Read(st[i], out float g); verts[i] = rest[i] + new Vector3(m.x, m.y, 0f); float l = bright ? 1f - shade * Mathf.Max(0f, g) : 1f; cols[i] = new Color(c.r * l, c.g * l, c.b * l, c.a);
             }
+            if (back != null) back.Draw(sr, core, ring, across, down, open, Edge, metres, sin);
             Ease(); mesh.vertices = verts; mesh.colors32 = cols; mesh.RecalculateBounds(); Look();
+        }
+
+        // 見せている布の、段 j の左右の端(ローカル)。後ろの布は、いつもこの間に収める
+        void Edge(int j, out Vector2 l, out Vector2 r)
+        {
+            float y = y0 + (y1 - y0) * j / down, c = Mid(y, out float h); int p = j * (Wide + 1); l = (Vector2)Un(c - h, y) + move[p]; r = (Vector2)Un(c + h, y) + move[p + Wide]; if (sr.flipX) { var t = l; l = r; r = t; }
         }
 
         // 筒の点の動きを、絵の横に等間隔な列へ移す。筒の端は絵の中で細く詰まっているので、そのまま移すと縁がちぎれて見える。となりの列との間隔が、描いた絵の「細くなってよい割合」より狭く、その反対より広くならないようにする
         void Even()
         {
-            float squeeze = Mathf.Clamp(narrow, .3f, 1f), spread = 2.1f - squeeze; const float slope = .8f; int C = across + 1, M = Wide + 1;
+            float squeeze = Mathf.Clamp(narrow, .3f, 1f), spread = 2.1f - squeeze; float slope = Mathf.Lerp(.8f, .55f, open); int C = across + 1, M = Wide + 1;
             for (int j = 1; j <= down; j++)
             {
                 for (int i = 0; i < M; i++)
@@ -324,13 +408,13 @@ namespace Openeko
                     }
             }
             // 段と段の間も、つぶれたり裏返ったりしないように
-            float tall = (y1 - y0) / px / down; for (int i = 0; i < M; i++) for (int j = 1; j <= down; j++) { int p = j * M + i; float b = move[p - M].y; move[p].y = b + Mathf.Clamp(move[p].y - b, (1f - spread) * tall, (1f - squeeze) * tall); }
+            float tall = (y1 - y0) / px / down; for (int i = 0; i < M; i++) for (int j = 1; j <= down; j++) { int p = j * M + i; float b = move[p - M].y; move[p].y = b + Mathf.Clamp(move[p].y - b, (1f - spread) * tall, Mathf.Lerp(1f - squeeze, .6f, open) * tall); }
         }
 
         // 最後の用心: 描いた絵の2割よりつぶれそうな三角は、3つの角の動きをそろえて元の形へ寄せる(裏返って見えるのを防ぐ)
         void Ease()
         {
-            for (int pass = 0; pass < 16; pass++)
+            for (int pass = 0; pass < 40; pass++)
             {
                 bool any = false;
                 for (int t = 0; t < tris.Length; t += 3)
@@ -377,15 +461,17 @@ namespace Openeko
         /// <summary>いちばん近い点をつまむ。reach より遠ければつままない</summary>
         public bool Grab(Vector3 p, float reach)
         {
-            if (Near(p, out int i, out int j) > reach || i < 0) return false; int g = core.At(i, j); if (pinchW == null) pinchW = new float[core.rest.Length]; float wide = .12f * (y1 - y0) * metres / px + .02f;
-            for (int q = 0; q < pinchW.Length; q++) { float d = (core.rest[q] - core.rest[g]).Length / wide; pinchW[q] = q < ring ? 0f : q == g ? 1f : .5f * Mathf.Exp(-d * d); }
-            core.Hold(g, pinchW); MoveGrab(p); return true;
+            if (Near(p, out int i, out int j) > reach || i < 0) return false; int g = core.At(i, j); core.Hold(0, g, pinchW[0] = Patch(g, .12f)); MoveGrab(p); return true;
         }
         public void MoveGrab(Vector3 p)
         {
-            if (!running || core.Held < 0) return; Vector2 l = transform.InverseTransformPoint(p); l = (l - origin) * metres; var now = core.Local(core.Held); var h = core.hip; h.turn = 0f; core.HoldAt(h.Out(new LDV3(l.x, l.y + now.z * sin, 0f)));
+            if (!running || core.Held(0) < 0) return; Vector2 l = transform.InverseTransformPoint(p); l = (l - origin) * metres; var now = core.Local(core.Held(0)); var h = core.hip; h.turn = 0f; core.HoldAt(0, h.Out(new LDV3(l.x, l.y + now.z * sin, 0f)));
         }
-        public void Release() { if (core != null) core.Release(); }
+        public void Release() { if (core != null) core.Release(0); }
+        /// <summary>左右の裾を持ち上げる(0〜1)。お辞儀・裾を持って踊る動きから呼ぶ。手の場所(Transform)を渡すと、裾がそこへ付いて行く</summary>
+        public void Lift(float left, float right, Transform leftHand = null, Transform rightHand = null) { liftLeft = Mathf.Clamp01(left); liftRight = Mathf.Clamp01(right); if (leftHand != null) handLeft = leftHand; if (rightHand != null) handRight = rightHand; }
+        /// <summary>裾をどこまで持ち上げられるか(スカートの長さに対する割合)。脚の絵がある所で決まる</summary>
+        public float LiftRoom { get { return Room(0f, 1f); } }
         /// <summary>腰を回す勢いを足す(度/秒)。「くるっと」などの動きから呼ぶ</summary>
         public void Spin(float degreesPerSecond) { turnV += degreesPerSecond * Mathf.Deg2Rad; }
     }

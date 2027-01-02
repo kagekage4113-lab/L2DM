@@ -1,5 +1,6 @@
 // skirt_check.sh 用: 立体のスカート(LDSkirt)を、仮の Unity の場面で動かして数字を見る。   run.exe <move|use> <場面>
 //   move … 横へ動いて急に止まる・跳ねる・ひねる・揺れるを続けて、絵の網が裏返らないか、つぶれ・伸び過ぎ、止まった後に描いた絵へ戻るか
+//   lift … 左右の裾をつまんで、両方・片方ずつ・交互に持ち上げて下ろす。裏返らないか、脚の絵の切れ目の手前で止まるか、下ろすと元の絵へ戻るか
 //   use  … 自動で付くか(スカートの無いキャラには付かないか)、立っている時は描いた絵のままか、つまめるか、影・裏地が付いて来るか、切ると今までの揺れに戻るか
 using System; using System.Collections.Generic; using System.Globalization; using System.Linq; using System.Threading; using UnityEngine; using Openeko; using OpenekoLD; using StageRun;
 static class Run
@@ -32,6 +33,19 @@ static class Run
                 for (int i = 0; i < tri.Length; i += 3) { float q = area(v, i) / area(rest, i); lo = Math.Min(lo, q); hi = Math.Max(hi, q); b |= q <= 0f; } if (b) over++; for (int i = 0; i < v.Length; i++) { big = Math.Max(big, (v[i] - rest[i]).magnitude); up = Math.Max(up, v[i].y - rest[i].y); }
             }
             Go(300); float end = Far(net.vertices, rest); Say(over == 0, $"絵の網の裏返り {over}/600コマ、面積 {lo:0.00}〜{hi:0.00}倍"); Say(big > .08f * tall && up < .16f * tall, $"動いた量 最大 {100 * big / tall:0}%、裾の上がり {100 * up / tall:0}%(スカートの高さに対して)"); Say(end < .06f * tall, $"止まって5秒後の、描いた絵との差 最大 {100 * end / tall:0.0}%(そよ風の分)"); return bad ? 1 : 0;
+        }
+        if (a[0] == "lift")
+        {
+            Func<Vector3[], int, float> area = (v, i) => (v[tri[i + 1]].x - v[tri[i]].x) * (v[tri[i + 2]].y - v[tri[i]].y) - (v[tri[i + 2]].x - v[tri[i]].x) * (v[tri[i + 1]].y - v[tri[i]].y);
+            k.fabric.breeze = 0f; Go(60); int over = 0; float lo = 9, rose = 0, side = 0, jit = 0, room = k.LiftRoom * k.LengthWorld / k.transform.lossyScale.y / tall; Vector3[] p1 = null, p2 = null; float cx = .5f * (rest.Min(v => v.x) + rest.Max(v => v.x)), wide = rest.Max(v => v.x) - rest.Min(v => v.x); var hemM = new Vector3(cx, rest.Min(v => v.y) + .06f * tall, 0f); var hemS = new Vector3(cx - .42f * wide, rest.Min(v => v.y) + .15f * tall, 0f); bool seen = false;
+            for (int f = 0; f < 600; f++)
+            {
+                float t = f * dt, w = Mathf.Clamp01(t / .5f) * Mathf.Clamp01((4f - t) / .5f); if (t < 2f) k.Lift(w, w); else if (t < 4f) k.Lift(w * (.6f + .4f * Mathf.Sin(6f * t)), w * (.6f - .4f * Mathf.Sin(6f * t))); else if (t < 6f) k.Lift(t < 5f ? 1f : 0f, 0f); else k.Lift(0f, 0f);
+                if (f == 420) k.Grab(k.transform.TransformPoint(hemM), .5f); if (f >= 420 && f < 500) k.MoveGrab(k.transform.TransformPoint(hemM + new Vector3(0f, tall * .9f * Mathf.Min(1f, (f - 420) / 30f), 0f))); if (f == 500) k.Release();
+                g.transform.position = at + new Vector3(.25f * Mathf.Sin(3f * t), 0f, 0f); World.Step(dt); var v = net.vertices; bool b = false; for (int i = 0; i < tri.Length; i += 3) { float q = area(v, i) / area(rest, i); lo = Math.Min(lo, q); b |= q <= 0f; } if (b) over++;
+                rose = Math.Max(rose, k.DisplacementAt(hemM).y); side = Math.Max(side, k.DisplacementAt(hemS).y); if (p2 != null) for (int i = 0; i < v.Length; i++) jit = Math.Max(jit, (v[i] - p1[i] * 2f + p2[i]).magnitude); p2 = p1; p1 = v; foreach (var q in k.GetComponentsInChildren<MeshRenderer>()) seen |= q.enabled && q.name.EndsWith("(後ろの布の内側)");
+            }
+            Go(360); float end = Far(net.vertices, rest); Say(over == 0, $"持ち上げて下ろす間の裏返り {over}/600コマ、面積 {lo:0.00}倍〜"); Say(rose <= (room + .02f) * tall && rose > .5f * Math.Min(room, .4f) * tall, $"裾の真ん中の上がり 最大 {100 * rose / tall:0}%(脚の絵がある所まで {100 * room:0}%)、横 {100 * side / tall:0}%"); Say(seen, "脚の奥に、後ろの布の内側が出る"); Say(end < .01f * tall, $"下ろして6秒後の、描いた絵との差 最大 {100 * end:0.0}px"); return bad ? 1 : 0;
         }
         k.fabric.breeze = 0f; var lively = g.GetComponentsInChildren<MonoBehaviour>().Where(q => q != null && q.enabled && (q is OpenekoMotion || q.GetType().Name == "LDLively" || q.GetType().Name == "LDIdle")).ToList(); foreach (var q in lively) q.enabled = false; Go(480);
         float calm = Far(net.vertices, rest); Say(calm < .01f * tall, $"風も体の動きも無い時の、描いた絵との差 最大 {100 * calm:0.0}px"); Say(k.GetComponent<SpriteRenderer>().forceRenderingOff && !g.GetComponentsInChildren<LDSwayBend>().Any(q => q.enabled && q.transform == k.transform), "元の絵は隠れ、今までの揺れは止まっている");
